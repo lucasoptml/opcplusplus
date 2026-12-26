@@ -37,6 +37,9 @@ code heading
 	#if (defined(_MSVC_LANG) && _MSVC_LANG >= 202302L) || __cplusplus >= 202302L
 		#define OPCPP_CXX23 1
 	#endif
+	#if (defined(_MSVC_LANG) && _MSVC_LANG > 202302L) || __cplusplus > 202302L
+		#define OPCPP_CXX26 1
+	#endif
 }
 
 opdefine NULL

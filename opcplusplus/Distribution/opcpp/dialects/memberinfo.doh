@@ -2486,6 +2486,75 @@ namespace opcpp
 		/// 
 		/// \brief Accessor for STL unordered_map container data (C++11).
 		/// 
+		struct inplace_vector_info : value_container_info
+		{
+			inplace_vector_info(const data_field& f)
+				:
+				value_container_info(f)
+			{}
+
+			virtual size_t capacity() = NULL;
+			virtual void reserve(size_t size) = NULL;
+			virtual void resize(size_t size) = NULL;
+
+			virtual void visit(visitor_base& visitor)
+			{
+				visitor.visit(*this);
+			}
+
+			template<typename type>
+			type* cast()
+			{
+				if(run_member_cast<type>::can_cast(this))
+					return (type*)address();
+				return NULL;
+			}
+		};
+
+		struct flat_set_info : value_container_info
+		{
+			flat_set_info(const data_field& f)
+				:
+				value_container_info(f)
+			{}
+
+			virtual bool insert_visit(visitor_base& visitor) = NULL;
+
+			virtual void visit(visitor_base& visitor)
+			{
+				visitor.visit(*this);
+			}
+
+			template<typename type>
+			type* cast()
+			{
+				if(run_member_cast<type>::can_cast(this))
+					return (type*)address();
+				return NULL;
+			}
+		};
+
+		struct flat_map_info : key_container_info
+		{
+			flat_map_info(const data_field& f)
+				:
+				key_container_info(f)
+			{}
+
+			virtual void visit(visitor_base& visitor)
+			{
+				visitor.visit(*this);
+			}
+
+			template<typename type>
+			type* cast()
+			{
+				if(run_member_cast<type>::can_cast(this))
+					return (type*)address();
+				return NULL;
+			}
+		};
+
 		struct unordered_map_info : key_container_info
 		{
 			unordered_map_info(const data_field& f)
@@ -3462,6 +3531,27 @@ namespace opcpp
 		struct std_array_info : array_info
 		{
 			std_array_info(const data_field& f, size_t inelements)
+				:
+				array_info(f, inelements)
+			{}
+
+			virtual void visit(visitor_base& visitor)
+			{
+				visitor.visit(*this);
+			}
+
+			template<typename type>
+			type* cast()
+			{
+				if(run_member_cast<type>::can_cast(this))
+					return (type*)address();
+				return NULL;
+			}
+		};
+
+		struct span_info : array_info
+		{
+			span_info(const data_field& f, size_t inelements)
 				:
 				array_info(f, inelements)
 			{}

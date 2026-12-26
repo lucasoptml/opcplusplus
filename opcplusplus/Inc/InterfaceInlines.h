@@ -469,7 +469,31 @@ inline void CXXAttributes<Parent>::FindCXXAttributes()
 				}
 				else
 				{
-					this->IncrementPosition();
+					// Check for C++26 P2996 reflection splicer [: expr :]
+					opNode* firstNonWs = NULL;
+					opNode* lastNonWs  = NULL;
+					int totalNonWs     = 0;
+					for (iterator it = outer->GetBegin(); it != outer->GetEnd(); ++it)
+					{
+						if (it->IsWhitespace() || it->IsComment())
+							continue;
+						if (!firstNonWs) firstNonWs = *it;
+						lastNonWs = *it;
+						++totalNonWs;
+					}
+					if (totalNonWs >= 3 && firstNonWs && lastNonWs
+					&&  firstNonWs->GetId() == T_COLON && lastNonWs->GetId() == T_COLON)
+					{
+						stackedcontext<CXXSplicerNode> splicer = opNode::Make<CXXSplicerNode>(G_BRACKET_BLOCK);
+						stacked<BracketBlockNode> blk = opNode::Expect<BracketBlockNode>(G_BRACKET_BLOCK);
+						splicer->SetBlock(*blk);
+						splicer->AppendNode(blk);
+						this->InsertNodeAtCurrent(splicer);
+					}
+					else
+					{
+						this->IncrementPosition();
+					}
 				}
 			}
 		}
@@ -723,6 +747,7 @@ inline void Pointers<Parent>::FindPointers()
 					this->IsPrevious(T_BASIC_TYPE) ||
 					this->IsPrevious(G_FUNDAMENTAL_TYPE) ||
 					this->IsPrevious(G_DECLTYPE) ||
+					this->IsPrevious(G_CXX_SPLICER) ||
 					this->IsPrevious(T_AUTO);
 
 				if (!bValidPrev)
@@ -805,6 +830,7 @@ inline void Pointers<Parent>::FindPointers()
 				T_BASIC_TYPE,
 				G_FUNDAMENTAL_TYPE,
 				G_DECLTYPE,
+				G_CXX_SPLICER,
 				T_AUTO,
 				*firststar);
 
@@ -1163,15 +1189,51 @@ inline void Functions<Parent>::FindFunctions()
 				newNode->AppendNode(reqClause);
 			}
 
-			// check for pure / defaulted / deleted methods (= 0, = default, = delete, = ID)
+			// check for C++26 contract assertions: pre(...) / post(...)
+			while (this->IsCurrent(T_ID))
+			{
+				TerminalNode* tid = node_cast<TerminalNode>(this->CurrentNode());
+				if (tid && (tid->GetValue() == "pre" || tid->GetValue() == "post"))
+				{
+					iterator next = this->GetPosition();
+					++next;
+					if (next != this->GetEnd() && next->GetId() == G_PAREN_BLOCK)
+					{
+						if (!newNode->GetContractSpecs())
+						{
+							stacked<CXXFragmentNode> contracts = NEWNODE(CXXFragmentNode());
+							contracts->CopyBasics(*newNode);
+							newNode->SetContractSpecs(*contracts);
+							newNode->AppendNode(contracts);
+						}
+						stacked<opNode> kw = this->PopCurrentNode();
+						stacked<opNode> cond = this->PopCurrentNode();
+						newNode->GetContractSpecs()->AppendNode(kw);
+						newNode->GetContractSpecs()->AppendNode(cond);
+						continue;
+					}
+				}
+				break;
+			}
+
+			// check for pure / defaulted / deleted methods (= 0, = default, = delete, = delete("reason"), = ID)
 			if (this->IsCurrent(T_ASSIGN))
 			{
 				this->Erase(T_ASSIGN);
 
 				stacked<TerminalNode> assignment = opNode::ExpectOr<TerminalNode>(T_NUMBER, T_ID, T_DEFAULT, T_DELETE);
+				Token assignTok = assignment->GetId();
 
 				newNode->SetAssignment(*assignment);
 				newNode->AppendNode(assignment);
+
+				// C++26 P2573R2: = delete("reason")
+				if (assignTok == T_DELETE && this->IsCurrent(G_PAREN_BLOCK))
+				{
+					stacked<ParenBlockNode> reason = opNode::Expect<ParenBlockNode>(G_PAREN_BLOCK);
+					newNode->SetDeleteReason(*reason);
+					newNode->AppendNode(reason);
+				}
 			}
 
 			this->InsertNodeAtCurrent(newNode);
@@ -1263,8 +1325,10 @@ inline stacked<opNode> interfaces::FunctionDefinitions<Parent>::GetReturnType(op
 		T_ID,
 		T_BASIC_TYPE,
 		G_FUNDAMENTAL_TYPE,
+		G_TYPE_ARRAY,
 		T_AUTO,
 		G_DECLTYPE,
+		G_CXX_SPLICER,
 		after);
 }
 
@@ -1590,16 +1654,30 @@ inline void OPObjects<Parent>::FindOPObjects()
 
 			this->EatWhitespaceAndComments();
 
-			// optional contextual `final` specifier (C++11)
-			if (this->IsCurrent(T_ID))
+			// optional contextual class property specifiers: final (C++11), trivially_relocatable_if_eligible / replaceable_if_eligible (C++26)
+			while (this->IsCurrent(T_ID))
 			{
-				TerminalNode* maybeFinal = node_cast<TerminalNode>(this->CurrentNode());
-				if (maybeFinal && maybeFinal->GetValue() == "final")
+				TerminalNode* prop = node_cast<TerminalNode>(this->CurrentNode());
+				if (prop && prop->GetValue() == "final")
 				{
 					this->DeleteCurrentNode();
 					newNode->SetFinal(true);
 					this->EatWhitespaceAndComments();
 				}
+				else if (prop && prop->GetValue() == "trivially_relocatable_if_eligible")
+				{
+					this->DeleteCurrentNode();
+					newNode->SetTriviallyRelocatable(true);
+					this->EatWhitespaceAndComments();
+				}
+				else if (prop && prop->GetValue() == "replaceable_if_eligible")
+				{
+					this->DeleteCurrentNode();
+					newNode->SetReplaceable(true);
+					this->EatWhitespaceAndComments();
+				}
+				else
+					break;
 			}
 
 			// add inheritance
@@ -1774,6 +1852,7 @@ inline void References<Parent>::FindReferences()
 				this->IsPrevious(T_BASIC_TYPE) ||
 				this->IsPrevious(G_FUNDAMENTAL_TYPE) ||
 				this->IsPrevious(G_DECLTYPE) ||
+				this->IsPrevious(G_CXX_SPLICER) ||
 				this->IsPrevious(T_AUTO);
 
 			if (!bValidPrev)
@@ -1816,6 +1895,7 @@ inline void References<Parent>::FindReferences()
 				T_BASIC_TYPE,
 				G_FUNDAMENTAL_TYPE,
 				G_DECLTYPE,
+				G_CXX_SPLICER,
 				T_AUTO,
 				*ampersand);
 
@@ -1866,12 +1946,38 @@ inline void Arrays<Parent>::FindArrays()
 				brackets.push_back(b);
 			}
 
-			if (this->IsPrevious(G_FUNDAMENTAL_TYPE) ||
+			if (this->IsPrevious(T_ELLIPSIS))
+			{
+				// C++26 P2662R3 pack indexing: Ts...[0]
+				this->ReverseErase(T_ELLIPSIS);
+				stackedcontext<TypeArrayNode> node = opNode::Transform<TypeArrayNode>(newNode);
+				node->SetPackIndex(true);
+
+				stacked<opNode> Type = opNode::ReverseExpectOr<opNode>(T_ID,
+					G_FUNDAMENTAL_TYPE,
+					T_BASIC_TYPE,
+					G_POINTER,
+					G_REFERENCE,
+					G_TEMPLATE_TYPE,
+					G_SCOPE,
+					G_DECLTYPE,
+					G_CXX_SPLICER,
+					*brackets[0]);
+
+				node->SetType(*Type);
+				node->AppendNode(Type);
+
+				this->AppendBrackets(brackets, *node);
+				this->InsertNodeAtCurrent(node);
+			}
+			else if (this->IsPrevious(G_FUNDAMENTAL_TYPE) ||
 				this->IsPrevious(T_BASIC_TYPE) ||
 				this->IsPrevious(G_POINTER) ||
 				this->IsPrevious(G_REFERENCE) ||
 				this->IsPrevious(G_TEMPLATE_TYPE) ||
-				this->IsPrevious(G_SCOPE))
+				this->IsPrevious(G_SCOPE) ||
+				this->IsPrevious(G_DECLTYPE) ||
+				this->IsPrevious(G_CXX_SPLICER))
 			{
 				stackedcontext<TypeArrayNode> node = opNode::Transform<TypeArrayNode>(newNode);
 
@@ -1882,6 +1988,8 @@ inline void Arrays<Parent>::FindArrays()
 					G_REFERENCE,
 					G_TEMPLATE_TYPE,
 					G_SCOPE,
+					G_DECLTYPE,
+					G_CXX_SPLICER,
 					*brackets[0]);
 
 				node->SetType(*Type);
@@ -2429,6 +2537,12 @@ template<class Parent>
 inline void interfaces::Preprocessors<Parent>::FindPoundWarning()
 {
 	FindDirective<G_POUND_WARNING, T_POUND_WARNING, PoundWarningNode>("warning");
+}
+
+template<class Parent>
+inline void interfaces::Preprocessors<Parent>::FindPoundEmbed()
+{
+	FindDirective<G_POUND_EMBED, T_POUND_EMBED, PoundEmbedNode>("embed");
 }
 
 //

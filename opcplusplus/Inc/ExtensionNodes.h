@@ -302,11 +302,17 @@ public:
 		ParentArgument	 = NULL;
 		ClassArgument	 = NULL;
 		AltClassArgument = NULL;
-		bFinal           = false;
+		bFinal               = false;
+		bTriviallyRelocatable = false;
+		bReplaceable          = false;
 	}
 
 	void SetFinal(bool bfinal) { bFinal = bfinal; }
 	bool IsFinal() const { return bFinal; }
+	void SetTriviallyRelocatable(bool v) { bTriviallyRelocatable = v; }
+	bool IsTriviallyRelocatable() const { return bTriviallyRelocatable; }
+	void SetReplaceable(bool v) { bReplaceable = v; }
+	bool IsReplaceable() const { return bReplaceable; }
 	void SetClassAttributes(opNode* attrs) { ClassAttributes = attrs; }
 	opNode* GetClassAttributes() { return ClassAttributes; }
 	
@@ -576,6 +582,8 @@ private:
 	OPObjectInheritanceNode* Inheritance;
 	OPObjectBodyNode*        Body;
 	bool                     bFinal;
+	bool                     bTriviallyRelocatable;
+	bool                     bReplaceable;
 };
 
 typedef context::Inheritance< opNode > OPInheritanceNodeParent;

@@ -228,6 +228,7 @@ void DataStatementBase::CheckModifiers()
 						  T_CONSTEXPR,
 						  T_CONSTINIT,
 						  T_THREAD_LOCAL,
+						  T_THIS,
 						  G_CXX_ATTRIBUTE,
 						  G_ALIGNAS,
 						  G_CPLUSPLUS,

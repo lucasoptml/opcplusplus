@@ -1,5 +1,6 @@
 #include <vector>
 #include <array>
+#include <span>
 #include <string>
 #include <string_view>
 #include <optional>
@@ -25,6 +26,8 @@ class ModernReflectionVisitor : public visitor_base
 public:
 	int vecCount = 0;
 	int stdArrCount = 0;
+	int spanCount = 0;
+	int spanSum = 0;
 	int arrSum = 0;
 	int uSetCount = 0;
 	int uMSetCount = 0;
@@ -51,6 +54,18 @@ public:
 			int* v = info.get_inner()->cast<int>();
 			assert(v != nullptr);
 			arrSum += *v;
+		}
+	}
+
+	void visit(span_info& info) override
+	{
+		++spanCount;
+		assert(info.size() == 3);
+		for (bool ok = info.begin(); ok; ok = info.increment())
+		{
+			int* v = info.get_inner()->cast<int>();
+			assert(v != nullptr);
+			spanSum += *v;
 		}
 	}
 
@@ -172,6 +187,7 @@ int main()
 	std::string tmp = "abc";
 	w.AcceptRValue(std::move(tmp));
 	assert(w.DoubleVal() == 40);
+	assert(w.ScaleWith(3) == 60);
 	assert(w.DeducedSum(1, 2) == 23);
 	assert(w.ConstAdd(3, 4) == 7);
 	assert(w.PeekBrace() == 20);
@@ -189,6 +205,7 @@ int main()
 
 	assert(visitor.vecCount == 1);
 	assert(visitor.stdArrCount == 1 && visitor.arrSum == 6);
+	assert(visitor.spanCount == 1 && visitor.spanSum == 6);
 	assert(visitor.uSetCount == 1);
 	assert(visitor.uMSetCount == 1);
 	assert(visitor.uMapCount == 1 && visitor.uMapSum == 3);

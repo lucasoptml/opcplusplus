@@ -217,6 +217,7 @@ Add_Keyword(T_POUND_PRAGMA,"#pragma")
 Add_Keyword(T_POUND_UNDEF,"#undef")
 Add_Keyword(T_POUND_USING,"#using")
 Add_Keyword(T_POUND_WARNING,"#warning")
+Add_Keyword(T_POUND_EMBED,"#embed")
 Add_Keyword(T_CONSTEXPR,"constexpr")
 Add_Keyword(T_CONSTEVAL,"consteval")
 Add_Keyword(T_CONSTINIT,"constinit")
@@ -289,6 +290,7 @@ Add_Operator(T_ACCENT,"`");
 Add_Operator(T_DOUBLE_ACCENT,"``");
 Add_Operator(T_SPACESHIP, "<=>")
 Add_Operator(T_ELLIPSIS, "...")
+Add_Operator(T_REFLECT, "^^")
 
 ///==========================================
 /// opCPP Keywords
@@ -487,6 +489,7 @@ Add_Grammar(G_POUND_PRAGMA, PoundPragmaNode)
 Add_Grammar(G_POUND_UNDEF, PoundUndefNode)
 Add_Grammar(G_POUND_USING, PoundUsingNode)
 Add_Grammar(G_POUND_WARNING, PoundWarningNode)
+Add_Grammar(G_POUND_EMBED, PoundEmbedNode)
 Add_Grammar(G_OPINCLUDE, OPIncludeNode)
 Add_Grammar(G_MODIFIERS, ModifiersNode)
 Add_Grammar(G_AUTO_MODIFIERS, AutoModifiersNode)
@@ -519,6 +522,7 @@ Add_Grammar(G_ALIGNAS, AlignasNode)
 Add_Grammar(G_DECLTYPE, DecltypeNode)
 Add_Grammar(G_STATIC_ASSERT, StaticAssertNode)
 Add_Grammar(G_CXX_FRAGMENT, CXXFragmentNode)
+Add_Grammar(G_CXX_SPLICER, CXXSplicerNode)
 
 //valued data modifier
 Add_Grammar(G_VALUED_MODIFIER,ValuedModifierNode)

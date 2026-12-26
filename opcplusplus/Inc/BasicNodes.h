@@ -876,7 +876,9 @@ public:
 		bOverride      = false;
 		bFinal         = false;
 		RequiresClause = NULL;
+		ContractSpecs  = NULL;
 		Assignment     = NULL;
+		DeleteReason   = NULL;
 	}
 
 	opNode* GetName()
@@ -938,6 +940,16 @@ public:
 	{
 		return RequiresClause;
 	}
+
+	opNode* GetContractSpecs()
+	{
+		return ContractSpecs;
+	}
+
+	ParenBlockNode* GetDeleteReason()
+	{
+		return DeleteReason;
+	}
 	
 	void SetName(opNode* inName)
 	{
@@ -993,6 +1005,16 @@ public:
 	{
 		RequiresClause = req;
 	}
+
+	void SetContractSpecs(opNode* specs)
+	{
+		ContractSpecs = specs;
+	}
+
+	void SetDeleteReason(ParenBlockNode* reason)
+	{
+		DeleteReason = reason;
+	}
 	
 	void SetAssignment(TerminalNode* node)
 	{
@@ -1015,7 +1037,9 @@ private:
 	bool bOverride;
 	bool bFinal;
 	opNode* RequiresClause;
+	opNode* ContractSpecs;
 	TerminalNode* Assignment;
+	ParenBlockNode* DeleteReason;
 };
 
 class FunctionPrototypeNode : public opNode
@@ -1693,10 +1717,15 @@ public:
 	void Init()
 	{
 		Type = NULL;
+		bPackIndex = false;
 	}
+
+	void SetPackIndex(bool v) { bPackIndex = v; }
+	bool IsPackIndex() const { return bPackIndex; }
 
 	void PrintTransformed( opSectionStream& stream );
 	void PrintOriginal(opSectionStream& stream );
+	void PrintString(opString& s);
 
 	void SetType(opNode* t)
 	{
@@ -1725,9 +1754,25 @@ public:
 
 	opString ErrorName();
 
+public:
+	void CloneNode(TypeArrayNode* node)
+	{
+		stacked<opNode> ctype = Type->CloneGeneric();
+		node->SetType(*ctype);
+		node->SetPackIndex(bPackIndex);
+		node->AppendNode(ctype);
+		for (int i = 0; i < (int)Brackets.size(); i++)
+		{
+			stacked<BracketBlockNode> cb = Brackets[i]->Clone();
+			node->AddBracket(*cb);
+			node->AppendNode(cb);
+		}
+	}
+
 private:
 	opNode* Type;
 	vector<BracketBlockNode*> Brackets;
+	bool bPackIndex;
 };
 
 
@@ -2382,6 +2427,12 @@ public:
 	DECLARE_NODE(PoundWarningNode, PreprocessorNode, G_POUND_WARNING);
 };
 
+class PoundEmbedNode : public PreprocessorNode
+{
+public:
+	DECLARE_NODE(PoundEmbedNode, PreprocessorNode, G_POUND_EMBED);
+};
+
 ///==========================================
 /// FundamentalTypeNode
 ///==========================================
@@ -3024,6 +3075,48 @@ public:
 	}
 
 	opString ErrorName() { return "C++ fragment"; }
+};
+
+class CXXSplicerNode : public opNode
+{
+public:
+	DECLARE_NODE(CXXSplicerNode, opNode, G_CXX_SPLICER);
+
+	void Init()
+	{
+		Block = NULL;
+	}
+
+	void SetBlock(BracketBlockNode* node) { Block = node; }
+	BracketBlockNode* GetBlock() { return Block; }
+
+	void PrintNode(opFileStream& stream) { PrintOriginal(stream.header.body); }
+	void PrintTransformed(opSectionStream& stream) { PrintOriginal(stream); }
+	void PrintOriginal(opSectionStream& stream)
+	{
+		if (Block)
+			Block->PrintOriginal(stream);
+	}
+	void PrintString(opString& s)
+	{
+		if (Block)
+			Block->PrintString(s);
+	}
+
+	void CloneNode(CXXSplicerNode* node)
+	{
+		if (Block)
+		{
+			stacked<BracketBlockNode> c = Block->Clone();
+			node->SetBlock(*c);
+			node->AppendNode(c);
+		}
+	}
+
+	opString ErrorName() { return "[: ... :]"; }
+
+private:
+	BracketBlockNode* Block;
 };
 
 } // end of namespace nodes

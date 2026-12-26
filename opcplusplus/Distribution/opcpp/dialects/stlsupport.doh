@@ -96,6 +96,18 @@ code footer
 #ifdef _STRING_VIEW_
 #define OPCPP_STL_STRING_VIEW
 #endif
+#ifdef _SPAN_
+#define OPCPP_STL_SPAN
+#endif
+#ifdef _FLAT_SET_
+#define OPCPP_STL_FLAT_SET
+#endif
+#ifdef _FLAT_MAP_
+#define OPCPP_STL_FLAT_MAP
+#endif
+#ifdef _INPLACE_VECTOR_
+#define OPCPP_STL_INPLACE_VECTOR
+#endif
 
 	// G++ / libstdc++ (3, 4, and modern GCC 5-14+):
 #if defined(_STL_DEQUE_H) || defined(_DEQUE_H) || defined(_GLIBCXX_DEQUE)
@@ -142,6 +154,18 @@ code footer
 #ifdef _GLIBCXX_STRING_VIEW
 #define OPCPP_STL_STRING_VIEW
 #endif
+#ifdef _GLIBCXX_SPAN
+#define OPCPP_STL_SPAN
+#endif
+#ifdef _GLIBCXX_FLAT_SET
+#define OPCPP_STL_FLAT_SET
+#endif
+#ifdef _GLIBCXX_FLAT_MAP
+#define OPCPP_STL_FLAT_MAP
+#endif
+#ifdef _GLIBCXX_INPLACE_VECTOR
+#define OPCPP_STL_INPLACE_VECTOR
+#endif
 
 	// Clang / libc++ (Android NDK, iOS Xcode, macOS, Emscripten):
 #ifdef _LIBCPP_DEQUE
@@ -183,6 +207,18 @@ code footer
 #endif
 #ifdef _LIBCPP_STRING_VIEW
 #define OPCPP_STL_STRING_VIEW
+#endif
+#ifdef _LIBCPP_SPAN
+#define OPCPP_STL_SPAN
+#endif
+#ifdef _LIBCPP_FLAT_SET
+#define OPCPP_STL_FLAT_SET
+#endif
+#ifdef _LIBCPP_FLAT_MAP
+#define OPCPP_STL_FLAT_MAP
+#endif
+#ifdef _LIBCPP_INPLACE_VECTOR
+#define OPCPP_STL_INPLACE_VECTOR
 #endif
 
 	namespace opcpp
@@ -1384,6 +1420,243 @@ code footer
 
 				expand guard_end
 #endif // OPCPP_CXX17
+
+#ifdef OPCPP_CXX20
+				expand guard_start(SPAN)
+
+				template<typename basetype, size_t extent>
+				struct span_info_type : span_info
+				{
+					typedef std::span<basetype, extent> span_type;
+					typedef typename remove_cv<basetype>::type elem_noconst;
+
+					span_info_type()
+						: span_info(invalid_field::get_instance(), 0), data(NULL) {}
+
+					span_info_type(span_type& indata)
+						: span_info(invalid_field::get_instance(), indata.size()), data(&indata)
+					{
+						if(data->size() > 0)
+							this->call_set_data(inner, const_cast<elem_noconst*>(data->data()));
+					}
+
+					span_info_type(const data_field& f, span_type& indata)
+						: span_info(f, indata.size()), data(&indata)
+					{
+						if(data->size() > 0)
+							this->call_set_data(inner, const_cast<elem_noconst*>(data->data()));
+					}
+
+					span_info_type(const data_field& f, const span_type& indata)
+						: span_info(f, indata.size()), data(const_cast<span_type*>(&indata))
+					{
+						if(data->size() > 0)
+							this->call_set_data(inner, const_cast<elem_noconst*>(data->data()));
+					}
+
+					virtual member_info* new_copy()
+					{
+						return new span_info_type<basetype, extent>(*this);
+					}
+
+					virtual void* address() { return data; }
+					virtual size_t type_size() { return sizeof(span_type); }
+					virtual size_t size() { return data ? data->size() : 0; }
+					virtual member_info* get_inner() { return &inner; }
+
+					virtual bool set_current(size_t newcurrent)
+					{
+						current = newcurrent;
+						if(data && current < data->size())
+						{
+							this->call_set_data(inner, const_cast<elem_noconst*>(data->data() + current));
+							return true;
+						}
+						return false;
+					}
+
+					virtual bool is_serializable()
+					{
+						return opcpp::metadata::is_serializable<elem_noconst>::value;
+					}
+
+				private:
+					void set_data(span_type* newdata)
+					{
+						data = newdata;
+						if(data && data->size() > 0)
+							this->call_set_data(inner, const_cast<elem_noconst*>(data->data()));
+					}
+					void set_data(const span_type* newdata) { set_data(const_cast<span_type*>(newdata)); }
+
+					friend struct member_info;
+
+					span_type* data;
+					typename selector<elem_noconst>::type inner;
+				};
+
+				template<typename basetype, size_t extent>
+				struct selector< std::span<basetype, extent> >
+				{
+					typedef span_info_type<basetype, extent> type;
+				};
+
+				template<typename basetype, size_t extent>
+				struct select_member_cast< std::span<basetype, extent> >
+				{
+					static bool can_cast(span_info* info)
+					{
+						return select_member_cast<typename remove_cv<basetype>::type>::can_cast(info->get_inner());
+					}
+					static bool can_cast(member_info* info)
+					{
+						if(span_info* si = info_cast_visitor<span_info>(info).result())
+							return can_cast(si);
+						return false;
+					}
+				};
+
+				expand guard_end
+#endif // OPCPP_CXX20
+
+#if defined(OPCPP_CXX23) && defined(__cpp_lib_flat_set)
+				expand guard_start(FLAT_SET)
+
+				template<typename k, typename cmp, typename cont>
+				struct flat_set_info_type : single_container_info< std::flat_set<k, cmp, cont>, flat_set_info >
+				{
+					typedef single_container_info< std::flat_set<k, cmp, cont>, flat_set_info > super;
+
+					flat_set_info_type() {}
+					flat_set_info_type(std::flat_set<k, cmp, cont>& indata)
+						: super(invalid_field::get_instance(), indata) {}
+					flat_set_info_type(const data_field& f, std::flat_set<k, cmp, cont>& indata)
+						: super(f, indata) {}
+
+					virtual member_info* new_copy() { return new flat_set_info_type<k, cmp, cont>(*this); }
+					virtual bool insert_default() { return false; }
+
+					virtual bool insert_visit(visitor_base& visitor)
+					{
+						typedef typename remove_cv<k>::type key_noconst;
+						key_noconst val;
+						typename selector<key_noconst>::type keyinfo(invalid_field::get_instance(), val);
+						keyinfo.visit(visitor);
+						this->data->insert(val);
+						return true;
+					}
+				};
+
+				template<typename k, typename cmp, typename cont>
+				struct selector< std::flat_set<k, cmp, cont> >
+				{
+					typedef flat_set_info_type<k, cmp, cont> type;
+				};
+
+				template<typename k, typename cmp, typename cont>
+				struct select_member_cast< std::flat_set<k, cmp, cont> >
+				{
+					static bool can_cast(flat_set_info* info)
+					{
+						return select_member_cast<k>::can_cast(info->get_inner());
+					}
+					static bool can_cast(member_info* info)
+					{
+						if(flat_set_info* fi = info_cast_visitor<flat_set_info>(info).result())
+							return can_cast(fi);
+						return false;
+					}
+				};
+
+				expand guard_end
+#endif
+
+#if defined(OPCPP_CXX23) && defined(__cpp_lib_flat_map)
+				expand guard_start(FLAT_MAP)
+
+				template<typename k, typename v, typename cmp, typename kc, typename vc>
+				struct flat_map_info_type : pair_container_info< std::flat_map<k, v, cmp, kc, vc>, flat_map_info >
+				{
+					typedef pair_container_info< std::flat_map<k, v, cmp, kc, vc>, flat_map_info > super;
+
+					flat_map_info_type() {}
+					flat_map_info_type(std::flat_map<k, v, cmp, kc, vc>& indata)
+						: super(invalid_field::get_instance(), indata) {}
+					flat_map_info_type(const data_field& f, std::flat_map<k, v, cmp, kc, vc>& indata)
+						: super(f, indata) {}
+
+					virtual member_info* new_copy() { return new flat_map_info_type<k, v, cmp, kc, vc>(*this); }
+					virtual bool insert_default() { return false; }
+				};
+
+				template<typename k, typename v, typename cmp, typename kc, typename vc>
+				struct selector< std::flat_map<k, v, cmp, kc, vc> >
+				{
+					typedef flat_map_info_type<k, v, cmp, kc, vc> type;
+				};
+
+				template<typename k, typename v, typename cmp, typename kc, typename vc>
+				struct select_member_cast< std::flat_map<k, v, cmp, kc, vc> >
+				{
+					static bool can_cast(flat_map_info* info)
+					{
+						return select_member_cast<k>::can_cast(info->get_key())
+							&& select_member_cast<v>::can_cast(info->get_inner());
+					}
+					static bool can_cast(member_info* info)
+					{
+						if(flat_map_info* fi = info_cast_visitor<flat_map_info>(info).result())
+							return can_cast(fi);
+						return false;
+					}
+				};
+
+				expand guard_end
+#endif
+
+#if defined(OPCPP_CXX26) && defined(__cpp_lib_inplace_vector)
+				expand guard_start(INPLACE_VECTOR)
+
+				template<typename t, size_t n>
+				struct inplace_vector_info_type : single_container_info< std::inplace_vector<t, n>, inplace_vector_info >
+				{
+					typedef single_container_info< std::inplace_vector<t, n>, inplace_vector_info > super;
+
+					inplace_vector_info_type() {}
+					inplace_vector_info_type(std::inplace_vector<t, n>& indata)
+						: super(invalid_field::get_instance(), indata) {}
+					inplace_vector_info_type(const data_field& f, std::inplace_vector<t, n>& indata)
+						: super(f, indata) {}
+
+					virtual member_info* new_copy() { return new inplace_vector_info_type<t, n>(*this); }
+					virtual size_t capacity() { return n; }
+					virtual void reserve(size_t) {}
+					virtual void resize(size_t sz) { this->data->resize(sz); }
+				};
+
+				template<typename t, size_t n>
+				struct selector< std::inplace_vector<t, n> >
+				{
+					typedef inplace_vector_info_type<t, n> type;
+				};
+
+				template<typename t, size_t n>
+				struct select_member_cast< std::inplace_vector<t, n> >
+				{
+					static bool can_cast(inplace_vector_info* info)
+					{
+						return select_member_cast<t>::can_cast(info->get_inner()) && info->capacity() == n;
+					}
+					static bool can_cast(member_info* info)
+					{
+						if(inplace_vector_info* iv = info_cast_visitor<inplace_vector_info>(info).result())
+							return can_cast(iv);
+						return false;
+					}
+				};
+
+				expand guard_end
+#endif
 
 			}//end of detail
 		}

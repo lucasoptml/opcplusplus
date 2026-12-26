@@ -1,5 +1,6 @@
 #include <vector>
 #include <array>
+#include <span>
 #include <string>
 #include <string_view>
 #include <optional>
@@ -56,6 +57,7 @@ namespace suite::cxx23::inline v2
 		int MaskVal = 0xFF'00 & 0x0F'FF;
 		std::vector<std::vector<int>> NestedVec{{1, 2}, {3, 4}};
 		std::array<int, 3> FixedArr{1, 2, 3};
+		std::span<int> SpanView{FixedArr};
 		std::unordered_set<int> USet{7, 8};
 		std::unordered_multiset<int> UMSet{5, 5};
 		std::unordered_map<std::string, int> UMap{{"alpha", 1}, {"beta", 2}};
@@ -92,6 +94,9 @@ namespace suite::cxx23::inline v2
 		int GetLVal() & { return BraceVal; }
 		int GetRVal() && { return BraceVal + 10; }
 		void AcceptRValue(std::string&& s) { (void)s; }
+
+		// C++20 abbreviated function template (`auto` parameter)
+		auto ScaleWith(auto factor) const { return BraceVal * factor; }
 
 		// Trailing return type, deduced auto, constexpr, decltype(auto)
 		auto DoubleVal() const -> int { return BraceVal * 2; }

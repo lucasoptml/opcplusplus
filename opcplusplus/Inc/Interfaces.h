@@ -479,6 +479,7 @@ public:
 		FindPoundUnDef();
 		FindPoundUsing();
 		FindPoundWarning();
+		FindPoundEmbed();
 	}
 
 	//TODO: a couple possible issues remain,
@@ -515,6 +516,7 @@ public:
 	void FindPoundUsing();
 
 	void FindPoundWarning();
+	void FindPoundEmbed();
 };
 
 ///==========================================

@@ -512,6 +512,7 @@ static bool IsDataTypeToken(Token t)
 		   t == G_POINTER_MEMBER ||
 		   t == G_TYPE_ARRAY ||
 		   t == G_DECLTYPE ||
+		   t == G_CXX_SPLICER ||
 		   t == T_AUTO;
 }
 
@@ -550,6 +551,7 @@ void DataDeclarationNode::ParseTypeName()
 														   G_POINTER_MEMBER,
 														   G_TYPE_ARRAY,
 														   G_DECLTYPE,
+														   G_CXX_SPLICER,
 														   T_AUTO);
 			Type = *type;
 			Name = NULL;
@@ -597,6 +599,7 @@ void DataDeclarationNode::ParseTypeName()
 														   G_POINTER_MEMBER,
 														   G_TYPE_ARRAY,
 														   G_DECLTYPE,
+														   G_CXX_SPLICER,
 														   T_AUTO);
 			Type = *type;
 			Name = NULL;
@@ -636,6 +639,7 @@ void DataDeclarationNode::ParseTypeName()
 												   G_POINTER_MEMBER,
 												   G_TYPE_ARRAY,
 												   G_DECLTYPE,
+												   G_CXX_SPLICER,
 												   T_AUTO,
 												   *name);
 	Type = *type;

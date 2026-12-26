@@ -830,8 +830,18 @@ void FunctionNode::PrintOriginal(opSectionStream& stream )
 		RequiresClause->PrintOriginal(stream);
 	}
 
+	if(ContractSpecs)
+	{
+		stream << ' ';
+		ContractSpecs->PrintOriginal(stream);
+	}
+
 	if(Assignment)
+	{
 		stream << " = " << Assignment;
+		if(DeleteReason)
+			DeleteReason->PrintOriginal(stream);
+	}
 }
 
 void FunctionNode::PrintString(opString& s)
@@ -868,8 +878,18 @@ void FunctionNode::PrintString(opString& s)
 		RequiresClause->PrintString(s);
 	}
 
+	if(ContractSpecs)
+	{
+		s += ' ';
+		ContractSpecs->PrintString(s);
+	}
+
 	if(Assignment)
+	{
 		s += " = " + Assignment->GetValue();
+		if(DeleteReason)
+			DeleteReason->PrintString(s);
+	}
 
 }
 //printed with definitions, never with prototypes.
@@ -1297,6 +1317,10 @@ void OPObjectNode::PrintNode( opFileStream& stream )
 	Name->PrintOriginal( stream.header.body );
 	if (bFinal)
 		stream.header.body << " final";
+	if (bTriviallyRelocatable)
+		stream.header.body << " trivially_relocatable_if_eligible";
+	if (bReplaceable)
+		stream.header.body << " replaceable_if_eligible";
 	PrintInheritance(stream.header.body);
 	stream.header.body << endl;
 	
@@ -1808,9 +1832,21 @@ void TypeArrayNode::PrintTransformed( opSectionStream& stream )
 void TypeArrayNode::PrintOriginal(opSectionStream& stream )
 {
 	Type->PrintOriginal(stream);
+	if (bPackIndex)
+		stream << "...";
 
 	for(int i = 0; i < (int)Brackets.size(); i++)
 		Brackets[i]->PrintOriginal(stream);
+}
+
+void TypeArrayNode::PrintString(opString& s)
+{
+	Type->PrintString(s);
+	if (bPackIndex)
+		s += "...";
+
+	for(int i = 0; i < (int)Brackets.size(); i++)
+		Brackets[i]->PrintString(s);
 }
 
 //
@@ -2342,6 +2378,7 @@ void ModifiersNode::PrintBuiltIn(opSectionStream& stream)
 		|| token == T_CONSTEVAL
 		|| token == T_CONSTINIT
 		|| token == T_THREAD_LOCAL
+		|| token == T_THIS
 		|| token == G_CXX_ATTRIBUTE
 		|| token == G_ALIGNAS
 		|| token == G_CPLUSPLUS)
@@ -2392,7 +2429,8 @@ void ModifiersNode::PrintBuiltInArgument(opString& s)
 		Token token = i->GetId();
 
 		if(token == T_CONST
-		|| token == T_VOLATILE)//is volatile allowed?
+		|| token == T_VOLATILE
+		|| token == T_THIS)//is volatile allowed?
 		{
 			i->PrintString(s);
 			s += ' ';
@@ -2800,6 +2838,34 @@ void FunctionDefinitionStatementNode::PrintFunction(opFileStream& stream)
 
 	Token retId = FunctionDefinition->GetReturn()->GetId();
 	bool bDeducedAuto = (retId == G_DECLTYPE) || (retId == T_AUTO && !FunctionDefinition->GetFunction()->GetTrailingReturn());
+	bool bAbbrevTemplate = false;
+	if (FunctionArgumentListNode* argList = FunctionDefinition->GetFunction()->GetArguments())
+	{
+		int nargs = argList->GetNumArguments();
+		for (int i = 0; i < nargs; ++i)
+		{
+			DataStatementNode* ds = argList->GetArgument(i)->GetDefinition()->GetInnerStatement();
+			opNode* t = ds ? ds->GetType() : NULL;
+			while (t)
+			{
+				if (t->GetId() == T_AUTO) { bAbbrevTemplate = true; break; }
+				else if (ReferenceNode* rn = node_cast<ReferenceNode>(t)) t = rn->GetType();
+				else if (PointerNode* pn = node_cast<PointerNode>(t)) t = pn->GetType();
+				else break;
+			}
+			if (bAbbrevTemplate) break;
+		}
+	}
+
+	if (bAbbrevTemplate)
+	{
+		PrintPrototype(stream.header.body);
+		stream.header.body << ' ';
+		FunctionDefinition->GetBody()->PrintOriginal(stream.header.body);
+		stream.header.body << endl;
+		return;
+	}
+
 	bool bInline = GetInlineMode() || bDeducedAuto;
 	
 	PrintPrototype(stream.header.body);

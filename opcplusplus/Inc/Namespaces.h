@@ -53,6 +53,8 @@ namespace nodes
 	class DecltypeNode;
 	class StaticAssertNode;
 	class CXXFragmentNode;
+	class CXXSplicerNode;
+	class PoundEmbedNode;
 	class StaticAssertStatementNode;
 }
 

@@ -38,13 +38,16 @@ namespace opcpp
 		struct enum_info;
 		struct array_info;
 			struct std_array_info;
+			struct span_info;
 		struct container_info;
 			struct value_container_info;	
 				struct vector_info;
+				struct inplace_vector_info;
 				struct set_info;
 				struct multiset_info;
 				struct unordered_set_info;
 				struct unordered_multiset_info;
+				struct flat_set_info;
 				struct deque_info;
 				struct list_info;
 			struct key_container_info;
@@ -52,6 +55,7 @@ namespace opcpp
 				struct multimap_info;
 				struct unordered_map_info;
 				struct unordered_multimap_info;
+				struct flat_map_info;
 		struct class_info;
 		struct struct_info;
 		struct pointer_info;
@@ -79,20 +83,24 @@ namespace opcpp
 				using opcpp::accessors::bytes_info;
 			using opcpp::accessors::array_info;
 				using opcpp::accessors::std_array_info;
+			using opcpp::accessors::span_info;
 			using opcpp::accessors::container_info;
 				using opcpp::accessors::value_container_info;
 					using opcpp::accessors::vector_info;
+				using opcpp::accessors::inplace_vector_info;
 					using opcpp::accessors::deque_info;
 					using opcpp::accessors::list_info;
 					using opcpp::accessors::set_info;
 					using opcpp::accessors::multiset_info;
 					using opcpp::accessors::unordered_set_info;
 					using opcpp::accessors::unordered_multiset_info;
+				using opcpp::accessors::flat_set_info;
 				using opcpp::accessors::key_container_info;
 					using opcpp::accessors::map_info;
 					using opcpp::accessors::multimap_info;
 					using opcpp::accessors::unordered_map_info;
 					using opcpp::accessors::unordered_multimap_info;
+				using opcpp::accessors::flat_map_info;
 			using opcpp::accessors::class_info;
 			using opcpp::accessors::struct_info;
 			using opcpp::accessors::enum_info;
@@ -256,6 +264,11 @@ namespace opcpp
 						visit((array_info&)info);
 					}
 
+					virtual void visit(span_info& info)
+					{
+						visit((array_info&)info);
+					}
+
 				///
 				/// \brief Visit an stl container of data.
 				///
@@ -289,6 +302,11 @@ namespace opcpp
 						/// If not caught, forwards to the value_container_info overload.
 						///
 						virtual void visit(vector_info& info)
+						{
+							visit((value_container_info&)info);
+						}
+
+						virtual void visit(inplace_vector_info& info)
 						{
 							visit((value_container_info&)info);
 						}
@@ -343,6 +361,11 @@ namespace opcpp
 							visit((value_container_info&)info);
 						}
 
+						virtual void visit(flat_set_info& info)
+						{
+							visit((value_container_info&)info);
+						}
+
 					///
 					/// \brief Visit a key/value stl container of data.
 					/// 
@@ -383,6 +406,11 @@ namespace opcpp
 						}
 
 						virtual void visit(unordered_multimap_info& info)
+						{
+							visit((key_container_info&)info);
+						}
+
+						virtual void visit(flat_map_info& info)
 						{
 							visit((key_container_info&)info);
 						}

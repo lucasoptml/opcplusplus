@@ -369,6 +369,53 @@ int main() { Vec2 v; v.x = 42.0f; std::cout << "PARENT_GLOB_OK:" << (int)v.x << 
                     -IncludeDirs @(".", "Generated/Cxx23") -Standard "c++23" `
                     -ExpectedOutput "opC++ C++23 and STL reflection test passed"
             }
+
+            # Verify C++26 header syntax parsing & codegen (= delete("reason"), contracts pre/post,
+            # pack indexing Ts...[0], trivially_relocatable_if_eligible / replaceable_if_eligible,
+            # deducing this, #embed, P2996 reflection ^^ / [: ... :])
+            $cxx26Oh = Join-Path $WorkRoot "Cxx26Syntax.oh"
+            @'
+#include <cstdint>
+namespace suite::cxx26
+{
+    opclass RelocatableBox final trivially_relocatable_if_eligible replaceable_if_eligible
+    {
+    public:
+        int Value = 0;
+        [: ^^int :] SplicedVal = 7;
+
+        RelocatableBox() = default;
+        void LegacyRemoved() = delete("Use ModernMethod instead");
+
+        int Divide(int a, int b) const noexcept pre(b != 0) post(r : r <= a)
+        {
+            return a / b;
+        }
+
+        auto GetSelfValue(this auto&& self)
+        {
+            return self.Value;
+        }
+
+        template<typename... Ts>
+        static Ts...[0] FirstValue(Ts... args);
+    };
+}
+#embed "nonexistent.bin"
+'@ | Set-Content $cxx26Oh
+
+            $out26 = & $ExePath -oh "Cxx26Syntax.oh" -gd "Generated/Cxx26" -d $DialectDir -doh "opc++dialect.doh" -force 2>&1
+            Assert-True ($LASTEXITCODE -eq 0) "C++26 syntax opcplusplus compile failed (exit $LASTEXITCODE):`n$($out26 -join "`n")"
+
+            $ooh26 = [System.IO.File]::ReadAllText((Join-Path $WorkRoot "Generated/Cxx26/Cxx26Syntax.oh.ooh"))
+            Assert-True ($ooh26.Contains("final trivially_relocatable_if_eligible replaceable_if_eligible")) "Missing C++26 class property specifiers in generated .ooh"
+            Assert-True ($ooh26.Contains('= delete("Use ModernMethod instead")')) "Missing C++26 = delete(reason) in generated .ooh"
+            Assert-True ($ooh26.Contains("pre (b != 0)") -or $ooh26.Contains("pre(b != 0)")) "Missing C++26 pre(...) contract in generated .ooh"
+            Assert-True ($ooh26.Contains("post (r : r <= a)") -or $ooh26.Contains("post(r : r <= a)")) "Missing C++26 post(...) contract in generated .ooh"
+            Assert-True ($ooh26.Contains("this auto&& self")) "Missing C++23/26 explicit object parameter in generated .ooh"
+            Assert-True ($ooh26.Contains("Ts...[0]")) "Missing C++26 pack indexing Ts...[0] in generated .ooh"
+            Assert-True ($ooh26.Contains("[: ^^int :]")) "Missing C++26 reflection splicer [: ^^int :] in generated .ooh"
+            Assert-True ($ooh26.Contains('#embed "nonexistent.bin"')) "Missing C++26 #embed directive in generated .ooh"
         }
         finally {
             Pop-Location
