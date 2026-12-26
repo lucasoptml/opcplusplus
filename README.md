@@ -1,6 +1,11 @@
 # opcplusplus
+<p style="text-align: center;">
+  
+<img width="512" alt="opcplusplus-github-logo2" src="https://github.com/user-attachments/assets/00d4bfe3-9c19-4309-a891-0ee968dcc7c0" />
 
-pre compiler for c++ headers with custom attributes/modifiers via language extension dialects, outputs generated src/h, xml definitions.
+</p>
+
+compiler for c++ headers with custom attributes/modifiers via language extension dialects: outputs generated src/h, xml definitions.
 
 default extension dialect generates mirrored reflection structure, fast dynamic casts, stack memory only, no heap allocations.
 
