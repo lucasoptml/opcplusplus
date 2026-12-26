@@ -3391,9 +3391,8 @@ inline T* FileNode::Load(const opString& file, opScanner::ScanMode scanmode, boo
 	rootNode = *NEWNODE(T());
 	
 	//fix up the inputname
-	path filepath = file.GetString();
-	//FIXME: filepath.normalize();
-	rootNode->InputName = to_relative_path(filepath).string();
+	path filepath = normalize_path(file.GetString());
+	rootNode->InputName = to_generic_string(to_relative_path(filepath));
 	
 	path inputpath = rootNode->InputName.GetString();
 	rootNode->bAbsolutePath = inputpath.is_absolute();
@@ -3401,10 +3400,9 @@ inline T* FileNode::Load(const opString& file, opScanner::ScanMode scanmode, boo
 	//TODO: probably not correct - this is really ugly too.
 	if(!rootNode->bAbsolutePath)
 	{
-		path abspath = std::filesystem::current_path() / rootNode->InputName.GetString();
-		//FIXME: abspath.normalize();
+		path abspath = normalize_path(std::filesystem::current_path() / rootNode->InputName.GetString());
 
-		rootNode->AbsoluteFileName = abspath.string();
+		rootNode->AbsoluteFileName = to_generic_string(abspath);
 	}
 	else
 		rootNode->AbsoluteFileName = rootNode->InputName;

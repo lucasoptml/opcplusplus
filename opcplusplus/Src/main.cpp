@@ -45,15 +45,6 @@ int main(int argc, char** argv)
 	// speed up iostream a bit
 	std::ios::sync_with_stdio(false);
 
-	// setup boost filesystem's behavior 
-	// FIXME: verify
-	// (native instead of portable, so windows paths are allowed)
-	
-	//TODO: this might be needed, but moved?
-	//path::default_name_check(boost::filesystem::native);
-	
-	std::filesystem::current_path();
-
 	/*=== parse the executable location ===*/
 
 	if (!opPlatform::ParseExeLocation(argv[0]))

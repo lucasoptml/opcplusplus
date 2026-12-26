@@ -250,7 +250,7 @@ void OPFileNode::PrintXml(opXmlStream& stream)
 	stream.Write("<?xml-stylesheet href=\"");
 
 	//TODO: should really use a web url...maybe
-	opString filedir = "file://" + path((opPlatform::GetOpCppDirectory() + "/../../../Css/").GetString()).string() + "/";
+	opString filedir = "file://" + to_generic_string(path((opPlatform::GetOpCppDirectory() + "/../../../Css/").GetString())) + "/";
 	stream << filedir + "visualize.xsl";
 	stream.Write("\" type=\"text/xsl\"?>");
 	stream << endl << endl;
@@ -276,7 +276,7 @@ void DialectFileNode::PrintXml(opXmlStream& stream )
 	stream.Write("<?xml-stylesheet href=\"");
 
 	//TODO: should really use a web url...maybe
-	opString filedir = "file://" + path((opPlatform::GetOpCppDirectory() + "/../../../Css/").GetString()).string() + "/";
+	opString filedir = "file://" + to_generic_string(path((opPlatform::GetOpCppDirectory() + "/../../../Css/").GetString())) + "/";
 	stream << filedir + "dialect.xsl";
 	stream.Write("\" type=\"text/xsl\"?>");
 	stream << endl << endl;

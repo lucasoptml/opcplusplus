@@ -66,7 +66,7 @@ bool Globber::Glob(const opParameters& p)
 	//and do checks, this builds our validohfiles vector,
 	//which is now usable.
 	
-	path outputpath = p.GeneratedDirectory.GetString();
+	path outputpath = strip_trailing_slash(p.GeneratedDirectory.GetString());
 
 	set<path> oohfiles;
 	set<path> ocppfiles;
@@ -89,8 +89,8 @@ bool Globber::Glob(const opParameters& p)
 			path oohpath = (*oohit);
 			path ocpppath = (*ocppit);
 			
-			opString ocppstring = ocpppath.string();
-			opString oohstring = oohpath.string();
+			opString ocppstring = to_generic_string(ocpppath);
+			opString oohstring = to_generic_string(oohpath);
 			
 			ocppstring = ocppstring.RLeft(5);
 			oohstring = oohstring.RLeft(4);
@@ -136,7 +136,7 @@ bool Globber::Glob(const opParameters& p)
 	if(validohfiles.size() && p.Verbose)
 	{
 		for(size_t i = 0; i < validohfiles.size(); i++)
-			Log(opString("Globber: found oh file : ") + validohfiles[i].ohfilepath.string());
+			Log(opString("Globber: found oh file : ") + to_generic_string(validohfiles[i].ohfilepath));
 	}
 	
 	//now we need to check whether to build any of the indexes..
@@ -227,14 +227,15 @@ void Globber::WriteIndex(const vector<ohfileinfo>& files, const path& indexpath,
 		//lets make it match the other file header somewhat..
 		//write normal information
 		o << "/*" << endl;
-		o << "\tGlob File:     " << indexpath.string() << endl;
+		o << "\tGlob File:     " << to_generic_string(indexpath) << endl;
 		o << "\topCPP Version: " << opString( opVersion::GetVersion() ) << endl;
 		o << "\tBuild Date:    " << __DATE__ << " at " << __TIME__ << endl;
 		o << "*/" << endl << endl;
 
 		//first lets extract a guarding macro from the headerindex path
-		opString filestring = indexpath.string();
+		opString filestring = to_generic_string(indexpath);
 		filestring.Replace('/','_');
+		filestring.Replace('\\','_');
 		filestring.Replace(' ','_');
 		filestring.Replace('.','_');
 		filestring.Replace(':','_');
@@ -278,7 +279,7 @@ void Globber::WriteIndex(const vector<ohfileinfo>& files, const path& indexpath,
 
 		diterator dend = pdialects.end();
 		
-		path outputpath = p.GeneratedDirectory.GetString();
+		path outputpath = strip_trailing_slash(p.GeneratedDirectory.GetString());
 		
 		for(diterator dit = pdialects.begin(); dit != dend; ++dit)
 		{
@@ -286,7 +287,7 @@ void Globber::WriteIndex(const vector<ohfileinfo>& files, const path& indexpath,
 
 			//path dialect = outputpath / dialectpath;
 			path dialect = dialectpath;
-			opString dialectstring = dialect.string();
+			opString dialectstring = to_generic_string(dialect);
 
 			if(bheader)
 				dialectstring += ".ooh";
@@ -348,12 +349,12 @@ void Globber::WriteIndexList(FileWriteStream& o, const vector<ohfileinfo>& files
 
 		if(bheader)
 		{
-			ohfilestring = files[i].ohfilepath.string();
+			ohfilestring = to_generic_string(files[i].ohfilepath);
 			filestring = ohfilestring + ".ooh";
 		}
 		else
 		{
-			ohfilestring = files[i].ohfilepath.string();
+			ohfilestring = to_generic_string(files[i].ohfilepath);
 			filestring = ohfilestring + ".ocpp";
 		}
 		
@@ -394,7 +395,7 @@ void Globber::FindFilesInDirectory(const opString& directory, const opString& ex
 		{
 			//get the path opstring..
 			path path_found = *itr;
-			opString filestring = path_found.string();
+			opString filestring = to_generic_string(path_found);
 			
 			//does the extension match?
 			if(filestring.RRight(extension.Length()) == extension)

@@ -150,9 +150,7 @@ bool opDriver::Convert(const opParameters &p)
 	}
 	catch( std::filesystem::filesystem_error& fe )
 	{
-		opString errorstr = fe.what();
-		//TODO: this may be incorrect (was fe.who() replace)
-		errorstr.Replace(fe.path1().string(), "Error: Improper path detected ");
+		opString errorstr = opString("Error: Improper path detected: ") + fe.what();
 		Log(errorstr);
 		Log(opParameters::Get().GetCommandLineString());
 	}
@@ -192,12 +190,14 @@ bool opDriver::CheckDependencies()
 			
 			targetfile += ".target";
 			
-			path targetpath = path(p.GeneratedDirectory.GetString()) / targetfile.GetString();
+			path gendir = strip_trailing_slash(p.GeneratedDirectory.GetString());
+			path targetpath = gendir / targetfile.GetString();
 			
 			// if it doesn't exist we need to create it
 			if(!exists(targetpath))
 			{
-				create_directories(p.GeneratedDirectory.GetString());
+				if(!gendir.empty() && !exists(gendir))
+					create_directories(gendir);
 
 				//just create a new empty target file
 				std::ofstream target(targetpath);
@@ -226,7 +226,7 @@ bool opDriver::CheckDependencies()
 
 void opDriver::FindFilesInDirectory(const opString& directory, const string& ext, opSet<path>& foundfiles)
 {
-	path dirpath = directory.GetString();
+	path dirpath = strip_trailing_slash(directory.GetString());
 
 	//does this directory exist?
 	if ( !exists( dirpath ) )
@@ -238,7 +238,7 @@ void opDriver::FindFilesInDirectory(const opString& directory, const string& ext
 		if ( !is_directory( *itr ) )
 		{
 			//get the path opstring..
-			path path_found = *itr;
+			path path_found = normalize_path(*itr);
 			
 			//does the extension match?
 			if(path_found.extension() == ext)
@@ -263,7 +263,7 @@ bool opDriver::ValidateFiles(const opParameters& p)
 
 		if (exists(filepath))
 		{
-			filepath = to_relative_path(filepath);
+			filepath = to_relative_path(normalize_path(filepath));
 			OhFiles.insert(filepath);
 			old = i;
 			++i;
@@ -285,11 +285,11 @@ bool opDriver::ValidateFiles(const opParameters& p)
 
 		while (i != end)
 		{
-			path filepath = Dirs[d].GetString() / to_relative_path((*i).GetString());
+			path filepath = strip_trailing_slash(Dirs[d].GetString()) / to_relative_path((*i).GetString());
 
 			if (exists(filepath))
 			{
-				filepath = to_relative_path(filepath);
+				filepath = to_relative_path(normalize_path(filepath));
 				OhFiles.insert(filepath);
 				old = i;
 				++i;
@@ -336,6 +336,7 @@ bool opDriver::ValidateFiles(const opParameters& p)
 // the command line arguments
 bool opDriver::FileExists(path file)
 {
+	file = to_relative_path(normalize_path(file));
 	return find(OhFiles.begin(),  OhFiles.end(),  file) != OhFiles.end() 
 		|| find(DohFiles.begin(), DohFiles.end(), file) != DohFiles.end();
 }
@@ -344,9 +345,9 @@ bool opDriver::FileExists(path file)
 bool opDriver::NormalMode(const opParameters &p)
 {
 	// verify the output directory...
-	path dirpath = p.GeneratedDirectory.GetString();
+	path dirpath = strip_trailing_slash(p.GeneratedDirectory.GetString());
 	
-	if(!exists(dirpath))
+	if(!dirpath.empty() && !exists(dirpath))
 		create_directories(dirpath);
 	
 	opSet<path> files = GetFiles();
@@ -423,14 +424,14 @@ string opDriver::ToGeneratedPath(const opString& inpath)
 		//       /
 		//       c:/
 
-		opString pathstring = adjustedpath.string();
-		if(pathstring.StartsWith("/"))
+		opString pathstring = to_generic_string(adjustedpath);
+		if(pathstring.StartsWith("//"))
+		{
+			pathstring = "_net" + pathstring.Substring(1, pathstring.Length());
+		}
+		else if(pathstring.StartsWith("/"))
 		{
 			pathstring = "_root" + pathstring;
-		}
-		else if(pathstring.StartsWith("//"))
-		{
-			pathstring = "_net" + pathstring.Right(1);
 		}
 		else
 		{
@@ -442,13 +443,13 @@ string opDriver::ToGeneratedPath(const opString& inpath)
 		adjustedpath = pathstring.GetString();
 	}
 	
-	opString adjustedstring = adjustedpath.string();
+	opString adjustedstring = to_generic_string(adjustedpath);
 	adjustedstring.Replace("../","_/");
 	
 	// 3. if it's a complete network path, I need to handle the root
-	path newpath = path(p.GeneratedDirectory.GetString()) / adjustedstring.GetString();
+	path newpath = strip_trailing_slash(p.GeneratedDirectory.GetString()) / adjustedstring.GetString();
 	
-	return newpath.string();
+	return to_generic_string(newpath);
 }
 
 string opDriver::GetRelativePath(const opString& targetfile, const opString& basefile)
@@ -460,59 +461,80 @@ string opDriver::GetRelativePath(const opString& targetfile, const opString& bas
 
 	//if relative path -> easy
 	//if absolute path -> must use absolute path
-	path targetpath = targetfile.GetString();
-	path basepath   = basefile.GetString();
+	path targetpath = normalize_path(targetfile.GetString());
+	path basepath   = normalize_path(basefile.GetString());
 
 	//absolute case
 	if(targetpath.is_absolute())
-		return targetpath.string();
-
-	path::iterator pathend = basepath.end();
-	--pathend;
-	
-	path::iterator pathit = basepath.begin();
+		return to_generic_string(targetpath);
 
 	path newpath;
 
-	while(pathit != pathend)
+	if(!basepath.empty())
 	{
-		newpath /= "..";
+		path::iterator pathend = basepath.end();
+		--pathend;
 		
-		++pathit;
+		path::iterator pathit = basepath.begin();
+
+		while(pathit != pathend)
+		{
+			newpath /= "..";
+			
+			++pathit;
+		}
 	}
 
 	newpath /= targetpath;
 
-	//FIXME: newpath.normalize();
+	newpath = normalize_path(newpath);
 
-	return newpath.string();
+	return to_generic_string(newpath);
 }
 
 string opDriver::FromGeneratedPath(const opString& inputpath)
 {
 	const opParameters& p = opParameters::Get();
 	
-	path directory = p.GeneratedDirectory.GetString();
-	opString directorystring = directory.string();
+	path directory = normalize_path(p.GeneratedDirectory.GetString());
+	opString directorystring = to_generic_string(directory);
 	
-	opString newpath = inputpath.Substring(directorystring.Length()+1,inputpath.Length());	
+	opString inputstring = to_generic_string(normalize_path(inputpath.GetString()));
+	
+	opString newpath;
+	if(directorystring == ".")
+	{
+		newpath = inputstring;
+	}
+	else if(inputstring.StartsWith(directorystring + "/"))
+	{
+		newpath = inputstring.Substring(directorystring.Length() + 1, inputstring.Length());
+	}
+	else if(directorystring.EndsWith("/") && inputstring.StartsWith(directorystring))
+	{
+		newpath = inputstring.Substring(directorystring.Length(), inputstring.Length());
+	}
+	else
+	{
+		newpath = inputstring;
+	}
 	newpath.Replace("_/","../");
 
 	// windows absolute path 
 	if(newpath.StartsWith("_win/"))
 	{
-		newpath = newpath.Right(5);
+		newpath = newpath.Substring(5, newpath.Length());
 		newpath.Insert(1,":");
 	}
 	// linux root path
 	else if(newpath.StartsWith("_root/"))
 	{
-		newpath = newpath.Right(5);
+		newpath = newpath.Substring(5, newpath.Length());
 	}
 	// network share path
 	else if(newpath.StartsWith("_net/"))
 	{
-		newpath = "/" + newpath.Right(4);
+		newpath = "/" + newpath.Substring(4, newpath.Length());
 	}
 	
 	return newpath.GetString();
@@ -521,9 +543,9 @@ string opDriver::FromGeneratedPath(const opString& inputpath)
 string opDriver::GetOutputPath(const opParameters& p, const path& inputpath)
 {
 	// convert the input path to the associated generated path
-	path adjustedpath = ToGeneratedPath(inputpath.string());
+	path adjustedpath = ToGeneratedPath(to_generic_string(inputpath));
 
-	return adjustedpath.string();
+	return to_generic_string(adjustedpath);
 }
 
 // compiles a file in normal mode
@@ -540,7 +562,7 @@ bool opDriver::NormalModeFile(const opParameters& p, const path& filename)
 
 	path outputpath = oohpath.parent_path();
 
-	if(!exists(outputpath))
+	if(!outputpath.empty() && !exists(outputpath))
 		create_directories(outputpath);
 	
 	//lets check the timestamp...
@@ -590,7 +612,7 @@ bool opDriver::NormalModeFile(const opParameters& p, const path& filename)
 			else if (oohtime > ohtime && ocpptime > ohtime)
 			{
 				if(p.Verbose)
-					Log(filename.string() + " is up to date");
+					Log(to_generic_string(filename) + " is up to date");
 				
 				return true;
 			}
@@ -602,11 +624,11 @@ bool opDriver::NormalModeFile(const opParameters& p, const path& filename)
 	//output compiling -file- to std out
 	if (!p.Silent)
 	{
-		Log(opString("Compiling ") + filename.string() + " ...");
+		Log(opString("Compiling ") + to_generic_string(filename) + " ...");
 	}
 	
 	//load the oh file, it will be tracked elsewhere
-	OPFileNode* filenode = FileNode::Load<OPFileNode>(filename.string(),opScanner::SM_NormalMode);
+	OPFileNode* filenode = FileNode::Load<OPFileNode>(to_generic_string(filename),opScanner::SM_NormalMode);
 	
 	//filenode should be non-null even if there were errors
 	assert(filenode);
@@ -614,7 +636,7 @@ bool opDriver::NormalModeFile(const opParameters& p, const path& filename)
 	if(opError::HasErrors())
 	{
 		if (p.PrintTree)
-			filenode->PrintTree(filename.string());
+			filenode->PrintTree(to_generic_string(filename));
 			
 		opError::Print();
 		return false;
@@ -633,12 +655,12 @@ bool opDriver::NormalModeFile(const opParameters& p, const path& filename)
 		
 		if(hfile.is_open() && sfile.is_open())
 		{
-			filenode->SetFiles(oohpath.string(),ocpppath.string());
+			filenode->SetFiles(to_generic_string(oohpath),to_generic_string(ocpppath));
 			
 			opFileStream filestream(hfile,sfile);
 			
 			// add the pre-pend path (for relative #lines)
-			filestream.SetDepths(oohpath.string());
+			filestream.SetDepths(to_generic_string(oohpath));
 			
 			// files are open, now print to them
 			filenode->PrintNode(filestream);
@@ -696,7 +718,7 @@ bool opDriver::NormalModeFile(const opParameters& p, const path& filename)
 	//		and add support for PrintTree to file
 	//print the AST to stdout
 	if (p.PrintTree)
-		filenode->PrintTree(filename.string());
+		filenode->PrintTree(to_generic_string(filename));
 
 	//write the verbose compilation notice
 	if (p.Verbose)
@@ -724,7 +746,7 @@ bool opDriver::ValidateDialectFiles(const opParameters& p)
 
 		if (exists(filepath))
 		{
-			filepath = to_relative_path(filepath);
+			filepath = to_relative_path(normalize_path(filepath));
 			DohFiles.insert(filepath);
 			old = i;
 			++i;
@@ -746,11 +768,11 @@ bool opDriver::ValidateDialectFiles(const opParameters& p)
 
 		while (i != end)
 		{
-			path filepath = Dirs[d].GetString() / to_relative_path((*i).GetString());
+			path filepath = strip_trailing_slash(Dirs[d].GetString()) / to_relative_path((*i).GetString());
 
 			if (exists(filepath))
 			{
-				filepath = to_relative_path(filepath);
+				filepath = to_relative_path(normalize_path(filepath));
 				DohFiles.insert(filepath);
 				old = i;
 				++i;
@@ -790,12 +812,11 @@ bool opDriver::ValidateDialectFiles(const opParameters& p)
 std::filesystem::file_time_type opDriver::GetDialectTimestamp(const opParameters& p)
 {
 	//find the maximum timestamp on the dialects (input dialects, since we output every time)
-	std::filesystem::file_time_type maxtime; //FIXME: = 0;
+	std::filesystem::file_time_type maxtime = std::filesystem::file_time_type::min();
 
-	for(int i = 0; i < p.Dialects.size(); i++)
+	for(opSet<path>::const_iterator it = DohFiles.begin(); it != DohFiles.end(); ++it)
 	{
-		// TODO - use generated dialects instead..
-		path filepath = p.Dialects[i].GetString();
+		const path& filepath = *it;
 		
 		//doh file exists?
 		if(exists(filepath))
@@ -810,11 +831,11 @@ std::filesystem::file_time_type opDriver::GetDialectTimestamp(const opParameters
 std::filesystem::file_time_type opDriver::GetGeneratedDialectTimestamp(const opParameters& p)
 {
 	//find the maximum timestamp on the dialects (input dialects, since we output every time)
-	std::filesystem::file_time_type maxtime;//FIXME:  = 0;
+	std::filesystem::file_time_type maxtime = std::filesystem::file_time_type::min();
 
-	for(int i = 0; i < p.Dialects.size(); i++)
+	for(opSet<path>::const_iterator it = DohFiles.begin(); it != DohFiles.end(); ++it)
 	{
-		opString filestring = GetOutputPath(p,p.Dialects[i].GetString());
+		opString filestring = GetOutputPath(p, *it);
 		
 		path filepath = (filestring + ".ooh").GetString();
 
@@ -888,11 +909,11 @@ bool opDriver::DialectModeFile(const opParameters& p, const path& filename)
 	//output compiling -file- to std out
 	if (!p.Silent)
 	{
-		Log(opString("Reading dialect ") + filename.string() + " ...");
+		Log(opString("Reading dialect ") + to_generic_string(filename) + " ...");
 	}
 
 	//load the oh file, it will be tracked elsewhere
-	DialectFileNode* filenode = FileNode::Load<DialectFileNode>(filename.string(),opScanner::SM_DialectMode);
+	DialectFileNode* filenode = FileNode::Load<DialectFileNode>(to_generic_string(filename),opScanner::SM_DialectMode);
 	
 	//filenode should be non-null even if there were errors
 	assert(filenode);
@@ -900,7 +921,7 @@ bool opDriver::DialectModeFile(const opParameters& p, const path& filename)
 	if(opError::HasErrors())
 	{
 		if (p.PrintTree)
-			filenode->PrintTree(filename.string());
+			filenode->PrintTree(to_generic_string(filename));
 
 		opError::Print();
 
@@ -955,7 +976,7 @@ bool opDriver::DialectModeFile(const opParameters& p, const path& filename)
 	path ocpppath  = (spath + ".ocpp").GetString();
 	path outputpath = oohpath.parent_path();
 	
-	if(!exists(outputpath))
+	if(!outputpath.empty() && !exists(outputpath))
 		create_directories(outputpath);
 	
 	//handle dialect writing
@@ -1000,7 +1021,7 @@ bool opDriver::DialectModeFile(const opParameters& p, const path& filename)
 			else if (oohtime > dohtime)
 			{
 				if(p.Verbose)
-					Log(filename.string() + " is up to date");
+					Log(to_generic_string(filename) + " is up to date");
 				
 				bwrite = false;
 			}
@@ -1021,12 +1042,12 @@ bool opDriver::DialectModeFile(const opParameters& p, const path& filename)
 			
 			if(hfile.is_open() && sfile.is_open())
 			{
-				filenode->SetFiles(oohpath.string(),ocpppath.string());
+				filenode->SetFiles(to_generic_string(oohpath),to_generic_string(ocpppath));
 				
 				opDialectStream filestream(hfile,sfile);
 				
 				// add the pre-pend path (for relative #lines)
-				filestream.SetDepths(oohpath.string());
+				filestream.SetDepths(to_generic_string(oohpath));
 				
 				// files are open, now print to them
 				filenode->PrintDialectNode(filestream);
@@ -1078,7 +1099,7 @@ bool opDriver::DialectModeFile(const opParameters& p, const path& filename)
 	
 	//print the tree (success)
 	if (p.PrintTree)
-		filenode->PrintTree(filename.string());
+		filenode->PrintTree(to_generic_string(filename));
 
 	//write the verbose compilation notice
 	if (p.Verbose)
@@ -1175,7 +1196,7 @@ bool opDriver::CleanMode(const opParameters& p)
 
 		targetfile += ".target";
 
-		path targetpath = path(p.GeneratedDirectory.GetString()) / targetfile.GetString();
+		path targetpath = strip_trailing_slash(p.GeneratedDirectory.GetString()) / targetfile.GetString();
 
 		if (exists(targetpath))
 			remove(targetpath);
@@ -1201,7 +1222,7 @@ bool opDriver::GlobMode(const opParameters& p)
 
 	if (!p.Silent)
 	{
-		Log(opString("Globbing to ") + to_relative_path(path(p.GeneratedDirectory.GetString())).string() + " directory ...");
+		Log(opString("Globbing to ") + to_generic_string(to_relative_path(path(p.GeneratedDirectory.GetString()))) + " directory ...");
 		Log("");
 	}
 
@@ -1213,9 +1234,7 @@ bool opDriver::GlobMode(const opParameters& p)
 	}
 	catch( std::filesystem::filesystem_error& fe )
 	{
-		opString errorstr = fe.what();
-		//TODO: may be incorrect, was fe.what()
-		errorstr.Replace(fe.path1().string(), "Error: Improper path detected when globbing.");
+		opString errorstr = opString("Error: Improper path detected when globbing: ") + fe.what();
 		Log(errorstr);
 	}
 	catch (...)

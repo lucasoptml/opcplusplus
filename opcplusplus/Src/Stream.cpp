@@ -129,7 +129,7 @@ void opFileStream::SetDepths(const opString& outputpath)
 	const opParameters& p = opParameters::Get();
 	
 	// get the generated depth
-	path generatedpath = p.GeneratedDirectory.GetString();
+	path generatedpath = normalize_path(p.GeneratedDirectory.GetString());
 	
 	int gendepth = 0;
 	
@@ -143,20 +143,23 @@ void opFileStream::SetDepths(const opString& outputpath)
 	}
 	
 	// get the file depth
-	path prependpath = outputpath.GetString();
+	path prependpath = normalize_path(outputpath.GetString());
 	
 	opString prepend;
 	
 	int filedepth = 0;
 	
-	path::iterator pit = prependpath.begin();
-	path::iterator pend = prependpath.end();
-	--pend;
-	
-	while(pit != pend)
+	if(!prependpath.empty())
 	{
-		++filedepth;
-		++pit;
+		path::iterator pit = prependpath.begin();
+		path::iterator pend = prependpath.end();
+		--pend;
+		
+		while(pit != pend)
+		{
+			++filedepth;
+			++pit;
+		}
 	}
 	
 	header.SetDepths(filedepth,gendepth);

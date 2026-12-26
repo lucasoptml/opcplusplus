@@ -398,8 +398,7 @@ void opError::Add(FileNode* file, int line, const opString& error)
 
 	//NOTE: using absolute paths for errors now.
 	path filepath = file->GetInputName().GetString();
-	filepath = std::filesystem::current_path() / filepath;
-	//FIXME: filepath.normalize();
+	filepath = normalize_path(std::filesystem::current_path() / filepath);
 
 	opString nativefile = filepath.string();
 

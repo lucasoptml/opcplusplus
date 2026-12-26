@@ -1,0 +1,7 @@
+// Base opC++ header for path & opinclude verification
+
+opstruct Vec2
+{
+	public float x;
+	public float y;
+};

@@ -19,6 +19,29 @@
 //using namespace boost::filesystem;
 using namespace filesystem;
 
+inline path strip_trailing_slash(path p)
+{
+	while(!p.empty() && p.filename().empty() && p != p.root_path())
+	{
+		p = p.parent_path();
+	}
+
+	return p;
+}
+
+inline path normalize_path(path p)
+{
+	if(p.empty())
+		return p;
+
+	return strip_trailing_slash(p.lexically_normal());
+}
+
+inline string to_generic_string(const path& p)
+{
+	return strip_trailing_slash(p).generic_string();
+}
+
 inline bool paths_match(const path& a, const path& b)
 {
 	if(a == b)
@@ -26,8 +49,8 @@ inline bool paths_match(const path& a, const path& b)
 
 #ifdef WIN32
 	//case insensitive comparison for windows
-	opString astring = opString(a.string()).ToLower();
-	opString bstring = opString(b.string()).ToLower();
+	opString astring = opString(a.generic_string()).ToLower();
+	opString bstring = opString(b.generic_string()).ToLower();
 
 	if(astring == bstring)
 		return true;
@@ -42,7 +65,8 @@ inline path to_relative_path(path p, path basepath)
 	if(p.is_absolute())
 	{
 		//we need to convert this path, since its complete
-		path workingpath = basepath;
+		p = normalize_path(p);
+		path workingpath = normalize_path(basepath);
 
 		//special case for windows (case insensitive)
 
@@ -59,10 +83,10 @@ inline path to_relative_path(path p, path basepath)
 		path::iterator pit = p.begin();
 		path::iterator wit = workingpath.begin();
 
-		if(!paths_match(*pit,*wit))
+		if(pit == pend || wit == wend || !paths_match(*pit,*wit))
 			return p;
 
-		while(paths_match(*pit,*wit) && wit != wend && pit != pend)
+		while(wit != wend && pit != pend && paths_match(*pit,*wit))
 		{
 			//go until one is exhausted or a mismatch occurs.
 
@@ -86,10 +110,13 @@ inline path to_relative_path(path p, path basepath)
 			++pit;
 		}
 
+		if(newpath.empty())
+			return path(".");
+
 		return newpath;
 	}
 
-	return p;
+	return strip_trailing_slash(p);
 }
 
 inline path to_relative_path(path p)

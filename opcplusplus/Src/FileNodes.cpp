@@ -83,7 +83,7 @@ path FindIncludedFile(const path& filepath)
 	dequeit dend = p.Directories.end();
 	for(dequeit it = p.Directories.begin(); it != dend; ++it)
 	{
-		path combined = (*it).GetString() / filepath;
+		path combined = strip_trailing_slash((*it).GetString()) / filepath;
 		
 		if(exists(combined))
 			return combined;
@@ -92,7 +92,7 @@ path FindIncludedFile(const path& filepath)
 	dequeit fdend = p.FileDirectories.end();
 	for(dequeit it = p.FileDirectories.begin(); it != fdend; ++it)
 	{
-		path combined = (*it).GetString() / filepath;
+		path combined = strip_trailing_slash((*it).GetString()) / filepath;
 
 		if(exists(combined))
 			return combined;
@@ -122,7 +122,7 @@ opString OPIncludeNode::GetFullFileString()
 		filepath = FindIncludedFile(filepath);
 	}
 
-	return filepath.string();
+	return to_generic_string(filepath);
 }
 
 FileNode* OPIncludeNode::IncludeFile()
