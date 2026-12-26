@@ -240,8 +240,11 @@ int main()
 {
 	using namespace suite::compact;
 
-	// 1. Verify cache-friendly compact data_field footprint (unchanged!)
+	// 1. Verify cache-friendly compact data_field & direct field_desc footprints
 	static_assert(sizeof(data_field) <= (sizeof(void*) == 8 ? 32 : 24), "data_field must stay compact");
+#ifdef OPCPP_DIRECT_DIALECT
+	static_assert(sizeof(field_desc) == (sizeof(void*) == 8 ? 16 : 12), "field_desc must stay 16 bytes on x64 / 12 bytes on x86");
+#endif
 
 	// 2. Verify compile-time POD auto-detection and safety exclusions
 	static_assert(opcpp::metadata::is_pod_serializable<int>::value == 1, "int must be POD");

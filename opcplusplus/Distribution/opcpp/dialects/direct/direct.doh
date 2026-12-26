@@ -91,55 +91,54 @@ code heading
 				bool (*load_fn)(archive_read_ctx& ctx, void* field_ptr);
 			};
 
-			/// Constant-initializable direct field descriptor (zero dynamic initializers).
+			/// Constant-initializable direct field descriptor (16 bytes on x64 / 12 bytes on x86;
+			/// 4 fields per 64-byte cache line, zero dynamic initializers).
+			/// Name and name_hash live in the parallel data_field table (type_desc::legacy_fields[i]).
 			struct field_desc
 			{
-				const char*                        name;
-				unsigned int                       offset;
-				unsigned int                       byte_size;
-				unsigned int                       name_hash;
-				unsigned char                      kind;
-				unsigned char                      flags;
-				unsigned short                     reserved;
-				const type_desc*                 (*get_sub_type)();
-				::opcpp::registration::enum_type*(*get_enum_type)();
-				const field_codec*                 codec;
+				typedef const type_desc*                (*sub_type_fn_t)();
+				typedef ::opcpp::registration::enum_type*(*enum_type_fn_t)();
+
+				union aux_union
+				{
+					const field_codec* codec;
+					sub_type_fn_t      get_sub_type;
+					enum_type_fn_t     get_enum_type;
+
+					OPCPP_CONSTEXPR aux_union() : codec(NULL) {}
+					OPCPP_CONSTEXPR aux_union(const field_codec* c) : codec(c) {}
+					OPCPP_CONSTEXPR aux_union(sub_type_fn_t s) : get_sub_type(s) {}
+					OPCPP_CONSTEXPR aux_union(enum_type_fn_t e) : get_enum_type(e) {}
+				};
+
+				unsigned int offset    : 22; // up to 4 MB struct offset
+				unsigned int kind      : 4;  // field_kind (0..15)
+				unsigned int flags     : 6;  // field_flags (FF_Transient..FF_Pointer)
+				unsigned int byte_size;
+				aux_union    aux;
 
 				OPCPP_CONSTEXPR field_desc()
 					:
-					name(NULL),
 					offset(0u),
+					kind(static_cast<unsigned int>(FK_Unknown)),
+					flags(static_cast<unsigned int>(FF_None)),
 					byte_size(0u),
-					name_hash(0u),
-					kind(static_cast<unsigned char>(FK_Unknown)),
-					flags(static_cast<unsigned char>(FF_None)),
-					reserved(0u),
-					get_sub_type(NULL),
-					get_enum_type(NULL),
-					codec(NULL)
+					aux()
 				{}
 
 				OPCPP_CONSTEXPR field_desc(
-					const char*                        in_name,
-					unsigned int                       in_offset,
-					unsigned int                       in_byte_size,
-					unsigned char                      in_kind,
-					unsigned char                      in_flags,
-					const type_desc*                 (*in_sub_type)(),
-					::opcpp::registration::enum_type*(*in_enum_type)(),
-					const field_codec*                 in_codec
+					unsigned int in_offset,
+					unsigned int in_byte_size,
+					unsigned int in_kind,
+					unsigned int in_flags,
+					aux_union    in_aux
 				)
 					:
-					name(in_name),
 					offset(in_offset),
-					byte_size(in_byte_size),
-					name_hash(::opcpp::fields::detail::fnv1a_hash(in_name)),
 					kind(in_kind),
 					flags(in_flags),
-					reserved(0u),
-					get_sub_type(in_sub_type),
-					get_enum_type(in_enum_type),
-					codec(in_codec)
+					byte_size(in_byte_size),
+					aux(in_aux)
 				{}
 
 				bool is_transient() const
@@ -169,12 +168,21 @@ code heading
 
 				const type_desc* sub_type() const
 				{
-					return get_sub_type ? (*get_sub_type)() : NULL;
+					if (kind != static_cast<unsigned int>(FK_OpStruct) && kind != static_cast<unsigned int>(FK_OpClass))
+						return NULL;
+					return aux.get_sub_type ? (*aux.get_sub_type)() : NULL;
 				}
 
 				::opcpp::registration::enum_type* enum_type_info() const
 				{
-					return get_enum_type ? (*get_enum_type)() : NULL;
+					if (kind != static_cast<unsigned int>(FK_Openum))
+						return NULL;
+					return aux.get_enum_type ? (*aux.get_enum_type)() : NULL;
+				}
+
+				const field_codec* get_codec() const
+				{
+					return (kind == static_cast<unsigned int>(FK_Codec)) ? aux.codec : NULL;
 				}
 
 				void* raw_ptr(void* owner_subobject) const
@@ -274,36 +282,52 @@ code heading
 					return get_parent ? (*get_parent)() : NULL;
 				}
 
-				const field_desc* find_local_field(const char* field_name) const
+				const char* field_name(unsigned int index) const
 				{
-					if (!field_name || !fields || field_count == 0u)
+					return (legacy_fields && index < field_count) ? legacy_fields[index].member_name() : NULL;
+				}
+
+				const field_desc* find_local_field(const char* in_field_name) const
+				{
+					if (!in_field_name || !fields || !legacy_fields || field_count == 0u)
 						return NULL;
-					const unsigned int h = ::opcpp::fields::detail::fnv1a_hash(field_name);
+					const unsigned int h = ::opcpp::fields::detail::fnv1a_hash(in_field_name);
 					for (unsigned int i = 0u; i < field_count; ++i)
 					{
-						if (fields[i].name_hash == h && fields[i].name && std::strcmp(fields[i].name, field_name) == 0)
-							return &fields[i];
+						if (legacy_fields[i].get_name_hash() == h)
+						{
+							const char* fn = legacy_fields[i].member_name();
+							if (fn && std::strcmp(fn, in_field_name) == 0)
+								return &fields[i];
+						}
 					}
 					return NULL;
 				}
 
 				/// Walk inheritance hierarchy to locate a named field and compute its exact owning subobject pointer.
-				const field_desc* find_field(const char* field_name, void* obj, void** out_owner) const
+				const field_desc* find_field(const char* in_field_name, void* obj, void** out_owner) const
 				{
-					if (!field_name)
+					if (!in_field_name)
 						return NULL;
-					const unsigned int h = ::opcpp::fields::detail::fnv1a_hash(field_name);
+					const unsigned int h = ::opcpp::fields::detail::fnv1a_hash(in_field_name);
 					const type_desc* cur = this;
 					void* cur_obj = obj;
 					while (cur)
 					{
-						for (unsigned int i = 0u; i < cur->field_count; ++i)
+						if (cur->fields && cur->legacy_fields)
 						{
-							if (cur->fields[i].name_hash == h && cur->fields[i].name && std::strcmp(cur->fields[i].name, field_name) == 0)
+							for (unsigned int i = 0u; i < cur->field_count; ++i)
 							{
-								if (out_owner)
-									*out_owner = cur_obj;
-								return &cur->fields[i];
+								if (cur->legacy_fields[i].get_name_hash() == h)
+								{
+									const char* fn = cur->legacy_fields[i].member_name();
+									if (fn && std::strcmp(fn, in_field_name) == 0)
+									{
+										if (out_owner)
+											*out_owner = cur_obj;
+										return &cur->fields[i];
+									}
+								}
 							}
 						}
 						const type_desc* p = cur->parent();
@@ -893,8 +917,11 @@ code heading
 						}
 						case FK_Codec:
 						{
-							if (f.codec && f.codec->save_fn)
-								(*f.codec->save_fn)(ctx, base + f.offset);
+							if (const field_codec* c = f.get_codec())
+							{
+								if (c->save_fn)
+									(*c->save_fn)(ctx, base + f.offset);
+							}
 							break;
 						}
 						case FK_VisitorFallback:
@@ -989,9 +1016,9 @@ code heading
 						}
 						case FK_Codec:
 						{
-							if (f.codec && f.codec->load_fn)
+							if (const field_codec* c = f.get_codec())
 							{
-								if (!(*f.codec->load_fn)(ctx, base + f.offset))
+								if (c->load_fn && !(*c->load_fn)(ctx, base + f.offset))
 									return false;
 							}
 							break;
@@ -2096,6 +2123,51 @@ code footer
 			#endif
 
 				// Constant-initializable field_desc factory (handles normal, bitfield, ref, and static specs)
+				template<typename Traits, int Kind, bool Active>
+				struct aux_union_builder
+				{
+					static OPCPP_CONSTEXPR field_desc::aux_union build()
+					{
+						return field_desc::aux_union();
+					}
+				};
+
+				template<typename Traits, bool Active>
+				struct aux_union_builder<Traits, FK_OpStruct, Active>
+				{
+					static OPCPP_CONSTEXPR field_desc::aux_union build()
+					{
+						return field_desc::aux_union(Traits::get_sub_type_fn());
+					}
+				};
+
+				template<typename Traits, bool Active>
+				struct aux_union_builder<Traits, FK_OpClass, Active>
+				{
+					static OPCPP_CONSTEXPR field_desc::aux_union build()
+					{
+						return field_desc::aux_union(Traits::get_sub_type_fn());
+					}
+				};
+
+				template<typename Traits, bool Active>
+				struct aux_union_builder<Traits, FK_Openum, Active>
+				{
+					static OPCPP_CONSTEXPR field_desc::aux_union build()
+					{
+						return field_desc::aux_union(Traits::get_enum_type_fn());
+					}
+				};
+
+				template<typename Traits, bool Active>
+				struct aux_union_builder<Traits, FK_Codec, Active>
+				{
+					static OPCPP_CONSTEXPR field_desc::aux_union build()
+					{
+						return field_desc::aux_union(Traits::template get_codec<Active>());
+					}
+				};
+
 				template<typename FieldTag, typename Spec, typename CleanT>
 				struct field_desc_builder
 				{
@@ -2108,17 +2180,14 @@ code footer
 						        | traits::extra_flags
 					};
 
-					static OPCPP_CONSTEXPR field_desc build(const char* name)
+					static OPCPP_CONSTEXPR field_desc build()
 					{
 						return field_desc(
-							name,
 							Spec::offset(),
 							Spec::byte_size(),
-							static_cast<unsigned char>(traits::kind),
-							static_cast<unsigned char>(f_flags),
-							traits::get_sub_type_fn(),
-							traits::get_enum_type_fn(),
-							traits::template get_codec<is_tr == 0>()
+							static_cast<unsigned int>(traits::kind),
+							static_cast<unsigned int>(f_flags),
+							aux_union_builder<traits, traits::kind, (is_tr == 0)>::build()
 						);
 					}
 				};
@@ -2131,25 +2200,22 @@ code footer
 						is_tr = ::opcpp::metadata::is_transient<FieldTag>::value ? 1 : 0
 					};
 
-					static OPCPP_CONSTEXPR field_desc build(const char* name)
+					static OPCPP_CONSTEXPR field_desc build()
 					{
 						return field_desc(
-							name,
 							0u,
 							0u,
-							static_cast<unsigned char>(FK_VisitorFallback),
-							static_cast<unsigned char>(Spec::direct_flags() | (is_tr ? static_cast<unsigned char>(FF_Transient) : 0u)),
-							NULL,
-							NULL,
-							NULL
+							static_cast<unsigned int>(FK_VisitorFallback),
+							static_cast<unsigned int>(Spec::direct_flags() | (is_tr ? static_cast<unsigned int>(FF_Transient) : 0u)),
+							field_desc::aux_union()
 						);
 					}
 				};
 
 				template<typename FieldTag, typename Spec>
-				inline OPCPP_CONSTEXPR field_desc make_field_desc(const char* name)
+				inline OPCPP_CONSTEXPR field_desc make_field_desc()
 				{
-					return field_desc_builder<FieldTag, Spec, typename Spec::clean_type>::build(name);
+					return field_desc_builder<FieldTag, Spec, typename Spec::clean_type>::build();
 				}
 
 				//----------------------------------------------------------
@@ -3201,11 +3267,11 @@ code footer
 		}
 	}
 
-	#define OPCPP_COMPACT_DIRECT_FIELD_ENTRY(TAG, NAME_LIT) \
+	#define OPCPP_COMPACT_DIRECT_FIELD_ENTRY(TAG) \
 		::opcpp::direct::detail::make_field_desc< \
 			TAG, \
 			::opcpp::fields::detail::field_spec< TAG > \
-		>(OPCPP_COMPACT_FIELD_NAME(::opcpp::metadata::reflect_name< TAG >::get_name(), NAME_LIT))
+		>()
 
 	#endif //OPCPP_DIRECT_CODECS_DOH
 }
@@ -3286,7 +3352,7 @@ opmacro add_direct_reflection(category_name, is_class_flag)
 
 	note category_name::source::compact_direct_fields::mapping(alt_scope,alt_class_name,member_name)
 	{
-			OPCPP_COMPACT_DIRECT_FIELD_ENTRY(::opcpp::fields alt_scope::alt_class_name::member_name, ``member_name``),
+			OPCPP_COMPACT_DIRECT_FIELD_ENTRY(::opcpp::fields alt_scope::alt_class_name::member_name),
 	}
 
 	note category_name::source::compact_direct_fields::end()
