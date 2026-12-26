@@ -68,12 +68,14 @@ function Compile-And-Run-Cpp {
         [string]$OutExe,
         [string[]]$IncludeDirs,
         [string]$Standard = "",
-        [string]$ExpectedOutput = ""
+        [string]$ExpectedOutput = "",
+        [string[]]$Defines = @()
     )
     if ($Compiler.Kind -eq "msvc") {
         $args = @("/nologo", "/EHsc", "/W3")
         if ($Standard -eq "c++20") { $args += "/std:c++20" }
         elseif ($Standard -eq "c++23") { $args += "/std:c++latest" }
+        foreach ($def in $Defines) { $args += "/D$def" }
         foreach ($inc in $IncludeDirs) { $args += "/I"; $args += $inc }
         $args += $SourceFile
         $args += "/Fe:$OutExe"
@@ -83,6 +85,7 @@ function Compile-And-Run-Cpp {
         $args = @("-Wall", "-Wno-unused-function", "-Wno-unused-variable")
         if ($Standard -eq "c++20") { $args += "-std=c++20" }
         elseif ($Standard -eq "c++23") { $args += "-std=c++23" }
+        foreach ($def in $Defines) { $args += "-D$def" }
         foreach ($inc in $IncludeDirs) { $args += "-I$inc" }
         $args += $SourceFile
         $args += "-o"
@@ -108,6 +111,7 @@ try {
     Copy-Item (Join-Path $SuiteDir "Oh") (Join-Path $WorkRoot "Oh") -Recurse
     Copy-Item (Join-Path $SuiteDir "Sub") (Join-Path $WorkRoot "Sub") -Recurse
     Copy-Item (Join-Path $SuiteDir "Cxx23") (Join-Path $WorkRoot "Cxx23") -Recurse
+    Copy-Item (Join-Path $SuiteDir "Compact") (Join-Path $WorkRoot "Compact") -Recurse
     Copy-Item (Join-Path $SuiteDir "main.cpp") (Join-Path $WorkRoot "main.cpp")
 
     $CppCompiler = Find-CppCompiler
@@ -416,6 +420,62 @@ namespace suite::cxx26
             Assert-True ($ooh26.Contains("Ts...[0]")) "Missing C++26 pack indexing Ts...[0] in generated .ooh"
             Assert-True ($ooh26.Contains("[: ^^int :]")) "Missing C++26 reflection splicer [: ^^int :] in generated .ooh"
             Assert-True ($ooh26.Contains('#embed "nonexistent.bin"')) "Missing C++26 #embed directive in generated .ooh"
+        }
+        finally {
+            Pop-Location
+        }
+    }
+
+    # -------------------------------------------------------------------------
+    # Test 8: Compact reflection dialect (full drop-in + visitors + internal-only mode)
+    # -------------------------------------------------------------------------
+    Invoke-TestCase "Compact dialect drop-in reflection, visitors, and internal-only mode" {
+        Push-Location $WorkRoot
+        try {
+            $out1 = & $ExePath -ohd "Compact" -gd "Generated/Compact" -d "." -d $DialectDir -doh "Compact/CompactDialect.doh" -force 2>&1
+            Assert-True ($LASTEXITCODE -eq 0) "Compact dialect ohd compile failed (exit $LASTEXITCODE):`n$($out1 -join "`n")"
+
+            $out2 = & $ExePath -globmode -gd "Generated/Compact" -d "." -d $DialectDir -doh "Compact/CompactDialect.doh" -force 2>&1
+            Assert-True ($LASTEXITCODE -eq 0) "Compact dialect globmode failed (exit $LASTEXITCODE):`n$($out2 -join "`n")"
+
+            $dohOoh = [System.IO.File]::ReadAllText((Join-Path $WorkRoot "Generated/Compact/Compact/CompactDialect.doh.ooh"))
+            Assert-True ($dohOoh.Contains("OPCPP_COMPACT_DIALECT")) "Missing OPCPP_COMPACT_DIALECT marker in generated dialect .ooh"
+
+            # Verify zero-edit -d compact/ override path also works with standard opinclude "opc++dialect.doh"
+            $compactDir = Join-Path $DialectDir "compact"
+            $out3 = & $ExePath -ohd "Cxx23" -gd "Generated/CompactCxx23" -d $compactDir -d $DialectDir -doh "opc++dialect.doh" -force 2>&1
+            Assert-True ($LASTEXITCODE -eq 0) "Compact -d override ohd compile failed (exit $LASTEXITCODE):`n$($out3 -join "`n")"
+            $out4 = & $ExePath -globmode -gd "Generated/CompactCxx23" -d $compactDir -d $DialectDir -doh "opc++dialect.doh" -force 2>&1
+            Assert-True ($LASTEXITCODE -eq 0) "Compact -d override globmode failed (exit $LASTEXITCODE):`n$($out4 -join "`n")"
+
+            if ($CppCompiler -or $RequireCppCompile) {
+                Assert-True ($null -ne $CppCompiler) "C++ compiler not found in PATH"
+
+                $cmpExe20 = Join-Path $WorkRoot ("compact_test_20" + $ExeExt)
+                Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "Compact/main.cpp" -OutExe $cmpExe20 `
+                    -IncludeDirs @(".", "Generated/Compact") -Standard "c++20" `
+                    -ExpectedOutput "opC++ compact dialect test passed"
+
+                $cmpExe23 = Join-Path $WorkRoot ("compact_test_23" + $ExeExt)
+                Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "Compact/main.cpp" -OutExe $cmpExe23 `
+                    -IncludeDirs @(".", "Generated/Compact") -Standard "c++23" `
+                    -ExpectedOutput "opC++ compact dialect test passed"
+
+                $cmpIntExe = Join-Path $WorkRoot ("compact_test_int" + $ExeExt)
+                Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "Compact/main.cpp" -OutExe $cmpIntExe `
+                    -IncludeDirs @(".", "Generated/Compact") -Standard "c++20" `
+                    -Defines @("OPCPP_COMPACT_INTERNAL_ONLY=1") `
+                    -ExpectedOutput "opC++ compact dialect test passed"
+
+                # Also run Cxx23/main.cpp against the -d compact/ zero-edit override output
+                $cxx23CmpCpp = [System.IO.File]::ReadAllText((Join-Path $WorkRoot "Cxx23/main.cpp")).Replace("Generated/Cxx23/", "Generated/CompactCxx23/")
+                $cxx23CmpPath = Join-Path $WorkRoot "Cxx23/main_compact.cpp"
+                [System.IO.File]::WriteAllText($cxx23CmpPath, $cxx23CmpCpp)
+                $cxx23CmpExe = Join-Path $WorkRoot ("compact_cxx23" + $ExeExt)
+                Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "Cxx23/main_compact.cpp" -OutExe $cxx23CmpExe `
+                    -IncludeDirs @(".", "Generated/CompactCxx23") -Standard "c++20" `
+                    -ExpectedOutput "opC++ C++23 and STL reflection test passed"
+            }
         }
         finally {
             Pop-Location

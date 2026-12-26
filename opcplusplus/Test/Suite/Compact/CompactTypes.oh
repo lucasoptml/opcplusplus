@@ -1,0 +1,100 @@
+#include <string>
+#include <vector>
+#include <unordered_map>
+#include <optional>
+#include <array>
+
+namespace suite::compact
+{
+	openum EColor
+	{
+		Color_Red = 1,
+		Color_Green = 2,
+		Color_Blue = 5
+	};
+
+	opstruct Point2D
+	{
+	public:
+		int X = 0;
+		int Y = 0;
+
+		Point2D() = default;
+		Point2D(int x, int y) : X(x), Y(y) {}
+	};
+
+	opstruct Point3D : public Point2D
+	{
+	public:
+		int Z = 0;
+
+		Point3D() = default;
+		Point3D(int x, int y, int z) : Point2D(x, y), Z(z) {}
+	};
+
+	opclass ActorBase
+	{
+	public:
+		opreflect("actor_hp") int Hp = 100;
+		transient int Cache = 0;
+		std::string Name = "base";
+		suite::compact::EColor Color = Color_Red;
+
+		ActorBase() = default;
+		virtual ~ActorBase() = default;
+	};
+
+	opclass Hero : public ActorBase
+	{
+	public:
+		suite::compact::Point3D Pos{1, 2, 3};
+		float Speed = 5.5f;
+		unsigned int Flags = 0xABu;
+		bool IsAlive : 1;
+		bool IsHidden : 1;
+		int Scores[3]{10, 20, 30};
+		std::vector<int> Inventory{7, 8, 9};
+		std::unordered_map<std::string, int> Stats{{"str", 12}, {"dex", 15}};
+		std::optional<int> Bonus = 42;
+		suite::compact::ActorBase* Target = nullptr;
+		suite::compact::Point2D* Waypoint = nullptr;
+
+	private:
+		int Secret = 777;
+
+	public:
+		Hero() : IsAlive(true), IsHidden(false) {}
+		int GetSecret() const { return Secret; }
+		void SetSecret(int v) { Secret = v; }
+	};
+
+	struct PlainMixin
+	{
+		int MixinPad = 1234;
+		virtual ~PlainMixin() = default;
+	};
+
+	template<class A, class B>
+	class MultipleInherit : public A, public B
+	{
+	public:
+		typedef typename B::ThisType ThisType;
+	};
+
+	// Non-zero base_offset multiple inheritance test (matches Beakiez MultipleInherit pattern)
+	opclass MixedHero : public MultipleInherit<PlainMixin, ActorBase>
+	{
+	public:
+		int Extra = 55;
+		MixedHero() = default;
+	};
+
+	opclass RefHolder
+	{
+	public:
+		int& ExternalRef;
+		static int SharedCounter;
+
+		explicit RefHolder(int& r) : ExternalRef(r) {}
+	};
+}
