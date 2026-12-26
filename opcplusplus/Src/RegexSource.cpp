@@ -11,7 +11,7 @@
 /// Regex Source
 ///****************************************************************
 
-#include "opSTL.h"
+#include "opstl.h"
 
 //#include "../../Lib/boost/boost/xpressive/xpressive.hpp"
 //

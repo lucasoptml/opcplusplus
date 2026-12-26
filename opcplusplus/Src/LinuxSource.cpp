@@ -15,6 +15,9 @@
 #include <sys/time.h>
 #include <unistd.h>
 #include <stdlib.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 
 /*=== logging ===*/
 
@@ -37,9 +40,21 @@ bool opPlatform::ParseExeLocation(const opString& cmdarg)
 {
 	opString resolved;
 
+#ifdef __APPLE__
+	uint32_t bufsize = 10000;
+	resolved.Resize(bufsize);
+	if (_NSGetExecutablePath(&resolved[0], &bufsize) == 0)
+	{
+		resolved = resolved.GetString().c_str();
+	}
+	else
+	{
+		resolved = cmdarg;
+	}
+#else
 	resolved.Resize(10000);
 
-	int length = readlink("/proc/self/exe", &resolved[0], 10000);
+	int length = (int)readlink("/proc/self/exe", &resolved[0], 10000);
 
 	// If we have a problem parsing the exe location, error.
 	if ( length == -1 )
@@ -59,9 +74,10 @@ bool opPlatform::ParseExeLocation(const opString& cmdarg)
 	{
 		resolved.Resize(length);
 	}
+#endif
 
-	path resolvedpath = resolved.GetString();
-	resolved = resolvedpath.string();
+	path resolvedpath = normalize_path(resolved.GetString());
+	resolved = to_generic_string(resolvedpath);
 
 	opCppPath      = resolved;
 	opCppDirectory = resolved.RLeft('/'); 

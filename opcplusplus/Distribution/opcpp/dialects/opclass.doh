@@ -95,6 +95,11 @@ namespace opcpp
 				extensionpoint class_base_destructor
 			}
 			
+		#ifdef OPCPP_CXX20
+			auto operator<=>(const class_base&) const = default;
+			bool operator==(const class_base&) const = default;
+		#endif
+
 			extensionpoint class_base_body
 
 		private:

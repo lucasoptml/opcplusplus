@@ -55,7 +55,7 @@ opmacro guard_meta_end
 
 code footer
 {
-	//Visual Studio:
+	// Visual Studio / MSVC STL:
 #ifdef _DEQUE_
 #define OPCPP_STL_DEQUE
 #endif
@@ -76,57 +76,113 @@ code footer
 #ifdef _UTILITY_
 #define OPCPP_STL_PAIR
 #endif
-
-	//G++ / LibStdC++3
-#ifdef _STL_DEQUE_H
-#define OPCPP_STL_DEQUE
+#ifdef _UNORDERED_SET_
+#define OPCPP_STL_UNORDERED_SET
+#define OPCPP_STL_UNORDERED_MULTISET
 #endif
-#ifdef _STL_VECTOR_H
-#define OPCPP_STL_VECTOR
+#ifdef _UNORDERED_MAP_
+#define OPCPP_STL_UNORDERED_MAP
+#define OPCPP_STL_UNORDERED_MULTIMAP
 #endif
-#ifdef _STL_LIST_H
-#define OPCPP_STL_LIST
+#ifdef _ARRAY_
+#define OPCPP_STL_ARRAY
 #endif
-#ifdef _STL_SET_H
-#define OPCPP_STL_SET
+#ifdef _MEMORY_
+#define OPCPP_STL_MEMORY
 #endif
-#ifdef _STL_MULTISET_H
-#define OPCPP_STL_MULTISET
+#ifdef _OPTIONAL_
+#define OPCPP_STL_OPTIONAL
 #endif
-#ifdef _STL_MAP_H
-#define OPCPP_STL_MAP
-#endif
-#ifdef _STL_MULTIMAP_H
-#define OPCPP_STL_MULTIMAP
-#endif
-#ifdef _STL_PAIR_H //?
-#define OPCPP_STL_PAIR
+#ifdef _STRING_VIEW_
+#define OPCPP_STL_STRING_VIEW
 #endif
 
-	//G++ / LibStdC++4
-#ifdef _DEQUE_H
+	// G++ / libstdc++ (3, 4, and modern GCC 5-14+):
+#if defined(_STL_DEQUE_H) || defined(_DEQUE_H) || defined(_GLIBCXX_DEQUE)
 #define OPCPP_STL_DEQUE
 #endif
-#ifdef _VECTOR_H
+#if defined(_STL_VECTOR_H) || defined(_VECTOR_H) || defined(_GLIBCXX_VECTOR)
 #define OPCPP_STL_VECTOR
 #endif
-#ifdef _LIST_H
+#if defined(_STL_LIST_H) || defined(_LIST_H) || defined(_GLIBCXX_LIST)
 #define OPCPP_STL_LIST
 #endif
-#ifdef _SET_H
+#if defined(_STL_SET_H) || defined(_SET_H) || defined(_GLIBCXX_SET)
 #define OPCPP_STL_SET
 #endif
-#ifdef _MULTISET_H
+#if defined(_STL_MULTISET_H) || defined(_MULTISET_H) || defined(_GLIBCXX_SET)
 #define OPCPP_STL_MULTISET
 #endif
-#ifdef _MAP_H
+#if defined(_STL_MAP_H) || defined(_MAP_H) || defined(_GLIBCXX_MAP)
 #define OPCPP_STL_MAP
 #endif
-#ifdef _MULTIMAP_H
+#if defined(_STL_MULTIMAP_H) || defined(_MULTIMAP_H) || defined(_GLIBCXX_MAP)
 #define OPCPP_STL_MULTIMAP
 #endif
-#ifdef _PAIR_H
+#if defined(_STL_PAIR_H) || defined(_PAIR_H) || defined(_GLIBCXX_UTILITY)
 #define OPCPP_STL_PAIR
+#endif
+#ifdef _GLIBCXX_UNORDERED_SET
+#define OPCPP_STL_UNORDERED_SET
+#define OPCPP_STL_UNORDERED_MULTISET
+#endif
+#ifdef _GLIBCXX_UNORDERED_MAP
+#define OPCPP_STL_UNORDERED_MAP
+#define OPCPP_STL_UNORDERED_MULTIMAP
+#endif
+#ifdef _GLIBCXX_ARRAY
+#define OPCPP_STL_ARRAY
+#endif
+#ifdef _GLIBCXX_MEMORY
+#define OPCPP_STL_MEMORY
+#endif
+#ifdef _GLIBCXX_OPTIONAL
+#define OPCPP_STL_OPTIONAL
+#endif
+#ifdef _GLIBCXX_STRING_VIEW
+#define OPCPP_STL_STRING_VIEW
+#endif
+
+	// Clang / libc++ (Android NDK, iOS Xcode, macOS, Emscripten):
+#ifdef _LIBCPP_DEQUE
+#define OPCPP_STL_DEQUE
+#endif
+#ifdef _LIBCPP_VECTOR
+#define OPCPP_STL_VECTOR
+#endif
+#ifdef _LIBCPP_LIST
+#define OPCPP_STL_LIST
+#endif
+#ifdef _LIBCPP_SET
+#define OPCPP_STL_SET
+#define OPCPP_STL_MULTISET
+#endif
+#ifdef _LIBCPP_MAP
+#define OPCPP_STL_MAP
+#define OPCPP_STL_MULTIMAP
+#endif
+#ifdef _LIBCPP_UTILITY
+#define OPCPP_STL_PAIR
+#endif
+#ifdef _LIBCPP_UNORDERED_SET
+#define OPCPP_STL_UNORDERED_SET
+#define OPCPP_STL_UNORDERED_MULTISET
+#endif
+#ifdef _LIBCPP_UNORDERED_MAP
+#define OPCPP_STL_UNORDERED_MAP
+#define OPCPP_STL_UNORDERED_MULTIMAP
+#endif
+#ifdef _LIBCPP_ARRAY
+#define OPCPP_STL_ARRAY
+#endif
+#ifdef _LIBCPP_MEMORY
+#define OPCPP_STL_MEMORY
+#endif
+#ifdef _LIBCPP_OPTIONAL
+#define OPCPP_STL_OPTIONAL
+#endif
+#ifdef _LIBCPP_STRING_VIEW
+#define OPCPP_STL_STRING_VIEW
 #endif
 
 	namespace opcpp
@@ -185,7 +241,7 @@ code footer
 							return false;
 
 						current = data->begin()+index;
-						call_set_data(inner,&*current);
+						this->call_set_data(inner,&*current);
 
 						return true;
 					}
@@ -313,7 +369,7 @@ code footer
 							return false;
 
 						current = data->begin()+index;
-						call_set_data(inner,&*current);
+						this->call_set_data(inner,&*current);
 
 						return true;
 					}
@@ -609,6 +665,725 @@ code footer
 				};
 
 				expand guard_end
+
+#ifdef OPCPP_CXX11
+				expand guard_start(UNORDERED_SET)
+
+				template<typename t, typename h, typename eq, typename a>
+				struct unordered_set_info_type : single_container_info< std::unordered_set<t,h,eq,a>, unordered_set_info >
+				{
+					typedef single_container_info< std::unordered_set<t,h,eq,a>, unordered_set_info > super;
+
+					using super::data;
+
+					unordered_set_info_type() {}
+
+					unordered_set_info_type(std::unordered_set<t,h,eq,a>& indata)
+						: super(invalid_field::get_instance(), indata) {}
+
+					unordered_set_info_type(const data_field& f, std::unordered_set<t,h,eq,a>& indata)
+						: super(f, indata) {}
+
+					virtual member_info* new_copy()
+					{
+						return new unordered_set_info_type<t,h,eq,a>(*this);
+					}
+
+					virtual bool insert_default() { return false; }
+
+					virtual bool insert_visit(visitor_base& visitor)
+					{
+						return run_insert_visit<t, typename super::innertype>::type::insert(*data, visitor);
+					}
+				};
+
+				template<typename t, typename h, typename eq, typename a>
+				struct selector< std::unordered_set<t,h,eq,a> >
+				{
+					typedef unordered_set_info_type<t,h,eq,a> type;
+				};
+
+				template<typename t, typename h, typename eq, typename a>
+				struct select_member_cast< std::unordered_set<t,h,eq,a> >
+				{
+					static bool can_cast(unordered_set_info* info)
+					{
+						return run_member_cast<t>::can_cast(info->get_inner());
+					}
+
+					static bool can_cast(member_info* info)
+					{
+						if(unordered_set_info* c = info_cast_visitor<unordered_set_info>(info).result())
+							return can_cast(c);
+						return false;
+					}
+				};
+
+				expand guard_end
+
+				expand guard_start(UNORDERED_MULTISET)
+
+				template<typename t, typename h, typename eq, typename a>
+				struct unordered_multiset_info_type : single_container_info< std::unordered_multiset<t,h,eq,a>, unordered_multiset_info >
+				{
+					typedef single_container_info< std::unordered_multiset<t,h,eq,a>, unordered_multiset_info > super;
+
+					using super::data;
+
+					unordered_multiset_info_type() {}
+
+					unordered_multiset_info_type(std::unordered_multiset<t,h,eq,a>& indata)
+						: super(invalid_field::get_instance(), indata) {}
+
+					unordered_multiset_info_type(const data_field& f, std::unordered_multiset<t,h,eq,a>& indata)
+						: super(f, indata) {}
+
+					virtual member_info* new_copy()
+					{
+						return new unordered_multiset_info_type<t,h,eq,a>(*this);
+					}
+
+					virtual bool insert_default() { return false; }
+
+					virtual bool insert_visit(visitor_base& visitor)
+					{
+						return run_insert_visit<t, typename super::innertype>::type::insert(*data, visitor);
+					}
+				};
+
+				template<typename t, typename h, typename eq, typename a>
+				struct selector< std::unordered_multiset<t,h,eq,a> >
+				{
+					typedef unordered_multiset_info_type<t,h,eq,a> type;
+				};
+
+				template<typename t, typename h, typename eq, typename a>
+				struct select_member_cast< std::unordered_multiset<t,h,eq,a> >
+				{
+					static bool can_cast(unordered_multiset_info* info)
+					{
+						return run_member_cast<t>::can_cast(info->get_inner());
+					}
+
+					static bool can_cast(member_info* info)
+					{
+						if(unordered_multiset_info* c = info_cast_visitor<unordered_multiset_info>(info).result())
+							return can_cast(c);
+						return false;
+					}
+				};
+
+				expand guard_end
+
+				expand guard_start(UNORDERED_MAP)
+
+				template<typename k, typename t, typename h, typename eq, typename a>
+				struct unordered_map_info_type : pair_container_info< std::unordered_map<k,t,h,eq,a>, unordered_map_info >
+				{
+					typedef pair_container_info< std::unordered_map<k,t,h,eq,a>, unordered_map_info > super;
+
+					unordered_map_info_type() {}
+
+					unordered_map_info_type(std::unordered_map<k,t,h,eq,a>& indata)
+						: super(invalid_field::get_instance(), indata) {}
+
+					unordered_map_info_type(const data_field& f, std::unordered_map<k,t,h,eq,a>& indata)
+						: super(f, indata) {}
+
+					virtual member_info* new_copy()
+					{
+						return new unordered_map_info_type<k,t,h,eq,a>(*this);
+					}
+
+					virtual bool insert_default() { return false; }
+				};
+
+				template<typename k, typename t, typename h, typename eq, typename a>
+				struct selector< std::unordered_map<k,t,h,eq,a> >
+				{
+					typedef unordered_map_info_type<k,t,h,eq,a> type;
+				};
+
+				template<typename k, typename t, typename h, typename eq, typename a>
+				struct select_member_cast< std::unordered_map<k,t,h,eq,a> >
+				{
+					static bool can_cast(unordered_map_info* info)
+					{
+						return run_member_cast<k>::can_cast(info->get_key())
+							&& run_member_cast<t>::can_cast(info->get_value());
+					}
+
+					static bool can_cast(member_info* info)
+					{
+						if(unordered_map_info* c = info_cast_visitor<unordered_map_info>(info).result())
+							return can_cast(c);
+						return false;
+					}
+				};
+
+				expand guard_end
+
+				expand guard_start(UNORDERED_MULTIMAP)
+
+				template<typename k, typename t, typename h, typename eq, typename a>
+				struct unordered_multimap_info_type : pair_container_info< std::unordered_multimap<k,t,h,eq,a>, unordered_multimap_info >
+				{
+					typedef pair_container_info< std::unordered_multimap<k,t,h,eq,a>, unordered_multimap_info > super;
+
+					unordered_multimap_info_type() {}
+
+					unordered_multimap_info_type(std::unordered_multimap<k,t,h,eq,a>& indata)
+						: super(invalid_field::get_instance(), indata) {}
+
+					unordered_multimap_info_type(const data_field& f, std::unordered_multimap<k,t,h,eq,a>& indata)
+						: super(f, indata) {}
+
+					virtual member_info* new_copy()
+					{
+						return new unordered_multimap_info_type<k,t,h,eq,a>(*this);
+					}
+
+					virtual bool insert_default() { return false; }
+				};
+
+				template<typename k, typename t, typename h, typename eq, typename a>
+				struct selector< std::unordered_multimap<k,t,h,eq,a> >
+				{
+					typedef unordered_multimap_info_type<k,t,h,eq,a> type;
+				};
+
+				template<typename k, typename t, typename h, typename eq, typename a>
+				struct select_member_cast< std::unordered_multimap<k,t,h,eq,a> >
+				{
+					static bool can_cast(unordered_multimap_info* info)
+					{
+						return run_member_cast<k>::can_cast(info->get_key())
+							&& run_member_cast<t>::can_cast(info->get_value());
+					}
+
+					static bool can_cast(member_info* info)
+					{
+						if(unordered_multimap_info* c = info_cast_visitor<unordered_multimap_info>(info).result())
+							return can_cast(c);
+						return false;
+					}
+				};
+
+				expand guard_end
+
+				expand guard_start(ARRAY)
+
+				template<typename basetype, size_t inelements>
+				struct std_array_info_type : std_array_info
+				{
+					typedef std::array<basetype, inelements> array_type;
+
+					std_array_info_type()
+						: std_array_info(invalid_field::get_instance(), inelements), data(NULL) {}
+
+					std_array_info_type(array_type& indata)
+						: std_array_info(invalid_field::get_instance(), inelements), data(&indata)
+					{
+						if(inelements > 0)
+							this->call_set_data(inner, data->data());
+					}
+
+					std_array_info_type(const data_field& f, array_type& indata)
+						: std_array_info(f, inelements), data(&indata)
+					{
+						if(inelements > 0)
+							this->call_set_data(inner, data->data());
+					}
+
+					std_array_info_type(const data_field& f, const array_type& indata)
+						: std_array_info(f, inelements), data(const_cast<array_type*>(&indata))
+					{
+						if(inelements > 0)
+							this->call_set_data(inner, data->data());
+					}
+
+					virtual member_info* new_copy()
+					{
+						return new std_array_info_type<basetype, inelements>(*this);
+					}
+
+					virtual void* address() { return data; }
+
+					virtual size_t type_size() { return sizeof(array_type); }
+
+					virtual member_info* get_inner() { return &inner; }
+
+					virtual bool set_current(size_t newcurrent)
+					{
+						current = newcurrent;
+						if(data && current < size())
+						{
+							this->call_set_data(inner, &(*data)[current]);
+							return true;
+						}
+						return false;
+					}
+
+					virtual bool is_serializable()
+					{
+						return opcpp::metadata::is_serializable<basetype>::value;
+					}
+
+				private:
+					typedef typename remove_cv<basetype>::type basetype_noconst;
+
+					void set_data(array_type* newdata)
+					{
+						data = newdata;
+						if(data && inelements > 0)
+							this->call_set_data(inner, data->data());
+					}
+					void set_data(const array_type* newdata)
+					{
+						data = const_cast<array_type*>(newdata);
+						if(data && inelements > 0)
+							this->call_set_data(inner, data->data());
+					}
+
+					friend struct member_info;
+
+					array_type* data;
+					inner_info< typename selector<basetype_noconst>::type, basetype_noconst > inner;
+				};
+
+				template<typename basetype, size_t n>
+				struct selector< std::array<basetype, n> >
+				{
+					typedef std_array_info_type<basetype, n> type;
+				};
+
+				template<typename basetype, size_t n>
+				struct select_member_cast< std::array<basetype, n> >
+				{
+					static bool can_cast(std_array_info* info)
+					{
+						return info->size() == n && run_member_cast<basetype>::can_cast(info->get_inner());
+					}
+
+					static bool can_cast(member_info* info)
+					{
+						if(std_array_info* a = info_cast_visitor<std_array_info>(info).result())
+							return can_cast(a);
+						return false;
+					}
+				};
+
+				expand guard_end
+
+				expand guard_start(MEMORY)
+
+				template<typename T, bool CanConstruct = std::is_default_constructible<T>::value && !std::is_abstract<T>::value>
+				struct smart_ptr_allocator
+				{
+					static T* create() { return new T(); }
+				};
+
+				template<typename T>
+				struct smart_ptr_allocator<T, false>
+				{
+					static T* create() { return NULL; }
+				};
+
+				template<typename T, typename D>
+				struct unique_ptr_info_type : unique_ptr_info
+				{
+					typedef std::unique_ptr<T, D> ptr_type;
+					typedef typename remove_cv<T>::type basetype_noconst;
+
+					unique_ptr_info_type()
+						: unique_ptr_info(invalid_field::get_instance()), data(NULL) {}
+
+					unique_ptr_info_type(ptr_type& indata)
+						: unique_ptr_info(invalid_field::get_instance()), data(&indata)
+					{
+						this->call_set_data(inner, const_cast<basetype_noconst*>(data->get()));
+					}
+
+					unique_ptr_info_type(const data_field& f, ptr_type& indata)
+						: unique_ptr_info(f), data(&indata)
+					{
+						this->call_set_data(inner, const_cast<basetype_noconst*>(data->get()));
+					}
+
+					unique_ptr_info_type(const data_field& f, const ptr_type& indata)
+						: unique_ptr_info(f), data(const_cast<ptr_type*>(&indata))
+					{
+						this->call_set_data(inner, const_cast<basetype_noconst*>(data->get()));
+					}
+
+					virtual size_t type_size() { return sizeof(ptr_type); }
+					virtual void* address() { return data; }
+					virtual void* get_pointer() { return data ? const_cast<basetype_noconst*>(data->get()) : NULL; }
+
+					virtual member_info* new_copy()
+					{
+						return new unique_ptr_info_type<T, D>(*this);
+					}
+
+					virtual void reset()
+					{
+						if(data)
+						{
+							data->reset();
+							this->call_set_data(inner, (basetype_noconst*)NULL);
+						}
+					}
+
+					virtual bool allocate_default()
+					{
+						if(!data)
+							return false;
+						basetype_noconst* obj = smart_ptr_allocator<basetype_noconst>::create();
+						if(!obj)
+							return false;
+						data->reset(obj);
+						this->call_set_data(inner, obj);
+						return true;
+					}
+
+					virtual member_info* get_inner()
+					{
+						if(data)
+							this->call_set_data(inner, const_cast<basetype_noconst*>(data->get()));
+						return &inner;
+					}
+
+				private:
+					void set_data(ptr_type* newdata)
+					{
+						data = newdata;
+						this->call_set_data(inner, data ? const_cast<basetype_noconst*>(data->get()) : (basetype_noconst*)NULL);
+					}
+					void set_data(const ptr_type* newdata)
+					{
+						data = const_cast<ptr_type*>(newdata);
+						this->call_set_data(inner, data ? const_cast<basetype_noconst*>(data->get()) : (basetype_noconst*)NULL);
+					}
+
+					friend struct member_info;
+
+					ptr_type* data;
+					inner_info< typename selector<basetype_noconst>::type, basetype_noconst > inner;
+				};
+
+				template<typename T, typename D>
+				struct selector< std::unique_ptr<T, D> >
+				{
+					typedef unique_ptr_info_type<T, D> type;
+				};
+
+				template<typename T, typename D>
+				struct select_member_cast< std::unique_ptr<T, D> >
+				{
+					static bool can_cast(unique_ptr_info* info)
+					{
+						return run_member_cast<T>::can_cast(info->get_inner());
+					}
+
+					static bool can_cast(member_info* info)
+					{
+						if(unique_ptr_info* p = info_cast_visitor<unique_ptr_info>(info).result())
+							return can_cast(p);
+						return false;
+					}
+				};
+
+				template<typename T>
+				struct shared_ptr_info_type : shared_ptr_info
+				{
+					typedef std::shared_ptr<T> ptr_type;
+					typedef typename remove_cv<T>::type basetype_noconst;
+
+					shared_ptr_info_type()
+						: shared_ptr_info(invalid_field::get_instance()), data(NULL) {}
+
+					shared_ptr_info_type(ptr_type& indata)
+						: shared_ptr_info(invalid_field::get_instance()), data(&indata)
+					{
+						this->call_set_data(inner, const_cast<basetype_noconst*>(data->get()));
+					}
+
+					shared_ptr_info_type(const data_field& f, ptr_type& indata)
+						: shared_ptr_info(f), data(&indata)
+					{
+						this->call_set_data(inner, const_cast<basetype_noconst*>(data->get()));
+					}
+
+					shared_ptr_info_type(const data_field& f, const ptr_type& indata)
+						: shared_ptr_info(f), data(const_cast<ptr_type*>(&indata))
+					{
+						this->call_set_data(inner, const_cast<basetype_noconst*>(data->get()));
+					}
+
+					virtual size_t type_size() { return sizeof(ptr_type); }
+					virtual void* address() { return data; }
+					virtual void* get_pointer() { return data ? const_cast<basetype_noconst*>(data->get()) : NULL; }
+					virtual long use_count() { return data ? data->use_count() : 0; }
+
+					virtual member_info* new_copy()
+					{
+						return new shared_ptr_info_type<T>(*this);
+					}
+
+					virtual void reset()
+					{
+						if(data)
+						{
+							data->reset();
+							this->call_set_data(inner, (basetype_noconst*)NULL);
+						}
+					}
+
+					virtual bool allocate_default()
+					{
+						if(!data)
+							return false;
+						basetype_noconst* obj = smart_ptr_allocator<basetype_noconst>::create();
+						if(!obj)
+							return false;
+						data->reset(obj);
+						this->call_set_data(inner, obj);
+						return true;
+					}
+
+					virtual member_info* get_inner()
+					{
+						if(data)
+							this->call_set_data(inner, const_cast<basetype_noconst*>(data->get()));
+						return &inner;
+					}
+
+				private:
+					void set_data(ptr_type* newdata)
+					{
+						data = newdata;
+						this->call_set_data(inner, data ? const_cast<basetype_noconst*>(data->get()) : (basetype_noconst*)NULL);
+					}
+					void set_data(const ptr_type* newdata)
+					{
+						data = const_cast<ptr_type*>(newdata);
+						this->call_set_data(inner, data ? const_cast<basetype_noconst*>(data->get()) : (basetype_noconst*)NULL);
+					}
+
+					friend struct member_info;
+
+					ptr_type* data;
+					inner_info< typename selector<basetype_noconst>::type, basetype_noconst > inner;
+				};
+
+				template<typename T>
+				struct selector< std::shared_ptr<T> >
+				{
+					typedef shared_ptr_info_type<T> type;
+				};
+
+				template<typename T>
+				struct select_member_cast< std::shared_ptr<T> >
+				{
+					static bool can_cast(shared_ptr_info* info)
+					{
+						return run_member_cast<T>::can_cast(info->get_inner());
+					}
+
+					static bool can_cast(member_info* info)
+					{
+						if(shared_ptr_info* p = info_cast_visitor<shared_ptr_info>(info).result())
+							return can_cast(p);
+						return false;
+					}
+				};
+
+				expand guard_end
+#endif // OPCPP_CXX11
+
+#ifdef OPCPP_CXX17
+				expand guard_start(OPTIONAL)
+
+				template<typename T>
+				struct optional_info_type : optional_info
+				{
+					typedef std::optional<T> opt_type;
+					typedef typename remove_cv<T>::type basetype_noconst;
+
+					optional_info_type()
+						: optional_info(invalid_field::get_instance()), data(NULL) {}
+
+					optional_info_type(opt_type& indata)
+						: optional_info(invalid_field::get_instance()), data(&indata)
+					{
+						sync_inner();
+					}
+
+					optional_info_type(const data_field& f, opt_type& indata)
+						: optional_info(f), data(&indata)
+					{
+						sync_inner();
+					}
+
+					optional_info_type(const data_field& f, const opt_type& indata)
+						: optional_info(f), data(const_cast<opt_type*>(&indata))
+					{
+						sync_inner();
+					}
+
+					virtual size_t type_size() { return sizeof(opt_type); }
+					virtual void* address() { return data; }
+					virtual bool has_value() { return data && data->has_value(); }
+
+					virtual member_info* new_copy()
+					{
+						return new optional_info_type<T>(*this);
+					}
+
+					virtual void reset()
+					{
+						if(data)
+						{
+							data->reset();
+							this->call_set_data(inner, (basetype_noconst*)NULL);
+						}
+					}
+
+					virtual bool emplace_default()
+					{
+						if(!data)
+							return false;
+						if constexpr (std::is_default_constructible<basetype_noconst>::value)
+						{
+							data->emplace();
+							sync_inner();
+							return true;
+						}
+						else
+						{
+							return false;
+						}
+					}
+
+					virtual member_info* get_inner()
+					{
+						sync_inner();
+						return &inner;
+					}
+
+				private:
+					void sync_inner()
+					{
+						if(data && data->has_value())
+							this->call_set_data(inner, const_cast<basetype_noconst*>(&(*(*data))));
+						else
+							this->call_set_data(inner, (basetype_noconst*)NULL);
+					}
+
+					void set_data(opt_type* newdata)
+					{
+						data = newdata;
+						sync_inner();
+					}
+					void set_data(const opt_type* newdata)
+					{
+						data = const_cast<opt_type*>(newdata);
+						sync_inner();
+					}
+
+					friend struct member_info;
+
+					opt_type* data;
+					inner_info< typename selector<basetype_noconst>::type, basetype_noconst > inner;
+				};
+
+				template<typename T>
+				struct selector< std::optional<T> >
+				{
+					typedef optional_info_type<T> type;
+				};
+
+				template<typename T>
+				struct select_member_cast< std::optional<T> >
+				{
+					static bool can_cast(optional_info* info)
+					{
+						return run_member_cast<T>::can_cast(info->get_inner());
+					}
+
+					static bool can_cast(member_info* info)
+					{
+						if(optional_info* o = info_cast_visitor<optional_info>(info).result())
+							return can_cast(o);
+						return false;
+					}
+				};
+
+				expand guard_end
+
+				expand guard_start(STRING_VIEW)
+
+				struct string_view_info_type : string_view_info
+				{
+					string_view_info_type()
+						: string_view_info(invalid_field::get_instance()), data(NULL) {}
+
+					string_view_info_type(std::string_view& indata)
+						: string_view_info(invalid_field::get_instance()), data(&indata) {}
+
+					string_view_info_type(const data_field& f, std::string_view& indata)
+						: string_view_info(f), data(&indata) {}
+
+					string_view_info_type(const data_field& f, const std::string_view& indata)
+						: string_view_info(f), data(const_cast<std::string_view*>(&indata)) {}
+
+					virtual size_t type_size() { return sizeof(std::string_view); }
+					virtual size_t char_size() { return sizeof(std::string_view::value_type); }
+					virtual const void* char_data() { return data ? data->data() : NULL; }
+					virtual size_t length() { return data ? data->size() : 0; }
+					virtual void* address() { return data; }
+
+					virtual void set_string(const char* ptr, size_t len)
+					{
+						if(data)
+							*data = std::string_view(ptr, len);
+					}
+
+					std::string_view& get_string_view() { return *data; }
+
+					virtual member_info* new_copy()
+					{
+						return new string_view_info_type(*this);
+					}
+
+				private:
+					void set_data(std::string_view* newdata) { data = newdata; }
+					void set_data(const std::string_view* newdata) { data = const_cast<std::string_view*>(newdata); }
+
+					friend struct member_info;
+
+					std::string_view* data;
+				};
+
+				template<>
+				struct selector< std::string_view >
+				{
+					typedef string_view_info_type type;
+				};
+
+				template<>
+				struct select_member_cast< std::string_view >
+				{
+					static bool can_cast(string_view_info*) { return true; }
+
+					static bool can_cast(member_info* info)
+					{
+						return info_cast_visitor<string_view_info>(info).result() != NULL;
+					}
+				};
+
+				expand guard_end
+#endif // OPCPP_CXX17
 
 			}//end of detail
 		}

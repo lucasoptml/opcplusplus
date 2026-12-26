@@ -84,6 +84,12 @@ namespace opcpp
 		};
 
 		template<>
+		struct is_bytes<signed char>
+		{
+			enum { value = true };
+		};
+
+		template<>
 		struct is_bytes<unsigned char>
 		{
 			enum { value = true };
@@ -219,7 +225,11 @@ namespace opcpp
 		template<class type>
 		struct has_default_constructor
 		{
+		#ifdef OPCPP_CXX11
+			enum { value = std::is_default_constructible<type>::value };
+		#else
 			enum { value = false };
+		#endif
 		};
 
 		using opcpp::metafunction::is_pointer;

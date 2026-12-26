@@ -30,16 +30,6 @@ namespace metaprogramming
 template<Token current>
 struct InitializeTokenStrings
 {
-	static void Exec()
-	{
-		//map this token	
-		MapToken();
-
-		//map next token
-		InitializeTokenStrings<(Token)(current+1)>::Exec();
-	}
-
-private:
 	static void MapToken()
 	{
 		//lets yell if we aren't mapped but should be
@@ -73,11 +63,25 @@ private:
 	}
 };
 
-//ends on Tokens_MAX
-template<>
-struct InitializeTokenStrings<Tokens_MAX>
+// binary divide-and-conquer to keep template recursion depth O(log N)
+template<int First, int Last>
+struct InitializeTokenRange
 {
-	static void Exec() {}
+	static void Exec()
+	{
+		static const int Mid = First + (Last - First) / 2;
+		InitializeTokenRange<First, Mid>::Exec();
+		InitializeTokenRange<Mid + 1, Last>::Exec();
+	}
+};
+
+template<int Single>
+struct InitializeTokenRange<Single, Single>
+{
+	static void Exec()
+	{
+		InitializeTokenStrings<(Token)Single>::MapToken();
+	}
 };
 
 }
@@ -92,6 +96,6 @@ void InitTokens()
 	//aren't mapped but should be.
 	//I may have made this too complicated
 	//possibly...but I don't think so
-	InitializeTokenStrings<Tokens_MIN>::Exec();
+	InitializeTokenRange<(int)Tokens_MIN, (int)Tokens_MAX - 1>::Exec();
 }
 

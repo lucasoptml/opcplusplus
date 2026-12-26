@@ -46,10 +46,11 @@ namespace context
 								Pointers< 
 								References< 
 								TemplateTypes< 
+								CXXAttributes<
 								Blocks< 
 								Clean< 
 								Parent
-								> > > > > > > > > >
+								> > > > > > > > > > >
 	{
 	public:
 		IMPLEMENTS_INTERFACE(BasicTypes)

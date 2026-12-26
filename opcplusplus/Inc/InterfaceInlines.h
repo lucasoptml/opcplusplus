@@ -45,24 +45,51 @@ inline bool interfaces::DataStatements<Parent>::FindDataStatements()
 template<NodeType Parent>
 inline bool DataStatements<Parent>::FindDataStatementOnly()
 {
-	if (!this->HasNumChildren(2))
+	bool bIsFuncArg = (node_cast<FunctionArgumentDefinitionNode>(this) != NULL);
+	if (bIsFuncArg)
+	{
+		if (this->IsEmpty())
+			return false;
+	}
+	else if (!this->HasNumChildren(2))
+	{
 		return false;
+	}
 
 	stackedcontext<DataStatementNode> newNode = NEWNODE(DataStatementNode());
 	newNode->CopyBasics(this->FirstChild());
 	
 	stacked<DataDeclarationNode> declaration = opNode::PushUntil<DataDeclarationNode>(T_ASSIGN,false);
 
-	newNode->SetDeclaration(*declaration);
-	newNode->AppendNode(declaration);
-
 	if(this->IsCurrent(T_ASSIGN))
 	{
+		newNode->SetDeclaration(*declaration);
+		newNode->AppendNode(declaration);
+
 		this->Erase(T_ASSIGN);
 		stacked<DataInitializationNode> initialization = opNode::PushUntilEnd<DataInitializationNode>();
 		
 		newNode->SetInitialization(*initialization);
 		newNode->AppendNode(initialization);
+	}
+	else if (!bIsFuncArg && declaration->HasNumChildren(3) && declaration->LastChild()->GetId() == G_BRACE_BLOCK)
+	{
+		// C++11 brace member initializer: Type name{...};
+		stacked<opNode> brace = declaration->PopNode(declaration->LastChild());
+		stacked<DataInitializationNode> initialization = NEWNODE(DataInitializationNode());
+		initialization->CopyBasics(*brace);
+		initialization->SetBraceInit(true);
+		initialization->AppendNode(brace);
+
+		newNode->SetDeclaration(*declaration);
+		newNode->AppendNode(declaration);
+		newNode->SetInitialization(*initialization);
+		newNode->AppendNode(initialization);
+	}
+	else
+	{
+		newNode->SetDeclaration(*declaration);
+		newNode->AppendNode(declaration);
 	}
 	
 	this->SetInnerStatement(*newNode);
@@ -149,7 +176,36 @@ inline void interfaces::Namespaces<Parent>::FindNamespaces()
 	{
 		HIT(T_NAMESPACE)
 		{
+			// Check for preceding inline keyword (C++11 inline namespace)
+			bool bFirstInline = false;
+			if (this->GetPosition() != this->GetBegin())
+			{
+				iterator prev = this->GetPosition();
+				--prev;
+				while (prev != this->GetBegin() && (prev->IsWhitespace() || prev->IsComment()))
+					--prev;
+				if (prev->GetId() == T_INLINE)
+				{
+					bFirstInline = true;
+					this->DeleteNode(prev);
+				}
+			}
+
+			// Look ahead past whitespace/comments for anonymous namespace `namespace { ... }`
+			{
+				iterator look = this->GetPosition();
+				++look;
+				while (look != this->GetEnd() && (look->IsWhitespace() || look->IsComment()))
+					++look;
+				if (look != this->GetEnd() && look->GetId() == G_BRACE_BLOCK)
+				{
+					this->IncrementPosition();
+					continue;
+				}
+			}
+
 			stackedcontext<nodes::NamespaceNode> newNode = opNode::Make<nodes::NamespaceNode>(T_NAMESPACE);
+			newNode->SetInline(bFirstInline);
 
 			this->Erase(T_NAMESPACE);
 
@@ -187,6 +243,75 @@ inline void interfaces::Namespaces<Parent>::FindNamespaces()
 				this->Erase(T_SEMICOLON);
 
 				this->InsertNodeAtCurrent(alias);
+			}
+			else if (this->IsCurrent(T_SCOPE_RESOLUTION))
+			{
+				// C++17 nested namespace (namespace a::b::c) and C++20 (namespace a::inline b)
+				// Desugar into nested NamespaceNode / NamespaceBlockNode so scopes & modifiers work identically.
+				vector< stacked<TerminalNode> > extraNames;
+				vector<bool> extraInlines;
+
+				while (this->IsCurrent(T_SCOPE_RESOLUTION))
+				{
+					this->Erase(T_SCOPE_RESOLUTION);
+					this->EatWhitespaceAndComments();
+
+					bool segInline = false;
+					if (this->IsCurrent(T_INLINE))
+					{
+						this->Erase(T_INLINE);
+						this->EatWhitespaceAndComments();
+						segInline = true;
+					}
+
+					stacked<TerminalNode> segName = opNode::Expect<TerminalNode>(T_ID);
+					extraNames.push_back(segName);
+					extraInlines.push_back(segInline);
+
+					this->EatWhitespaceAndComments();
+				}
+
+				stacked<BraceBlockNode>     bbn = opNode::Expect<BraceBlockNode>(G_BRACE_BLOCK);
+				stacked<NamespaceBlockNode> innerBody = opNode::Transform<NamespaceBlockNode>(bbn);
+
+				// Build from innermost segment outward
+				NamespaceNode* curNsRaw = NULL;
+				stacked<NamespaceNode> curNs;
+				for (int idx = (int)extraNames.size() - 1; idx >= 0; --idx)
+				{
+					stacked<NamespaceNode> segNode = NEWNODE(nodes::NamespaceNode());
+					segNode->CopyBasics(*extraNames[idx]);
+					segNode->SetInline(extraInlines[idx]);
+					segNode->SetName(*extraNames[idx]);
+					segNode->AppendNode(extraNames[idx]);
+
+					if (!curNsRaw)
+					{
+						segNode->SetBody(*innerBody);
+						segNode->AppendNode(innerBody);
+					}
+					else
+					{
+						stacked<NamespaceBlockNode> wrapBlock = NEWNODE(NamespaceBlockNode());
+						wrapBlock->CopyBasics(*curNs);
+						wrapBlock->AppendNode(curNs);
+						segNode->SetBody(*wrapBlock);
+						segNode->AppendNode(wrapBlock);
+					}
+
+					curNs = segNode;
+					curNsRaw = *curNs;
+				}
+
+				newNode->SetName(*name);
+				newNode->AppendNode(name);
+				stacked<NamespaceBlockNode> outerBlock = NEWNODE(NamespaceBlockNode());
+				outerBlock->CopyBasics(*curNs);
+				outerBlock->AppendNode(curNs);
+				newNode->SetBody(*outerBlock);
+				newNode->AppendNode(outerBlock);
+
+				this->InsertNodeAtCurrent(newNode);
 			}
 			else
 			{
@@ -274,6 +399,26 @@ inline void Usings<Parent>::FindUsings()
 
 			this->Erase(T_USING);
 
+			// C++11 type alias: using Name = Type;
+			if (this->IsCurrent(T_ID))
+			{
+				iterator next = this->GetPosition();
+				++next;
+				if (next != this->GetEnd() && next->GetId() == T_ASSIGN)
+				{
+					stacked<TerminalNode> aliasname = opNode::Expect<TerminalNode>(T_ID);
+					this->Erase(T_ASSIGN);
+					stacked<CXXFragmentNode> aliastype = opNode::PushUntil<CXXFragmentNode>(T_SEMICOLON, false);
+
+					newNode->SetAlias(*aliasname, *aliastype);
+					newNode->AppendNode(aliasname);
+					newNode->AppendNode(aliastype);
+
+					this->InsertNodeAtCurrent(newNode);
+					continue;
+				}
+			}
+
 			stacked<ScopeNode> scope = opNode::Expect<ScopeNode>(G_SCOPE);
 
 			newNode->SetScope(*scope);
@@ -283,6 +428,104 @@ inline void Usings<Parent>::FindUsings()
 		}
 	}
 	LOOP_END
+}
+
+//
+// CXXAttributes ([[...]], alignas(...), decltype(...), static_assert(...))
+//
+
+template<class Parent>
+inline void CXXAttributes<Parent>::FindCXXAttributes()
+{
+	// 1. C++11 [[attribute]] (BracketBlockNode whose sole non-ws child is a BracketBlockNode)
+	{
+		LOOP_START(G_CXX_ATTRIBUTE);
+		{
+			HIT(G_BRACKET_BLOCK)
+			{
+				BracketBlockNode* outer = node_cast<BracketBlockNode>(this->CurrentNode());
+				BracketBlockNode* inner = NULL;
+				int nonWsCount = 0;
+				for (iterator it = outer->GetBegin(); it != outer->GetEnd(); ++it)
+				{
+					if (it->IsWhitespace() || it->IsComment())
+						continue;
+					++nonWsCount;
+					if (nonWsCount == 1)
+						inner = node_cast<BracketBlockNode>(*it);
+					else
+						break;
+				}
+
+				if (nonWsCount == 1 && inner != NULL)
+				{
+					stackedcontext<CXXAttributeNode> attr = opNode::Make<CXXAttributeNode>(G_BRACKET_BLOCK);
+					stacked<BracketBlockNode> outerNode = opNode::Expect<BracketBlockNode>(G_BRACKET_BLOCK);
+					stacked<BracketBlockNode> innerNode = outerNode->PopNode<BracketBlockNode>(inner);
+					outerNode.Delete();
+					attr->SetInner(*innerNode);
+					attr->AppendNode(innerNode);
+					this->InsertNodeAtCurrent(attr);
+				}
+				else
+				{
+					this->IncrementPosition();
+				}
+			}
+		}
+		LOOP_END;
+	}
+
+	// 2. C++11 alignas(...)
+	{
+		LOOP_START(G_ALIGNAS);
+		{
+			HIT(T_ALIGNAS)
+			{
+				stackedcontext<AlignasNode> newNode = opNode::Make<AlignasNode>(T_ALIGNAS);
+				this->Erase(T_ALIGNAS);
+				stacked<ParenBlockNode> args = opNode::Expect<ParenBlockNode>(G_PAREN_BLOCK);
+				newNode->SetArgs(*args);
+				newNode->AppendNode(args);
+				this->InsertNodeAtCurrent(newNode);
+			}
+		}
+		LOOP_END;
+	}
+
+	// 3. C++11 decltype(...)
+	{
+		LOOP_START(G_DECLTYPE);
+		{
+			HIT(T_DECLTYPE)
+			{
+				stackedcontext<DecltypeNode> newNode = opNode::Make<DecltypeNode>(T_DECLTYPE);
+				this->Erase(T_DECLTYPE);
+				stacked<ParenBlockNode> args = opNode::Expect<ParenBlockNode>(G_PAREN_BLOCK);
+				newNode->SetArgs(*args);
+				newNode->AppendNode(args);
+				this->InsertNodeAtCurrent(newNode);
+			}
+		}
+		LOOP_END;
+	}
+
+	// 4. C++11 static_assert(...)
+	{
+		LOOP_START(G_STATIC_ASSERT);
+		{
+			HIT(T_STATIC_ASSERT)
+			{
+				stackedcontext<StaticAssertNode> newNode = opNode::Make<StaticAssertNode>(T_STATIC_ASSERT);
+				this->Erase(T_STATIC_ASSERT);
+				stacked<ParenBlockNode> args = opNode::Expect<ParenBlockNode>(G_PAREN_BLOCK);
+				newNode->SetArgs(*args);
+				newNode->AppendNode(args);
+				this->InsertNodeAtCurrent(newNode);
+			}
+		}
+		LOOP_END;
+	}
 }
 
 //
@@ -378,7 +621,75 @@ inline void Blocks<Parent>::FindBrackets()
 template<class Parent>
 inline void Blocks<Parent>::FindAngles()
 {
-	FindMatching<G_ANGLED_BLOCK, T_LESS_THAN, T_GREATER_THAN, AngledBlockNode>();
+	// C++11-aware angle bracket matching that splits `>>` (T_RIGHT_SHIFT) into two `>` tokens.
+	setexceptionmode mode(opException::ParseException);
+
+	iterator end = this->GetEnd();
+
+	LOOP_START(G_ANGLED_BLOCK);
+	{
+		HIT(T_LESS_THAN)
+		{
+			stackedcontext<AngledBlockNode> newNode = opNode::Make<AngledBlockNode>(T_LESS_THAN);
+			int numLeft = 1;
+
+			stacked<opNode> leftnode = opNode::PopCurrentNode();
+			Token last = T_LESS_THAN;
+
+			while (numLeft && this->GetPosition() != end)
+			{
+				Token currentToken = this->CurrentNode()->GetId();
+				last = currentToken;
+
+				if (currentToken == T_LESS_THAN)
+				{
+					numLeft++;
+				}
+				else if (currentToken == T_GREATER_THAN)
+				{
+					numLeft--;
+				}
+				else if (currentToken == T_RIGHT_SHIFT)
+				{
+					// Split `>>` into two `>` tokens so nested templates like vector<vector<int>> parse cleanly.
+					opNode* shiftNode = this->CurrentNode();
+					int line = shiftNode->GetLine();
+					FileNode* file = shiftNode->GetFile();
+
+					this->DeleteCurrentNode();
+
+					stacked<TerminalNode> gt2 = NEWNODE(TerminalNode(opToken(T_GREATER_THAN, ">", line), file));
+					stacked<TerminalNode> gt1 = NEWNODE(TerminalNode(opToken(T_GREATER_THAN, ">", line), file));
+					iterator pos = this->GetPosition();
+					this->InsertNode(gt2, pos);
+					pos = this->GetPosition();
+					--pos;
+					this->InsertNode(gt1, pos);
+					--pos;
+					this->SetPosition(pos);
+
+					last = T_GREATER_THAN;
+					numLeft--;
+				}
+
+				if (numLeft)
+				{
+					stacked<opNode> tempstacked = this->PopCurrentNode();
+					newNode->AppendNode(tempstacked);
+				}
+			}
+
+			if (numLeft)
+			{
+				opError::PrematureError(T_GREATER_THAN, *leftnode, last == T_EOF);
+			}
+
+			leftnode.Delete();
+			this->DeleteCurrentNode();
+			this->InsertNodeAtCurrent(newNode);
+		}
+	}
+	LOOP_END;
 }
 
 //
@@ -403,6 +714,46 @@ inline void Pointers<Parent>::FindPointers()
 	{
 		HIT(T_STAR)
 		{
+			// Skip `*` inside value initializers (e.g., `int x = 3 * 4;`) or requires clauses
+			{
+				bool bValidPrev =
+					this->IsPrevious(G_TEMPLATE_TYPE) ||
+					this->IsPrevious(G_SCOPE) ||
+					this->IsPrevious(T_ID) ||
+					this->IsPrevious(T_BASIC_TYPE) ||
+					this->IsPrevious(G_FUNDAMENTAL_TYPE) ||
+					this->IsPrevious(G_DECLTYPE) ||
+					this->IsPrevious(T_AUTO);
+
+				if (!bValidPrev)
+				{
+					this->IncrementPosition();
+					continue;
+				}
+
+				bool bInInitExpr = false;
+				bool bSawAssign = false;
+				bool bSawUsing = false;
+				iterator back = this->GetPosition();
+				while (back != this->GetBegin())
+				{
+					--back;
+					Token bt = back->GetId();
+					if (bt == T_SEMICOLON || bt == T_COMMA || bt == G_BRACE_BLOCK || bt == G_VISIBILITY_LABEL ||
+						bt == G_FUNCTION_DEFINITION || bt == G_CONSTRUCTOR_DEFINITION || bt == G_DESTRUCTOR_DEFINITION ||
+						bt == G_PREPROCESSOR_STATEMENT)
+						break;
+					if (bt == T_REQUIRES) { bInInitExpr = true; break; }
+					if (bt == T_ASSIGN) bSawAssign = true;
+					if (bt == T_USING) bSawUsing = true;
+				}
+				if (bInInitExpr || (bSawAssign && !bSawUsing))
+				{
+					this->IncrementPosition();
+					continue;
+				}
+			}
+
 			stackedcontext<PointerNode> newNode = opNode::Make<PointerNode>(T_STAR);
 			stacked<TerminalNode>       firststar;
 
@@ -453,6 +804,8 @@ inline void Pointers<Parent>::FindPointers()
 				T_ID,
 				T_BASIC_TYPE,
 				G_FUNDAMENTAL_TYPE,
+				G_DECLTYPE,
+				T_AUTO,
 				*firststar);
 
 			newNode->SetType(*type);
@@ -665,6 +1018,32 @@ inline void Functions<Parent>::FindFunctions()
 	{
 		HIT(G_PAREN_BLOCK)
 		{
+			// Skip parenthesized expressions inside member initializers (`int x = (1 + 2);` / `int y = foo(1);`)
+			// or trailing requires-clauses (`requires (sizeof(T) >= 4)`).
+			{
+				bool bSkipParen = false;
+				bool bSawAssign = false;
+				bool bSawUsing = false;
+				iterator back = this->GetPosition();
+				while (back != this->GetBegin())
+				{
+					--back;
+					Token bt = back->GetId();
+					if (bt == T_SEMICOLON || bt == T_COMMA || bt == G_BRACE_BLOCK || bt == G_VISIBILITY_LABEL ||
+						bt == G_FUNCTION_DEFINITION || bt == G_CONSTRUCTOR_DEFINITION || bt == G_DESTRUCTOR_DEFINITION ||
+						bt == G_PREPROCESSOR_STATEMENT || bt == T_COLON)
+						break;
+					if (bt == T_REQUIRES) { bSkipParen = true; break; }
+					if (bt == T_ASSIGN) bSawAssign = true;
+					if (bt == T_USING) bSawUsing = true;
+				}
+				if (bSkipParen || (bSawAssign && !bSawUsing))
+				{
+					this->IncrementPosition();
+					continue;
+				}
+			}
+
 			stackedcontext<FunctionNode> newNode = opNode::Make<FunctionNode>(G_PAREN_BLOCK);
 
 			stacked<ParenBlockNode>           Paren = opNode::Expect<ParenBlockNode>(G_PAREN_BLOCK);
@@ -683,20 +1062,113 @@ inline void Functions<Parent>::FindFunctions()
 
 			newNode->AppendNode(Arguments);
 
-			// check for const-ness
-			if (this->IsCurrent(T_CONST))
+			// check for cv-qualifiers (const / volatile in either order)
+			while (this->IsCurrent(T_CONST) || this->IsCurrent(T_VOLATILE))
 			{
-				this->Erase(T_CONST);
-				newNode->SetConst(true);
+				if (this->IsCurrent(T_CONST))
+				{
+					this->Erase(T_CONST);
+					newNode->SetConst(true);
+				}
+				else if (this->IsCurrent(T_VOLATILE))
+				{
+					this->Erase(T_VOLATILE);
+					newNode->SetVolatile(true);
+				}
 			}
 
-			// check for pure methods
-			// NOTE: we just look for assignment = #, = ID, we dont look for null or anything like that
+			// check for C++11 ref-qualifiers (& / &&)
+			if (this->IsCurrent(T_AMPERSAND))
+			{
+				this->Erase(T_AMPERSAND);
+				newNode->SetRefQualifier(1);
+			}
+			else if (this->IsCurrent(T_AND))
+			{
+				this->Erase(T_AND);
+				newNode->SetRefQualifier(2);
+			}
+
+			// check for C++11 noexcept / noexcept(expr)
+			if (this->IsCurrent(T_NOEXCEPT))
+			{
+				this->Erase(T_NOEXCEPT);
+				newNode->SetNoexcept(true);
+				if (this->IsCurrent(G_PAREN_BLOCK))
+				{
+					stacked<ParenBlockNode> noexExpr = opNode::Expect<ParenBlockNode>(G_PAREN_BLOCK);
+					newNode->SetNoexceptExpr(*noexExpr);
+					newNode->AppendNode(noexExpr);
+				}
+			}
+
+			// check for C++11 trailing return type: -> Type
+			if (this->IsCurrent(T_ARROW))
+			{
+				this->Erase(T_ARROW);
+				stacked<CXXFragmentNode> trailingRet = NEWNODE(CXXFragmentNode());
+				trailingRet->CopyBasics(*newNode);
+				while (this->GetPosition() != this->GetEnd())
+				{
+					Token tok = this->CurrentNode()->GetId();
+					if (tok == T_SEMICOLON || tok == G_BRACE_BLOCK || tok == T_ASSIGN ||
+						tok == T_REQUIRES || tok == T_COLON)
+						break;
+					if (tok == T_ID)
+					{
+						TerminalNode* tid = node_cast<TerminalNode>(this->CurrentNode());
+						if (tid && (tid->GetValue() == "override" || tid->GetValue() == "final"))
+							break;
+					}
+					stacked<opNode> part = this->PopCurrentNode();
+					trailingRet->AppendNode(part);
+				}
+				newNode->SetTrailingReturn(*trailingRet);
+				newNode->AppendNode(trailingRet);
+			}
+
+			// check for contextual override / final (in either order)
+			while (this->IsCurrent(T_ID))
+			{
+				TerminalNode* tid = node_cast<TerminalNode>(this->CurrentNode());
+				if (tid && tid->GetValue() == "override")
+				{
+					this->DeleteCurrentNode();
+					newNode->SetOverride(true);
+				}
+				else if (tid && tid->GetValue() == "final")
+				{
+					this->DeleteCurrentNode();
+					newNode->SetFinal(true);
+				}
+				else
+					break;
+			}
+
+			// check for C++20 trailing requires clause
+			if (this->IsCurrent(T_REQUIRES))
+			{
+				this->Erase(T_REQUIRES);
+				stacked<CXXFragmentNode> reqClause = NEWNODE(CXXFragmentNode());
+				reqClause->CopyBasics(*newNode);
+				while (this->GetPosition() != this->GetEnd())
+				{
+					Token tok = this->CurrentNode()->GetId();
+					if (tok == T_SEMICOLON || tok == G_BRACE_BLOCK || tok == T_ASSIGN)
+						break;
+					stacked<opNode> part = this->PopCurrentNode();
+					reqClause->AppendNode(part);
+				}
+				newNode->SetRequiresClause(*reqClause);
+				newNode->AppendNode(reqClause);
+			}
+
+			// check for pure / defaulted / deleted methods (= 0, = default, = delete, = ID)
 			if (this->IsCurrent(T_ASSIGN))
 			{
 				this->Erase(T_ASSIGN);
 
-				stacked<TerminalNode> assignment = opNode::ExpectOr<TerminalNode>(T_NUMBER, T_ID);
+				stacked<TerminalNode> assignment = opNode::ExpectOr<TerminalNode>(T_NUMBER, T_ID, T_DEFAULT, T_DELETE);
 
 				newNode->SetAssignment(*assignment);
 				newNode->AppendNode(assignment);
@@ -791,6 +1263,8 @@ inline stacked<opNode> interfaces::FunctionDefinitions<Parent>::GetReturnType(op
 		T_ID,
 		T_BASIC_TYPE,
 		G_FUNDAMENTAL_TYPE,
+		T_AUTO,
+		G_DECLTYPE,
 		after);
 }
 
@@ -832,10 +1306,32 @@ inline void ConstructorDefinitions<Parent>::FindConstructorDefinitions()
 				stackedcontext<ConstructorDefinitionNode> newNode = NEWNODE(ConstructorDefinitionNode());
 				newNode->CopyBasics(*Constructor);
 
-				//optional initializer list
+				//optional initializer list (supports both C++98 `x(1)` and C++11 brace init `x{1}`)
 				if (this->IsCurrent(T_COLON))
 				{
-					stacked<ConstructorInitializerListNode> initializers = opNode::PushUntil<ConstructorInitializerListNode>(G_BRACE_BLOCK);
+					stacked<ConstructorInitializerListNode> initializers = NEWNODE(ConstructorInitializerListNode());
+					initializers->CopyBasics(this->CurrentNode());
+					Token lastPushed = T_UNKNOWN;
+
+					while (this->GetPosition() != this->GetEnd())
+					{
+						if (this->IsCurrent(G_BRACE_BLOCK))
+						{
+							bool isMemberBraceInit = false;
+							if (lastPushed == T_ID || lastPushed == G_SCOPE || lastPushed == G_TEMPLATE_TYPE)
+							{
+								iterator next = this->GetPosition();
+								++next;
+								if (next != this->GetEnd() && (next->GetId() == T_COMMA || next->GetId() == G_BRACE_BLOCK))
+									isMemberBraceInit = true;
+							}
+							if (!isMemberBraceInit)
+								break;
+						}
+						lastPushed = this->CurrentNode()->GetId();
+						stacked<opNode> item = this->PopCurrentNode();
+						initializers->AppendNode(item);
+					}
 
 					newNode->SetInitializers(*initializers);
 					newNode->AppendNode(initializers);
@@ -1014,6 +1510,68 @@ inline void OPObjects<Parent>::FindOPObjects()
 
 			this->EatWhitespaceAndComments();
 
+			// optional C++11 [[attributes]] or alignas(...) between category and class name
+			if (this->IsCurrent(G_BRACKET_BLOCK) || this->IsCurrent(T_ALIGNAS) || this->IsCurrent(G_CXX_ATTRIBUTE) || this->IsCurrent(G_ALIGNAS))
+			{
+				stacked<CXXFragmentNode> attrs = NEWNODE(CXXFragmentNode());
+				attrs->CopyBasics(*newNode);
+				while (true)
+				{
+					if (this->IsCurrent(G_CXX_ATTRIBUTE) || this->IsCurrent(G_ALIGNAS))
+					{
+						stacked<opNode> a = this->PopCurrentNode();
+						attrs->AppendNode(a);
+					}
+					else if (this->IsCurrent(T_ALIGNAS))
+					{
+						stacked<AlignasNode> al = NEWNODE(AlignasNode());
+						al->CopyBasics(this->CurrentNode());
+						this->Erase(T_ALIGNAS);
+						this->EatWhitespaceAndComments();
+						stacked<ParenBlockNode> args = opNode::Expect<ParenBlockNode>(G_PAREN_BLOCK);
+						al->SetArgs(*args);
+						al->AppendNode(args);
+						attrs->AppendNode(al);
+					}
+					else if (this->IsCurrent(G_BRACKET_BLOCK))
+					{
+						BracketBlockNode* outer = node_cast<BracketBlockNode>(this->CurrentNode());
+						BracketBlockNode* inner = NULL;
+						int nonWs = 0;
+						for (iterator it = outer->GetBegin(); it != outer->GetEnd(); ++it)
+						{
+							if (it->IsWhitespace() || it->IsComment()) continue;
+							++nonWs;
+							if (nonWs == 1) inner = node_cast<BracketBlockNode>(*it);
+							else break;
+						}
+						if (nonWs == 1 && inner != NULL)
+						{
+							stacked<CXXAttributeNode> attr = NEWNODE(CXXAttributeNode());
+							attr->CopyBasics(outer);
+							stacked<BracketBlockNode> outerNode = opNode::Expect<BracketBlockNode>(G_BRACKET_BLOCK);
+							stacked<BracketBlockNode> innerNode = outerNode->PopNode<BracketBlockNode>(inner);
+							outerNode.Delete();
+							attr->SetInner(*innerNode);
+							attr->AppendNode(innerNode);
+							attrs->AppendNode(attr);
+						}
+						else
+							break;
+					}
+					else
+						break;
+					this->EatWhitespaceAndComments();
+				}
+				if (!attrs->IsEmpty())
+				{
+					newNode->SetClassAttributes(*attrs);
+					newNode->AppendNode(attrs);
+				}
+				else
+					attrs.Delete();
+			}
+
 			// is there middle modifiers?
 			if (this->IsCurrent(G_CPLUSPLUS))
 			{
@@ -1031,6 +1589,18 @@ inline void OPObjects<Parent>::FindOPObjects()
 			newNode->AppendNode(name);
 
 			this->EatWhitespaceAndComments();
+
+			// optional contextual `final` specifier (C++11)
+			if (this->IsCurrent(T_ID))
+			{
+				TerminalNode* maybeFinal = node_cast<TerminalNode>(this->CurrentNode());
+				if (maybeFinal && maybeFinal->GetValue() == "final")
+				{
+					this->DeleteCurrentNode();
+					newNode->SetFinal(true);
+					this->EatWhitespaceAndComments();
+				}
+			}
 
 			// add inheritance
 			stacked<OPObjectInheritanceNode> i = opNode::PushUntil<OPObjectInheritanceNode>(G_BRACE_BLOCK);
@@ -1185,11 +1755,59 @@ inline void References<Parent>::FindReferences()
 {
 	LOOP_START(G_REFERENCE)
 	{
-		HIT(T_AMPERSAND)
+		if (!this->IgnoreUntil<T_AMPERSAND, T_AND>())
 		{
-			stackedcontext<ReferenceNode> newNode = opNode::Make<ReferenceNode>(T_AMPERSAND);
+			done = true;
+		}
+		else
+		{
+			bool bRValue = this->IsCurrent(T_AND);
+			Token tokId = bRValue ? T_AND : T_AMPERSAND;
 
-			stacked<TerminalNode> ampersand = opNode::Expect<TerminalNode>(T_AMPERSAND);
+			// Only treat & / && as a reference type if preceded by a type node
+			// and not inside a value initializer expression (`int x = a & b;` / `bool ok = a && b;`) or requires clause.
+			bool bValidPrev =
+				this->IsPrevious(G_POINTER) ||
+				this->IsPrevious(G_SCOPE) ||
+				this->IsPrevious(G_TEMPLATE_TYPE) ||
+				this->IsPrevious(T_ID) ||
+				this->IsPrevious(T_BASIC_TYPE) ||
+				this->IsPrevious(G_FUNDAMENTAL_TYPE) ||
+				this->IsPrevious(G_DECLTYPE) ||
+				this->IsPrevious(T_AUTO);
+
+			if (!bValidPrev)
+			{
+				this->IncrementPosition();
+				continue;
+			}
+
+			bool bInInitExpr = false;
+			bool bSawAssign = false;
+			bool bSawUsing = false;
+			iterator back = this->GetPosition();
+			while (back != this->GetBegin())
+			{
+				--back;
+				Token bt = back->GetId();
+				if (bt == T_SEMICOLON || bt == T_COMMA || bt == G_BRACE_BLOCK || bt == G_VISIBILITY_LABEL ||
+					bt == G_FUNCTION_DEFINITION || bt == G_CONSTRUCTOR_DEFINITION || bt == G_DESTRUCTOR_DEFINITION ||
+					bt == G_PREPROCESSOR_STATEMENT)
+					break;
+				if (bt == T_REQUIRES) { bInInitExpr = true; break; }
+				if (bt == T_ASSIGN) bSawAssign = true;
+				if (bt == T_USING) bSawUsing = true;
+			}
+			if (bInInitExpr || (bSawAssign && !bSawUsing))
+			{
+				this->IncrementPosition();
+				continue;
+			}
+
+			stackedcontext<ReferenceNode> newNode = opNode::Make<ReferenceNode>(tokId);
+			newNode->SetRValue(bRValue);
+
+			stacked<TerminalNode> ampersand = opNode::Expect<TerminalNode>(tokId);
 
 			stacked<opNode> Type = this->ReverseExpectOr(G_POINTER,
 				G_SCOPE,
@@ -1197,6 +1815,8 @@ inline void References<Parent>::FindReferences()
 				T_ID,
 				T_BASIC_TYPE,
 				G_FUNDAMENTAL_TYPE,
+				G_DECLTYPE,
+				T_AUTO,
 				*ampersand);
 
 			newNode->SetType(*Type);
@@ -2321,6 +2941,93 @@ inline void TemplateDecls<Parent>::FindTemplateDecls()
 			newNode->SetBraces(*braces);
 			newNode->AppendNode(braces);
 
+			// Optional C++20 requires-clause after template<...>
+			if (this->IsCurrent(T_REQUIRES))
+			{
+				this->Erase(T_REQUIRES);
+				stacked<CXXFragmentNode> reqClause = NEWNODE(CXXFragmentNode());
+				reqClause->CopyBasics(*newNode);
+
+				bool bContinue = true;
+				while (bContinue && this->GetPosition() != this->GetEnd())
+				{
+					// Consume one primary constraint expression
+					if (this->IsCurrent(G_PAREN_BLOCK))
+					{
+						stacked<opNode> p = this->PopCurrentNode();
+						reqClause->AppendNode(p);
+					}
+					else if (this->IsCurrent(T_REQUIRES))
+					{
+						// Nested requires-expression: requires [params] { ... }
+						stacked<opNode> kw = this->PopCurrentNode();
+						reqClause->AppendNode(kw);
+						if (this->IsCurrent(G_PAREN_BLOCK))
+						{
+							stacked<opNode> params = this->PopCurrentNode();
+							reqClause->AppendNode(params);
+						}
+						if (this->IsCurrent(G_BRACE_BLOCK))
+						{
+							stacked<opNode> body = this->PopCurrentNode();
+							reqClause->AppendNode(body);
+						}
+					}
+					else if (this->IsCurrent(T_TRUE) || this->IsCurrent(T_FALSE))
+					{
+						stacked<opNode> lit = this->PopCurrentNode();
+						reqClause->AppendNode(lit);
+					}
+					else if (this->IsCurrent(T_SCOPE_RESOLUTION) || this->IsCurrent(T_ID))
+					{
+						// Qualified concept/constant name with optional <args>
+						if (this->IsCurrent(T_SCOPE_RESOLUTION))
+						{
+							stacked<opNode> sr = this->PopCurrentNode();
+							reqClause->AppendNode(sr);
+						}
+						if (this->IsCurrent(T_ID))
+						{
+							stacked<opNode> id = this->PopCurrentNode();
+							reqClause->AppendNode(id);
+						}
+						while (this->IsCurrent(T_SCOPE_RESOLUTION))
+						{
+							stacked<opNode> sr = this->PopCurrentNode();
+							reqClause->AppendNode(sr);
+							if (this->IsCurrent(T_ID))
+							{
+								stacked<opNode> id = this->PopCurrentNode();
+								reqClause->AppendNode(id);
+							}
+						}
+						if (this->IsCurrent(G_ANGLED_BLOCK))
+						{
+							stacked<opNode> ang = this->PopCurrentNode();
+							reqClause->AppendNode(ang);
+						}
+					}
+					else
+					{
+						break;
+					}
+
+					// Continue only if joined by && or ||
+					if (this->IsCurrent(T_AND) || this->IsCurrent(T_OR))
+					{
+						stacked<opNode> op = this->PopCurrentNode();
+						reqClause->AppendNode(op);
+					}
+					else
+					{
+						bContinue = false;
+					}
+				}
+
+				newNode->SetRequiresClause(*reqClause);
+				newNode->AppendNode(reqClause);
+			}
+
 			opNode::InsertNodeAtCurrent(newNode);
 		}
 	}
@@ -2365,6 +3072,22 @@ inline void CPPConstructs<Parent>::FindCPPConstructs()
 
 			opNode::Erase(Hit);
 
+			// Support C++11 `enum class` / `enum struct`
+			if (Hit == T_ENUM)
+			{
+				EnumNode* enumNode = node_cast<EnumNode>(*newNode);
+				if (enumNode && opNode::IsCurrent(T_CLASS))
+				{
+					opNode::Erase(T_CLASS);
+					enumNode->SetScopedClass(true);
+				}
+				else if (enumNode && opNode::IsCurrent(T_STRUCT))
+				{
+					opNode::Erase(T_STRUCT);
+					enumNode->SetScopedStruct(true);
+				}
+			}
+
 			// If we have a name, parse it.
 			if (opNode::IsCurrent(T_ID))
 			{
@@ -2372,6 +3095,21 @@ inline void CPPConstructs<Parent>::FindCPPConstructs()
 
 				newNode->SetName(*name);
 				newNode->AppendNode(name);
+			}
+
+			// Support C++11 enum underlying type: `enum [class] Name : uint8_t { ... };`
+			if (Hit == T_ENUM && opNode::IsCurrent(T_COLON))
+			{
+				opNode::Erase(T_COLON);
+				stacked<CXXFragmentNode> underlying = opNode::PushUntil<CXXFragmentNode>(G_BRACE_BLOCK, false);
+				EnumNode* enumNode = node_cast<EnumNode>(*newNode);
+				if (enumNode && !underlying->IsEmpty())
+				{
+					enumNode->SetUnderlyingType(*underlying);
+					newNode->AppendNode(underlying);
+				}
+				else
+					underlying.Delete();
 			}
 
 			// Now we expect a block.
@@ -2463,17 +3201,36 @@ inline void Templated<Parent>::FindTemplated()
 			newNode->SetTheTemplate(*theTemplate);
 			newNode->AppendNode(theTemplate);
 
+			// Collect optional prefix specifiers between template<...> and the templated declaration
+			while (opNode::IsCurrent(T_STATIC) || opNode::IsCurrent(T_INLINE) ||
+				   opNode::IsCurrent(T_CONSTEXPR) || opNode::IsCurrent(T_CONSTEVAL) ||
+				   opNode::IsCurrent(T_EXPLICIT) || opNode::IsCurrent(T_CONST) ||
+				   opNode::IsCurrent(T_VOLATILE) || opNode::IsCurrent(T_FRIEND) ||
+				   opNode::IsCurrent(G_CXX_ATTRIBUTE) || opNode::IsCurrent(G_CPLUSPLUS))
+			{
+				stacked<opNode> mod = this->PopCurrentNode();
+				newNode->AppendNode(mod);
+			}
+
 			stacked<opNode> templated = opNode::ExpectOr(T_SEMICOLON,
 				G_CLASS,
 				G_STRUCT,
 				G_UNION,
+				G_USING,
 				G_FUNCTION_DEFINITION,
 				G_FUNCTION_PROTOTYPE,
 				G_CONSTRUCTOR_DEFINITION,
-				G_DESTRUCTOR_DEFINITION);
+				G_CONSTRUCTOR_PROTOTYPE,
+				G_DESTRUCTOR_DEFINITION,
+				G_DESTRUCTOR_PROTOTYPE);
 
 			newNode->SetTemplated(*templated);
 			newNode->AppendNode(templated);
+
+			// Eat trailing semicolon on C++11 alias templates and templated ctor/dtor prototypes
+			Token templatedId = newNode->GetTemplated()->GetId();
+			if ((templatedId == G_USING || templatedId == G_CONSTRUCTOR_PROTOTYPE || templatedId == G_DESTRUCTOR_PROTOTYPE) && opNode::IsCurrent(T_SEMICOLON))
+				opNode::Erase(T_SEMICOLON);
 
 			opNode::InsertNodeAtCurrent(newNode);
 		}

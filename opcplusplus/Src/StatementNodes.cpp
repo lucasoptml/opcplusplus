@@ -147,6 +147,7 @@ bool StatementNode::Parse()
 
 	// TODO - rank by most common!
 	if (FindNullStatements()
+	||  FindStaticAssertStatements()
 	||  FindUsingStatements()
 	//||  FindTypedefStatements()
 	||  FindFuncPointerStatements()
@@ -165,15 +166,16 @@ bool StatementNode::PostParse()
 {
 	POSTPARSE_START;
 	{
-		AllowOnly(G_USING_STATEMENT,
-				  G_FRIEND_STATEMENT,
-				  G_NULL_STATEMENT,
-				  G_DATA_STATEMENT,
-				  G_FUNCTION_POINTER_STATEMENT,
-				  G_FUNCTION_PROTOTYPE_STATEMENT,
-				  G_CONSTRUCTOR_PROTOTYPE_STATEMENT,
-				  G_DESTRUCTOR_PROTOTYPE_STATEMENT,
-				  G_CPLUSPLUS);
+		AllowOnly({G_STATIC_ASSERT_STATEMENT,
+				   G_USING_STATEMENT,
+				   G_FRIEND_STATEMENT,
+				   G_NULL_STATEMENT,
+				   G_DATA_STATEMENT,
+				   G_FUNCTION_POINTER_STATEMENT,
+				   G_FUNCTION_PROTOTYPE_STATEMENT,
+				   G_CONSTRUCTOR_PROTOTYPE_STATEMENT,
+				   G_DESTRUCTOR_PROTOTYPE_STATEMENT,
+				   G_CPLUSPLUS});
 	}
 	POSTPARSE_END;
 }
@@ -184,18 +186,22 @@ bool StatementNode::PostParse()
 
 void FunctionStatementBase::CheckModifiers()
 {
-	modifiers->AllowOnly(G_VALUED_MODIFIER,
-						 T_MODIFIER,
-						 T_PUBLIC,
-						 T_PRIVATE,
-						 T_PROTECTED,
-						 T_INLINE,
-						 T_UNINLINE,
-						 T_STATIC,
-						 T_VIRTUAL,
-						 T_CONST,
-						 G_CPLUSPLUS,
-						 T_ID);
+	modifiers->AllowOnly({G_VALUED_MODIFIER,
+						  T_MODIFIER,
+						  T_PUBLIC,
+						  T_PRIVATE,
+						  T_PROTECTED,
+						  T_INLINE,
+						  T_UNINLINE,
+						  T_STATIC,
+						  T_VIRTUAL,
+						  T_CONST,
+						  T_VOLATILE,
+						  T_CONSTEXPR,
+						  T_CONSTEVAL,
+						  G_CXX_ATTRIBUTE,
+						  G_CPLUSPLUS,
+						  T_ID});
 
 	modifiers->CheckFunctionModifiers();
 }
@@ -209,17 +215,23 @@ void DataStatementBase::CheckModifiers()
 {
 	AlterContext(this);
 	
-	modifiers->AllowOnly(G_VALUED_MODIFIER,
-						 T_MODIFIER,
-						 T_PUBLIC,
-						 T_PRIVATE,
-						 T_PROTECTED,
-						 T_STATIC,
-						 T_CONST,
-						 T_VOLATILE,
-						 T_MUTABLE,
-						 G_CPLUSPLUS,
-						 T_ID);
+	modifiers->AllowOnly({G_VALUED_MODIFIER,
+						  T_MODIFIER,
+						  T_PUBLIC,
+						  T_PRIVATE,
+						  T_PROTECTED,
+						  T_STATIC,
+						  T_INLINE,
+						  T_CONST,
+						  T_VOLATILE,
+						  T_MUTABLE,
+						  T_CONSTEXPR,
+						  T_CONSTINIT,
+						  T_THREAD_LOCAL,
+						  G_CXX_ATTRIBUTE,
+						  G_ALIGNAS,
+						  G_CPLUSPLUS,
+						  T_ID});
 
 	modifiers->CheckDataModifiers();
 }
@@ -231,15 +243,18 @@ void DataStatementBase::CheckModifiers()
 void ConstructorStatementBase::CheckModifiers()
 {	
 	
-	modifiers->AllowOnly(G_VALUED_MODIFIER,
-						 T_MODIFIER,
-						 T_PUBLIC,
-						 T_PRIVATE,
-						 T_PROTECTED,
-						 T_INLINE,
-						 T_UNINLINE,
-						 T_EXPLICIT,
-						 G_CPLUSPLUS);
+	modifiers->AllowOnly({G_VALUED_MODIFIER,
+						  T_MODIFIER,
+						  T_PUBLIC,
+						  T_PRIVATE,
+						  T_PROTECTED,
+						  T_INLINE,
+						  T_UNINLINE,
+						  T_EXPLICIT,
+						  T_CONSTEXPR,
+						  T_CONSTEVAL,
+						  G_CXX_ATTRIBUTE,
+						  G_CPLUSPLUS});
 
 	modifiers->CheckFunctionModifiers();
 }
@@ -252,15 +267,17 @@ void DestructorStatementBase::CheckModifiers()
 {
 	AlterContext(this);
 	
-	modifiers->AllowOnly(G_VALUED_MODIFIER,
-						 T_MODIFIER,
-						 T_PUBLIC,
-						 T_PRIVATE,
-						 T_PROTECTED,
-						 T_INLINE,
-						 T_UNINLINE,
-						 T_VIRTUAL,
-						 G_CPLUSPLUS);
+	modifiers->AllowOnly({G_VALUED_MODIFIER,
+						  T_MODIFIER,
+						  T_PUBLIC,
+						  T_PRIVATE,
+						  T_PROTECTED,
+						  T_INLINE,
+						  T_UNINLINE,
+						  T_VIRTUAL,
+						  T_CONSTEXPR,
+						  G_CXX_ATTRIBUTE,
+						  G_CPLUSPLUS});
 
 	modifiers->CheckFunctionModifiers();
 }

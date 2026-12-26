@@ -1044,7 +1044,7 @@ opNode* DataStatementNode::ModifierDataType(const opString& name)
 {
 	//data_type
 	ValuedModifierNode* data_type = AddValueModifier(name);
-	if(HasModifier(T_CONST))
+	if(HasModifier(T_CONST) || HasModifier(T_CONSTEXPR))
 	{
 		data_type->GetArguments()->AppendTerminalNode("const",T_CONST);	
 		data_type->GetArguments()->AppendTerminalNode(" ",T_WHITESPACE);	
@@ -1152,7 +1152,7 @@ opNode* DataStatementNode::ModifierDataFullType(const opString& name)
 	//TODO: this needs to be fixed...
 
 	ValuedModifierNode* data_full_type = AddValueModifier(name);
-	if(HasModifier(T_CONST))
+	if(HasModifier(T_CONST) || HasModifier(T_CONSTEXPR))
 	{
 		data_full_type->GetArguments()->AppendTerminalNode("const",T_CONST);	
 		data_full_type->GetArguments()->AppendTerminalNode(" ",T_WHITESPACE);	
@@ -1236,8 +1236,11 @@ opNode* DataStatementNode::ModifierDataArrayCommas(const opString& name)
 opNode* StatementModifierBase::ModifierMemberName(const opString& name)
 {
 	ValuedModifierNode* member_name = AddValueModifier(name);
-	stacked<opNode> cloned = GetMemberName()->CloneGeneric();
-	member_name->GetArguments()->AppendNode(cloned);
+	if (opNode* m = GetMemberName())
+	{
+		stacked<opNode> cloned = m->CloneGeneric();
+		member_name->GetArguments()->AppendNode(cloned);
+	}
 
 	return member_name;
 }
@@ -1365,6 +1368,11 @@ opNode* OPTypeBase::ModifierNamespaceStart(const opString& name)
 		node->PrependTerminalNode(current->GetName()->GetValue(),T_ID);
 		node->PrependTerminalNode(" ",T_WHITESPACE);
 		node->PrependTerminalNode("namespace",T_NAMESPACE);
+		if (current->IsInline())
+		{
+			node->PrependTerminalNode(" ",T_WHITESPACE);
+			node->PrependTerminalNode("inline",T_INLINE);
+		}
 
 		current = current->FindParent<NamespaceNode>();
 	}

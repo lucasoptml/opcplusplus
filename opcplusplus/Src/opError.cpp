@@ -199,6 +199,11 @@ void opError::InitParseErrors()
 	ParseErrors[G_OPENUM_STATEMENT] = ParseErrors[G_OPENUM];//ErrorNamed
 	ParseErrors[G_OPOBJECT_STATEMENT] =	ParseErrors[G_OPOBJECT];//ErrorNamed
 	ParseErrors[G_USING_STATEMENT] = "using Scope;";//ErrorNamed
+	ParseErrors[G_CXX_ATTRIBUTE] = "[[attribute]]";
+	ParseErrors[G_ALIGNAS] = "alignas(...)";
+	ParseErrors[G_DECLTYPE] = "decltype(...)";
+	ParseErrors[G_STATIC_ASSERT] = "static_assert(...)";
+	ParseErrors[G_STATIC_ASSERT_STATEMENT] = "static_assert(...);";
 	
 	/*=== dialect grammars ===*/
 	

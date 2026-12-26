@@ -926,6 +926,11 @@ public:
 	void AllowOnly(Token t1, Token t2, Token t3, Token t4, Token t5, Token t6, Token t7, Token t8, Token t9, Token t10, Token t11, Token t12, Token t13);
 	void AllowOnly(Token t1, Token t2, Token t3, Token t4, Token t5, Token t6, Token t7, Token t8, Token t9, Token t10, Token t11, Token t12, Token t13, Token t14);
 	void AllowOnly(Token t1, Token t2, Token t3, Token t4, Token t5, Token t6, Token t7, Token t8, Token t9, Token t10, Token t11, Token t12, Token t13, Token t14, Token t15);
+	void AllowOnly(std::initializer_list<Token> Tokens)
+	{
+		vector<Token> vec(Tokens.begin(), Tokens.end());
+		AllowOnlyBase(vec);
+	}
 	
 	// disallow both - only one of the two types is allowed
 	void DisallowBoth(Token t1, Token t2);

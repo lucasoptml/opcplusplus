@@ -53,9 +53,11 @@ private:
 	bool CComment		(const inputtype& Input, int& index);
 	bool Comment		(const inputtype& Input, int& index);
 	bool WhiteSpace		(const inputtype& Input, int& index);
+	bool RawString		(const inputtype& Input, int& index);
 	bool String			(const inputtype& Input, int& index);
 	bool Operator		(const inputtype& Input, int& index);
 	bool Hexadecimals	(const inputtype& Input, int& index);
+	bool Binaries		(const inputtype& Input, int& index);
 	bool Number			(const inputtype& Input, int& index);
 	bool GetId			(const inputtype& Input, int& index);
 
@@ -214,6 +216,9 @@ public:
 		||  s == "float"
 		||  s == "double"
 		||  s == "wchar_t"
+		||  s == "char8_t"
+		||  s == "char16_t"
+		||  s == "char32_t"
 		||  s == "int"
 		||  s == "void"
 		||  s == "long long"
@@ -256,6 +261,11 @@ public:
 		||      s == "__int64");
 	}
 
+	static bool IsBinaryDigit(char c)
+	{
+		return c == '0' || c == '1';
+	}
+
 	static bool IsHexDigit(char c)
 	{
 		int i = c;
@@ -287,6 +297,20 @@ public:
 			||  s == "uLL"
 			||  s == "Ull"
 			||  s == "ULL"
+			||  s == "llu"
+			||  s == "llU"
+			||  s == "LLu"
+			||  s == "LLU"
+			||  s == "z"
+			||  s == "Z"
+			||  s == "uz"
+			||  s == "uZ"
+			||  s == "Uz"
+			||  s == "UZ"
+			||  s == "zu"
+			||  s == "zU"
+			||  s == "Zu"
+			||  s == "ZU"
 			||  s == "i8"
 			||  s == "I8"
 			||  s == "ui8"

@@ -204,6 +204,17 @@ public:
 		//Decl = NULL;
 		Name = NULL;
 		Body = NULL;
+		bInline = false;
+	}
+
+	void SetInline(bool ininline)
+	{
+		bInline = ininline;
+	}
+
+	bool IsInline() const
+	{
+		return bInline;
 	}
 
 	void PrintNode( opFileStream& stream );
@@ -247,6 +258,7 @@ private:
 
 	TerminalNode*		Name;
 	NamespaceBlockNode* Body;
+	bool				bInline;
 };
 
 class NamespaceAliasNode : public opNode
@@ -343,7 +355,9 @@ public:
 
 	void Init()
 	{
-		Scope = NULL;
+		Scope     = NULL;
+		AliasName = NULL;
+		AliasType = NULL;
 	}
 
 	void PrintNode(opFileStream& stream )
@@ -367,8 +381,26 @@ public:
 		return Scope;
 	}
 
+	void SetAlias(TerminalNode* name, opNode* type)
+	{
+		AliasName = name;
+		AliasType = type;
+	}
+
+	TerminalNode* GetAliasName()
+	{
+		return AliasName;
+	}
+
+	opNode* GetAliasType()
+	{
+		return AliasType;
+	}
+
 private:
-	ScopeNode* Scope;
+	ScopeNode*    Scope;
+	TerminalNode* AliasName;
+	opNode*       AliasType;
 };
 
 /*=============================================*
@@ -833,10 +865,18 @@ public:
 
 	void Init()
 	{
-		Name = NULL;
-		Arguments = NULL;
-		bConst = false;
-		Assignment = NULL;
+		Name           = NULL;
+		Arguments      = NULL;
+		bConst         = false;
+		bVolatile      = false;
+		RefQualifier   = 0;
+		bNoexcept      = false;
+		NoexceptExpr   = NULL;
+		TrailingReturn = NULL;
+		bOverride      = false;
+		bFinal         = false;
+		RequiresClause = NULL;
+		Assignment     = NULL;
 	}
 
 	opNode* GetName()
@@ -858,6 +898,46 @@ public:
 	{
 		return bConst;
 	}
+
+	bool IsVolatile()
+	{
+		return bVolatile;
+	}
+
+	int GetRefQualifier()
+	{
+		return RefQualifier;
+	}
+
+	bool IsNoexcept()
+	{
+		return bNoexcept;
+	}
+
+	ParenBlockNode* GetNoexceptExpr()
+	{
+		return NoexceptExpr;
+	}
+
+	opNode* GetTrailingReturn()
+	{
+		return TrailingReturn;
+	}
+
+	bool IsOverride()
+	{
+		return bOverride;
+	}
+
+	bool IsFinal()
+	{
+		return bFinal;
+	}
+
+	opNode* GetRequiresClause()
+	{
+		return RequiresClause;
+	}
 	
 	void SetName(opNode* inName)
 	{
@@ -873,6 +953,46 @@ public:
 	{
 		bConst = bconst;
 	}
+
+	void SetVolatile(bool bvol)
+	{
+		bVolatile = bvol;
+	}
+
+	void SetRefQualifier(int refqual)
+	{
+		RefQualifier = refqual;
+	}
+
+	void SetNoexcept(bool bnoex)
+	{
+		bNoexcept = bnoex;
+	}
+
+	void SetNoexceptExpr(ParenBlockNode* expr)
+	{
+		NoexceptExpr = expr;
+	}
+
+	void SetTrailingReturn(opNode* ret)
+	{
+		TrailingReturn = ret;
+	}
+
+	void SetOverride(bool bover)
+	{
+		bOverride = bover;
+	}
+
+	void SetFinal(bool bfin)
+	{
+		bFinal = bfin;
+	}
+
+	void SetRequiresClause(opNode* req)
+	{
+		RequiresClause = req;
+	}
 	
 	void SetAssignment(TerminalNode* node)
 	{
@@ -887,6 +1007,14 @@ private:
 	
 	//c++ trailing function modifiers
 	bool bConst;
+	bool bVolatile;
+	int  RefQualifier; // 0 = none, 1 = &, 2 = &&
+	bool bNoexcept;
+	ParenBlockNode* NoexceptExpr;
+	opNode* TrailingReturn;
+	bool bOverride;
+	bool bFinal;
+	opNode* RequiresClause;
 	TerminalNode* Assignment;
 };
 
@@ -1443,11 +1571,22 @@ public:
 	void Init()
 	{
 		braces = NULL;
+		RequiresClause = NULL;
 	}
 
 	void SetBraces(AngledBlockNode* inbraces)
 	{
 		braces = inbraces;
+	}
+
+	void SetRequiresClause(opNode* req)
+	{
+		RequiresClause = req;
+	}
+
+	opNode* GetRequiresClause()
+	{
+		return RequiresClause;
 	}
 	
 	void PrintTransformed( opSectionStream& stream );
@@ -1462,12 +1601,18 @@ public:
 		s += "template";
 		//braces->PrintStringUnspacedChildren(s);
 		braces->PrintString(s);
+		if (RequiresClause)
+		{
+			s += " requires ";
+			RequiresClause->PrintString(s);
+		}
 	}
 
 	opString ErrorName();
 
 private:
 	AngledBlockNode* braces;
+	opNode*          RequiresClause;
 };
 
 ///==========================================
@@ -1598,6 +1743,7 @@ public:
 	void Init()
 	{
 		Type = NULL;
+		bRValue = false;
 	}
 
 	void SetType(opNode* type)
@@ -1610,6 +1756,16 @@ public:
 		return Type;
 	}
 
+	void SetRValue(bool rval)
+	{
+		bRValue = rval;
+	}
+
+	bool IsRValue() const
+	{
+		return bRValue;
+	}
+
 	void PrintTransformed( opSectionStream& stream );
 	void PrintOriginal( opSectionStream& stream );
 	void PrintString(opString& s);
@@ -1618,6 +1774,7 @@ public:
 	{
 		stacked<opNode> clonetype = Type->CloneGeneric();
 		node->SetType(*clonetype);
+		node->SetRValue(bRValue);
 		node->AppendNode(clonetype);
 	}
 
@@ -1625,6 +1782,7 @@ public:
 
 private:
 	opNode* Type;
+	bool    bRValue;
 };
 
 ///==========================================
@@ -2507,12 +2665,51 @@ public:
 	void Init()
 	{
 		Type = "enum";
+		bScopedClass = false;
+		bScopedStruct = false;
+		UnderlyingType = NULL;
+	}
+
+	void SetScopedClass(bool v) { bScopedClass = v; }
+	void SetScopedStruct(bool v) { bScopedStruct = v; }
+	void SetUnderlyingType(opNode* t) { UnderlyingType = t; }
+
+	void PrintOriginal(opSectionStream& stream)
+	{
+		stream << Type;
+		if (bScopedClass)
+			stream << " class";
+		else if (bScopedStruct)
+			stream << " struct";
+
+		if (Name)
+		{
+			stream << ' ';
+			Name->PrintOriginal(stream);
+		}
+
+		if (UnderlyingType)
+		{
+			stream << " : ";
+			UnderlyingType->PrintOriginal(stream);
+		}
+
+		stream << endl;
+
+		Body->PrintOriginal(stream);
+
+		stream << ';' << endl;
 	}
 
 	opString ErrorName()
 	{
 		return Super::ErrorName();
 	}
+
+private:
+	bool    bScopedClass;
+	bool    bScopedStruct;
+	opNode* UnderlyingType;
 };
 
 ///==========================================
@@ -2621,6 +2818,212 @@ private:
 
 	TemplateDeclNode* TheTemplate;
 	opNode*           Templated;
+};
+
+///==========================================
+/// C++11-23 Attribute, alignas, decltype, static_assert nodes
+///==========================================
+
+class CXXAttributeNode : public opNode
+{
+public:
+	DECLARE_NODE(CXXAttributeNode, opNode, G_CXX_ATTRIBUTE);
+
+	void Init()
+	{
+		Inner = NULL;
+	}
+
+	void SetInner(BracketBlockNode* node) { Inner = node; }
+	BracketBlockNode* GetInner() { return Inner; }
+
+	void PrintNode(opFileStream& stream) { PrintOriginal(stream.header.body); }
+	void PrintTransformed(opSectionStream& stream) { PrintOriginal(stream); }
+	void PrintOriginal(opSectionStream& stream)
+	{
+		stream << "[";
+		if (Inner)
+			Inner->PrintOriginal(stream);
+		stream << "]";
+	}
+	void PrintString(opString& s)
+	{
+		s += "[";
+		if (Inner)
+			Inner->PrintString(s);
+		s += "]";
+	}
+
+	void CloneNode(CXXAttributeNode* node)
+	{
+		if (Inner)
+		{
+			stacked<BracketBlockNode> c = Inner->Clone();
+			node->SetInner(*c);
+			node->AppendNode(c);
+		}
+	}
+
+	opString ErrorName() { return "[[attribute]]"; }
+
+private:
+	BracketBlockNode* Inner;
+};
+
+class AlignasNode : public opNode
+{
+public:
+	DECLARE_NODE(AlignasNode, opNode, G_ALIGNAS);
+
+	void Init()
+	{
+		Args = NULL;
+	}
+
+	void SetArgs(ParenBlockNode* node) { Args = node; }
+	ParenBlockNode* GetArgs() { return Args; }
+
+	void PrintNode(opFileStream& stream) { PrintOriginal(stream.header.body); }
+	void PrintTransformed(opSectionStream& stream) { PrintOriginal(stream); }
+	void PrintOriginal(opSectionStream& stream)
+	{
+		stream << "alignas";
+		if (Args)
+			Args->PrintOriginal(stream);
+	}
+	void PrintString(opString& s)
+	{
+		s += "alignas";
+		if (Args)
+			Args->PrintString(s);
+	}
+
+	void CloneNode(AlignasNode* node)
+	{
+		if (Args)
+		{
+			stacked<ParenBlockNode> c = Args->Clone();
+			node->SetArgs(*c);
+			node->AppendNode(c);
+		}
+	}
+
+	opString ErrorName() { return "alignas(...)"; }
+
+private:
+	ParenBlockNode* Args;
+};
+
+class DecltypeNode : public opNode
+{
+public:
+	DECLARE_NODE(DecltypeNode, opNode, G_DECLTYPE);
+
+	void Init()
+	{
+		Args = NULL;
+	}
+
+	void SetArgs(ParenBlockNode* node) { Args = node; }
+	ParenBlockNode* GetArgs() { return Args; }
+
+	void PrintNode(opFileStream& stream) { PrintOriginal(stream.header.body); }
+	void PrintTransformed(opSectionStream& stream) { PrintOriginal(stream); }
+	void PrintOriginal(opSectionStream& stream)
+	{
+		stream << "decltype";
+		if (Args)
+			Args->PrintOriginal(stream);
+	}
+	void PrintString(opString& s)
+	{
+		s += "decltype";
+		if (Args)
+			Args->PrintString(s);
+	}
+
+	void CloneNode(DecltypeNode* node)
+	{
+		if (Args)
+		{
+			stacked<ParenBlockNode> c = Args->Clone();
+			node->SetArgs(*c);
+			node->AppendNode(c);
+		}
+	}
+
+	opString ErrorName() { return "decltype(...)"; }
+
+private:
+	ParenBlockNode* Args;
+};
+
+class StaticAssertNode : public opNode
+{
+public:
+	DECLARE_NODE(StaticAssertNode, opNode, G_STATIC_ASSERT);
+
+	void Init()
+	{
+		Args = NULL;
+	}
+
+	void SetArgs(ParenBlockNode* node) { Args = node; }
+	ParenBlockNode* GetArgs() { return Args; }
+
+	void PrintNode(opFileStream& stream) { PrintOriginal(stream.header.body); }
+	void PrintTransformed(opSectionStream& stream) { PrintOriginal(stream); }
+	void PrintOriginal(opSectionStream& stream)
+	{
+		stream << "static_assert";
+		if (Args)
+			Args->PrintOriginal(stream);
+	}
+	void PrintString(opString& s)
+	{
+		s += "static_assert";
+		if (Args)
+			Args->PrintString(s);
+	}
+
+	void CloneNode(StaticAssertNode* node)
+	{
+		if (Args)
+		{
+			stacked<ParenBlockNode> c = Args->Clone();
+			node->SetArgs(*c);
+			node->AppendNode(c);
+		}
+	}
+
+	opString ErrorName() { return "static_assert(...)"; }
+
+private:
+	ParenBlockNode* Args;
+};
+
+class CXXFragmentNode : public opNode
+{
+public:
+	DECLARE_NODE(CXXFragmentNode, opNode, G_CXX_FRAGMENT);
+
+	void PrintNode(opFileStream& stream) { PrintOriginal(stream.header.body); }
+	void PrintTransformed(opSectionStream& stream) { PrintOriginal(stream); }
+	void PrintOriginal(opSectionStream& stream)
+	{
+		PrintOriginalChildren(stream);
+	}
+	void PrintString(opString& s)
+	{
+		PrintStringChildren(s);
+	}
+
+	void CloneNode(CXXFragmentNode* node)
+	{
+		CloneChildren(node);
+	}
+
+	opString ErrorName() { return "C++ fragment"; }
 };
 
 } // end of namespace nodes

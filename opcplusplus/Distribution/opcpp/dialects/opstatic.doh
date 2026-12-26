@@ -17,14 +17,6 @@ opmacro add_opstatic(category_name)
 	{
 		datamodifier opstatic;
 
-		error("initialization is supported only on static and opstatic")
-		disallow Statics
-		{
-			is data_initialized();
-			is not static;
-			is not opstatic;
-		}
-
 		error("static initialization must have a value")
 		disallow StaticValue
 		{

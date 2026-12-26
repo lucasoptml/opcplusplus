@@ -1149,9 +1149,10 @@ private:
 		// If this node is a using node, we need to resolve
 		// it differently.  We need to get the scope from the
 		// using node instead of deriving it from the parents.
-		if ( UsingNode* u = node_cast<UsingNode>( current ) )
+		UsingNode* usingNode = node_cast<UsingNode>( current );
+		if ( usingNode && usingNode->GetScope() )
 		{
-			ScopeNode* usingscope = u->GetScope();
+			ScopeNode* usingscope = usingNode->GetScope();
 			int        numscopes  = usingscope->GetScopeNum();
 
 			numscopes -= 2;
@@ -1392,8 +1393,16 @@ private:
 
 	void visit(UsingNode* node)
 	{
-		ScopeNode*    scope = node->GetScope();
-		TerminalNode* id    = node_cast<TerminalNode>( scope->GetScopeNode( scope->GetScopeNum() - 1 ) );
+		if (TerminalNode* alias = node->GetAliasName())
+		{
+			register_name( alias->GetValue(), node );
+			return;
+		}
+
+		ScopeNode* scope = node->GetScope();
+		if (!scope)
+			return;
+		TerminalNode* id = node_cast<TerminalNode>( scope->GetScopeNode( scope->GetScopeNum() - 1 ) );
 
 		if ( id && id->GetId() == T_ID )
 		{
@@ -1403,8 +1412,16 @@ private:
 
 	void unvisit(UsingNode* node)
 	{
-		ScopeNode*    scope = node->GetScope();
-		TerminalNode* id    = node_cast<TerminalNode>( scope->GetScopeNode( scope->GetScopeNum() - 1 ) );
+		if (TerminalNode* alias = node->GetAliasName())
+		{
+			unregister_name( alias->GetValue() );
+			return;
+		}
+
+		ScopeNode* scope = node->GetScope();
+		if (!scope)
+			return;
+		TerminalNode* id = node_cast<TerminalNode>( scope->GetScopeNode( scope->GetScopeNum() - 1 ) );
 
 		if ( id && id->GetId() == T_ID )
 		{

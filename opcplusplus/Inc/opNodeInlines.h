@@ -393,6 +393,7 @@ inline bool opNode::IsOverloadableOperator()
 		id == T_MODULUS_EQUALS ||
 		id == T_LESS_THAN ||
 		id == T_LESS_THAN_OR_EQUAL_TO ||
+		id == T_SPACESHIP ||
 		id == T_GREATER_THAN ||
 		id == T_GREATER_THAN_OR_EQUAL_TO ||
 		id == T_NOT_EQUALS ||

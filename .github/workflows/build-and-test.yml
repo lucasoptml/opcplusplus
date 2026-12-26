@@ -2,13 +2,13 @@ name: Build and Test
 
 on:
   push:
-    branches: [master, main]
+    branches: [master, main, cpp-23-upgrade]
   pull_request:
     branches: [master, main]
   workflow_dispatch:
 
 jobs:
-  build-and-test:
+  build-and-test-windows:
     runs-on: windows-latest
 
     steps:
@@ -28,10 +28,52 @@ jobs:
         shell: cmd
         run: msbuild opcplusplus\opcplusplus.sln /p:Configuration=Debug /p:Platform=x86 /p:PreferredToolArchitecture=x64 /m /v:minimal
 
-      - name: Run test suite (Release)
+      - name: Build opcplusplus (CMake)
         shell: pwsh
-        run: ./opcplusplus/test/Suite/run_tests.ps1 -ExePath opcplusplus/Distribution/bin/win32/Release/opcplusplus.exe -RequireCppCompile
+        run: |
+          cmake -S . -B build-cmake -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-cmake
 
-      - name: Run test suite (Debug)
+      - name: Run test suite (MSBuild Release)
         shell: pwsh
-        run: ./opcplusplus/test/Suite/run_tests.ps1 -ExePath opcplusplus/Distribution/bin/win32/Debug/opcplusplus.exe -RequireCppCompile
+        run: ./opcplusplus/Test/Suite/run_tests.ps1 -ExePath opcplusplus/Distribution/bin/win32/Release/opcplusplus.exe -RequireCppCompile
+
+      - name: Run test suite (MSBuild Debug)
+        shell: pwsh
+        run: ./opcplusplus/Test/Suite/run_tests.ps1 -ExePath opcplusplus/Distribution/bin/win32/Debug/opcplusplus.exe -RequireCppCompile
+
+      - name: Run test suite (CMake Release)
+        shell: pwsh
+        run: ./opcplusplus/Test/Suite/run_tests.ps1 -ExePath build-cmake/opcplusplus.exe -RequireCppCompile
+
+  build-and-test-linux:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build opcplusplus (CMake + GCC)
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j
+
+      - name: Run test suite (Linux + libstdc++)
+        shell: pwsh
+        run: ./opcplusplus/Test/Suite/run_tests.ps1 -ExePath build/opcplusplus -RequireCppCompile
+
+  build-and-test-macos:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build opcplusplus (CMake + Clang)
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j
+
+      - name: Run test suite (macOS + libc++)
+        shell: pwsh
+        run: ./opcplusplus/Test/Suite/run_tests.ps1 -ExePath build/opcplusplus -RequireCppCompile

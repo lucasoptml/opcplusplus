@@ -32,6 +32,21 @@ void ConvertToSafePath(opString& stringpath)
 	stringpath = stringpath.Replace('\\','/');
 }
 
+static opString StripGeneratedDirectory(const path& generatedfile, const path& outputpath)
+{
+	opString genstr = to_generic_string(normalize_path(generatedfile));
+	opString outstr = to_generic_string(normalize_path(outputpath));
+
+	if (outstr == "." || outstr.IsEmpty())
+		return genstr;
+	if (genstr.StartsWith(outstr + "/"))
+		return genstr.Substring(outstr.Length() + 1, genstr.Length());
+	if (outstr.EndsWith("/") && genstr.StartsWith(outstr))
+		return genstr.Substring(outstr.Length(), genstr.Length());
+
+	return genstr;
+}
+
 
 bool Globber::Glob(const opParameters& p)
 {
@@ -284,22 +299,15 @@ void Globber::WriteIndex(const vector<ohfileinfo>& files, const path& indexpath,
 		for(diterator dit = pdialects.begin(); dit != dend; ++dit)
 		{
 			path dialectpath = *dit;
-
-			//path dialect = outputpath / dialectpath;
-			path dialect = dialectpath;
-			opString dialectstring = to_generic_string(dialect);
+			opString dialectgen = opDriver::ToGeneratedPath(to_generic_string(dialectpath));
+			opString dialectstring = StripGeneratedDirectory(dialectgen.GetString(), outputpath);
 
 			if(bheader)
 				dialectstring += ".ooh";
 			else
 				dialectstring += ".ocpp";
 
-			dialectstring.Replace("../","_/");
-
-// 			if(exists(dialectstring.GetString()))
-// 			{
-				dialects.push_back(dialectstring);
-//			}
+			dialects.push_back(dialectstring);
 		}
 		
 		
@@ -310,7 +318,7 @@ void Globber::WriteIndex(const vector<ohfileinfo>& files, const path& indexpath,
 
 		o << "#define " << macrostart << "HEADING" << endl;
 		WriteDialectList<bheader>(o,dialects,buildmacro + "_HEADING");
-		WriteIndexList<bheader>(o,files,buildmacro + "_HEADING");
+		WriteIndexList<bheader>(o,files,buildmacro + "_HEADING",outputpath);
 		o << "#undef " << macrostart << "HEADING" << endl << endl;
 		
 		//now lets write the body section
@@ -319,7 +327,7 @@ void Globber::WriteIndex(const vector<ohfileinfo>& files, const path& indexpath,
 
 		o << "#define " << macrostart << "BODY" << endl;
 		WriteDialectList<bheader>(o,dialects,buildmacro + "_BODY");
-		WriteIndexList<bheader>(o,files,buildmacro + "_BODY");
+		WriteIndexList<bheader>(o,files,buildmacro + "_BODY",outputpath);
 		o << "#undef " << macrostart << "BODY" << endl << endl;
 		
 		//now lets write the footer section
@@ -328,7 +336,7 @@ void Globber::WriteIndex(const vector<ohfileinfo>& files, const path& indexpath,
 
 		o << "#define " << macrostart << "FOOTER" << endl;
 		WriteDialectList<bheader>(o,dialects,buildmacro + "_FOOTER");
-		WriteIndexList<bheader>(o,files,buildmacro + "_FOOTER");
+		WriteIndexList<bheader>(o,files,buildmacro + "_FOOTER",outputpath);
 		o << "#undef " << macrostart << "FOOTER" << endl << endl;
 		
 		//write the guard footer
@@ -338,25 +346,14 @@ void Globber::WriteIndex(const vector<ohfileinfo>& files, const path& indexpath,
 }
 
 template< bool bheader >
-void Globber::WriteIndexList(FileWriteStream& o, const vector<ohfileinfo>& files, const opString& macroname)
+void Globber::WriteIndexList(FileWriteStream& o, const vector<ohfileinfo>& files, const opString& macroname, const path& outputpath)
 {
 	o << endl;
 
 	for(size_t i = 0; i < files.size(); i++)
 	{
-		opString filestring;
-		opString ohfilestring;
-
-		if(bheader)
-		{
-			ohfilestring = to_generic_string(files[i].ohfilepath);
-			filestring = ohfilestring + ".ooh";
-		}
-		else
-		{
-			ohfilestring = to_generic_string(files[i].ohfilepath);
-			filestring = ohfilestring + ".ocpp";
-		}
+		opString ohfilestring = to_generic_string(files[i].ohfilepath);
+		opString filestring = StripGeneratedDirectory(bheader ? files[i].oohfilepath : files[i].ocppfilepath, outputpath);
 		
 		o << "#ifdef " << macroname << endl;
 		o << '\t' << macroname << '(' << ohfilestring << ')' << endl;

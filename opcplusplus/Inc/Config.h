@@ -11,14 +11,11 @@
 /// Configuration-related code. 
 ///****************************************************************
 
-//linux detection
-#if defined(__GNUC__) 
-	#define PLATFORM_LINUX
-#endif
-
-//windows detection
-#if defined(WIN32) || defined(WIN64)
+//platform detection
+#if defined(WIN32) || defined(_WIN32) || defined(WIN64) || defined(_WIN64)
 	#define PLATFORM_WINDOWS
+#else
+	#define PLATFORM_LINUX
 #endif
 
 //check for stuff

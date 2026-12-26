@@ -12,7 +12,7 @@
 ///****************************************************************
 
 
-#include "opCpp.h"
+#include "opCPP.h"
 
 ///==========================================
 /// grammars
@@ -1373,6 +1373,13 @@ opString OperatorNode::ErrorName()
 
 opString UsingNode::ErrorName()
 {
+	if (AliasName)
+	{
+		opString name = "using ";
+		AliasName->PrintString(name);
+		name += " = ...";
+		return name;
+	}
 	if (!Scope)
 		return "";
 

@@ -61,7 +61,7 @@ private:
 
 	//write the file list to a stream...
 	template<bool bheader>
-	void WriteIndexList(FileWriteStream& o, const vector<ohfileinfo>& files, const opString& macroname);
+	void WriteIndexList(FileWriteStream& o, const vector<ohfileinfo>& files, const opString& macroname, const path& outputpath);
 
 	//write the dialect file list to a stream...
 	template<bool bheader>

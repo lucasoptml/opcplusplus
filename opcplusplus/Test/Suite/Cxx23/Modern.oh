@@ -1,0 +1,133 @@
+#include <vector>
+#include <array>
+#include <string>
+#include <string_view>
+#include <optional>
+#include <variant>
+#include <unordered_map>
+#include <unordered_set>
+#include <memory>
+#include <compare>
+#include <concepts>
+#include <cstdint>
+#include <utility>
+#include <type_traits>
+
+template<typename T>
+concept Numeric = std::integral<T> || std::floating_point<T>;
+
+namespace suite::cxx23::inline v2
+{
+	opclass BaseItem
+	{
+	public:
+		int Id = 0;
+		std::string Label = "default";
+
+		BaseItem() = default;
+		virtual ~BaseItem() noexcept = default;
+		virtual int Compute() const noexcept { return Id + 1; }
+		virtual int Seal() const { return 2; }
+		auto operator<=>(const BaseItem&) const = default;
+	};
+
+	opclass [[nodiscard]] alignas(16) ModernWidget final : public BaseItem
+	{
+	public:
+		using ValueType = int;
+		using Matrix = std::vector<std::vector<int>>;
+		template<typename T>
+		using OptRef = std::optional<T>;
+
+		enum class Mode : uint8_t
+		{
+			Idle = 0,
+			Active = 1
+		};
+
+		static_assert(sizeof(ValueType) == 4, "ValueType must be 32-bit");
+		static_assert(0b1010'0101 == 165);
+
+		// C++11/14/17/20 member initializers, digit separators, binary/hex literals, raw strings, alignas, mutable
+		alignas(16) int AlignedVal = 1'000'000;
+		int BraceVal{42};
+		int ExprVal = 3 * 4;
+		bool LogicVal = true && (1 < 2);
+		int MaskVal = 0xFF'00 & 0x0F'FF;
+		std::vector<std::vector<int>> NestedVec{{1, 2}, {3, 4}};
+		std::array<int, 3> FixedArr{1, 2, 3};
+		std::unordered_set<int> USet{7, 8};
+		std::unordered_multiset<int> UMSet{5, 5};
+		std::unordered_map<std::string, int> UMap{{"alpha", 1}, {"beta", 2}};
+		std::unordered_multimap<std::string, int> UMMap{{"k", 10}, {"k", 20}};
+		std::unique_ptr<suite::cxx23::v2::BaseItem> UniqueItem;
+		std::shared_ptr<suite::cxx23::v2::BaseItem> SharedItem;
+		std::optional<int> OptScore = 99;
+		std::optional<int> OptEmpty = std::nullopt;
+		std::variant<int, float> VarVal{3.5f};
+		std::string_view TagView = "hello_sv";
+		native const char* RawText = R"delim(hello "world" (raw))delim";
+		native const char8_t* Utf8Text = u8"utf8";
+		native const char16_t* Utf16Text = u"utf16";
+		native const char32_t* Utf32Text = U"utf32";
+		int* NullPtrField = nullptr;
+		mutable int CacheCount{0};
+		native static constexpr int MaxItems = 0b0010'0000;
+		native static inline int InstanceCounter = 0;
+		Mode CurrentMode = Mode::Active;
+
+		// Constructors & destructor with = default, noexcept, brace member-initializers
+		ModernWidget() noexcept : BaseItem{}, AlignedVal{7}, BraceVal{99} {}
+		explicit ModernWidget(int v) noexcept : BaseItem(), AlignedVal{v}, BraceVal{v * 2} {}
+		ModernWidget(const ModernWidget&) = delete;
+		ModernWidget(ModernWidget&&) noexcept = default;
+		ModernWidget& operator=(const ModernWidget&) = delete;
+		ModernWidget& operator=(ModernWidget&&) noexcept = default;
+		~ModernWidget() noexcept override = default;
+
+		// Attributes, override, final, noexcept(expr), ref-qualifiers, rvalue ref param
+		[[nodiscard]] int Compute() const noexcept override { return BraceVal + 1; }
+		int Seal() const final { return 99; }
+		void Touch([[maybe_unused]] int unused) const noexcept(true) { ++CacheCount; }
+		int GetLVal() & { return BraceVal; }
+		int GetRVal() && { return BraceVal + 10; }
+		void AcceptRValue(std::string&& s) { (void)s; }
+
+		// Trailing return type, deduced auto, constexpr, decltype(auto)
+		auto DoubleVal() const -> int { return BraceVal * 2; }
+		auto DeducedSum(int a, int b) const { return a + b + BraceVal; }
+		constexpr int ConstAdd(int a, int b) const noexcept { return a + b; }
+		decltype(auto) PeekBrace() const { return BraceVal; }
+
+		// C++11 variadic templates + C++20 requires clauses (template-level and trailing)
+		template<typename... Args>
+		static constexpr size_t CountArgs(Args&&... args) noexcept
+		{
+			return sizeof...(args);
+		}
+
+		template<typename T> requires Numeric<T> && (sizeof(T) >= 4)
+		static constexpr T AddNumeric(T a, T b) noexcept
+		{
+			return a + b;
+		}
+
+		template<typename T>
+		static constexpr T TrailingConstrained(T v) requires std::integral<T>
+		{
+			return v * 3;
+		}
+	};
+
+	opclass ComparablePoint
+	{
+	public:
+		int X = 0;
+		int Y = 0;
+
+		ComparablePoint() = default;
+		ComparablePoint(int x, int y) noexcept : X{x}, Y{y} {}
+		auto operator<=>(const ComparablePoint& other) const = default;
+		bool operator==(const ComparablePoint& other) const = default;
+	};
+}

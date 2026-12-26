@@ -495,7 +495,10 @@ void NamespaceNode::PrintTop(opFileStream& stream, int& numscopes)
 // 		stream.source << endl;
 // 	}
 
-	stream.header << "namespace ";
+	if (bInline)
+		stream.header << "inline namespace ";
+	else
+		stream.header << "namespace ";
 	Name->PrintOriginal(stream.header.body);
 	stream.header << endl << '{'; 
 	stream.header.Indent();
@@ -546,7 +549,17 @@ void UsingNode::PrintOriginal(opSectionStream& stream )
 {
 	stream << "using ";
 
-	Scope->PrintOriginal(stream);
+	if (AliasName)
+	{
+		AliasName->PrintOriginal(stream);
+		stream << " = ";
+		if (AliasType)
+			AliasType->PrintOriginal(stream);
+	}
+	else if (Scope)
+	{
+		Scope->PrintOriginal(stream);
+	}
 
 //	stream << ";";
 }
@@ -555,7 +568,17 @@ void UsingNode::PrintString(opString& s)
 {
 	s += "using ";
 
-	Scope->PrintString(s);
+	if (AliasName)
+	{
+		AliasName->PrintString(s);
+		s += " = ";
+		if (AliasType)
+			AliasType->PrintString(s);
+	}
+	else if (Scope)
+	{
+		Scope->PrintString(s);
+	}
 }
 
 // 
@@ -780,6 +803,32 @@ void FunctionNode::PrintOriginal(opSectionStream& stream )
 	
 	if(bConst)
 		stream << " const";
+	if(bVolatile)
+		stream << " volatile";
+	if(RefQualifier == 1)
+		stream << " &";
+	else if(RefQualifier == 2)
+		stream << " &&";
+	if(bNoexcept)
+	{
+		stream << " noexcept";
+		if(NoexceptExpr)
+			NoexceptExpr->PrintOriginal(stream);
+	}
+	if(TrailingReturn)
+	{
+		stream << " -> ";
+		TrailingReturn->PrintOriginal(stream);
+	}
+	if(bOverride)
+		stream << " override";
+	if(bFinal)
+		stream << " final";
+	if(RequiresClause)
+	{
+		stream << " requires ";
+		RequiresClause->PrintOriginal(stream);
+	}
 
 	if(Assignment)
 		stream << " = " << Assignment;
@@ -792,6 +841,32 @@ void FunctionNode::PrintString(opString& s)
 
 	if(bConst)
 		s += " const";
+	if(bVolatile)
+		s += " volatile";
+	if(RefQualifier == 1)
+		s += " &";
+	else if(RefQualifier == 2)
+		s += " &&";
+	if(bNoexcept)
+	{
+		s += " noexcept";
+		if(NoexceptExpr)
+			NoexceptExpr->PrintString(s);
+	}
+	if(TrailingReturn)
+	{
+		s += " -> ";
+		TrailingReturn->PrintString(s);
+	}
+	if(bOverride)
+		s += " override";
+	if(bFinal)
+		s += " final";
+	if(RequiresClause)
+	{
+		s += " requires ";
+		RequiresClause->PrintString(s);
+	}
 
 	if(Assignment)
 		s += " = " + Assignment->GetValue();
@@ -805,6 +880,28 @@ void FunctionNode::PrintDefaultless(opSectionStream& stream )
 	
 	if(bConst)
 		stream << " const";
+	if(bVolatile)
+		stream << " volatile";
+	if(RefQualifier == 1)
+		stream << " &";
+	else if(RefQualifier == 2)
+		stream << " &&";
+	if(bNoexcept)
+	{
+		stream << " noexcept";
+		if(NoexceptExpr)
+			NoexceptExpr->PrintOriginal(stream);
+	}
+	if(TrailingReturn)
+	{
+		stream << " -> ";
+		TrailingReturn->PrintOriginal(stream);
+	}
+	if(RequiresClause)
+	{
+		stream << " requires ";
+		RequiresClause->PrintOriginal(stream);
+	}
 	
 // 	if(Assignment)
 // 		stream << " = " << Assignment;
@@ -881,7 +978,8 @@ void FunctionArgumentListNode::PrintNameOnly(opSectionStream& stream)
 	{
 		DataStatementNode* datastatement = Arguments[i]->GetDefinition()->GetInnerStatement();
 		
-		datastatement->GetName()->PrintOriginal(stream);
+		if (datastatement->GetName())
+			datastatement->GetName()->PrintOriginal(stream);
 
 		if(i < size-1)
 			stream << ", ";
@@ -897,7 +995,10 @@ void FunctionArgumentListNode::PrintSignature(opSectionStream& stream)
 	int size = (int)Arguments.size();
 	for (int i = 0; i < size; i++)
 	{
-		Arguments[i]->GetDefinition()->GetInnerStatement()->GetType()->PrintOriginal(stream);
+		DataStatementNode* ds = Arguments[i]->GetDefinition()->GetInnerStatement();
+		ds->GetType()->PrintOriginal(stream);
+		if (ds->GetDeclaration() && ds->GetDeclaration()->IsVariadic())
+			stream << "...";
 
 		if(i < size-1)
 			stream << ", ";
@@ -917,7 +1018,10 @@ void FunctionArgumentListNode::PrintSignature(opString& s)
 		if(mods)
 			mods->PrintBuiltInArgument(s);
 		
-		Arguments[i]->GetDefinition()->GetInnerStatement()->GetType()->PrintString(s);
+		DataStatementNode* ds = Arguments[i]->GetDefinition()->GetInnerStatement();
+		ds->GetType()->PrintString(s);
+		if (ds->GetDeclaration() && ds->GetDeclaration()->IsVariadic())
+			s += "...";
 
 		if(i < size-1)
 			s += ',';
@@ -1173,6 +1277,13 @@ void OPObjectNode::PrintNode( opFileStream& stream )
 	stream.header.body.PrintComment("//special note: " + categorysettings->GetName() + "::identifier");
 	PrintNote(identifiernote,stream.header.body);
 	
+	if (ClassAttributes)
+	{
+		stream.header.body << ' ';
+		ClassAttributes->PrintOriginal(stream.header.body);
+		stream.header.body << ' ';
+	}
+
 	if (MiddleModifiers)
 	{
 		stream.header.body << ' ';
@@ -1184,6 +1295,8 @@ void OPObjectNode::PrintNode( opFileStream& stream )
 	//TODO: add baseclass note expansion (a special case issue)
 	//stream.header.body << GetClassName();
 	Name->PrintOriginal( stream.header.body );
+	if (bFinal)
+		stream.header.body << " final";
 	PrintInheritance(stream.header.body);
 	stream.header.body << endl;
 	
@@ -1346,7 +1459,8 @@ void StatementModifierBase::PrintXml(opXmlStream& stream)
 	{
 		opXmlTextTag nametag(stream,"Name");
 
-		stream << GetMemberName()->GetStringValue();
+		if (opNode* memberName = GetMemberName())
+			stream << memberName->GetStringValue();
 	}
 	
 	{
@@ -1628,6 +1742,11 @@ void TemplateDeclNode::PrintTransformed( opSectionStream& stream )
 {
 	stream << "template";
 	braces->PrintTransformed(stream);
+	if (RequiresClause)
+	{
+		stream << " requires ";
+		RequiresClause->PrintOriginal(stream);
+	}
 }
 
 //
@@ -1706,13 +1825,13 @@ void ReferenceNode::PrintTransformed( opSectionStream& stream )
 void ReferenceNode::PrintOriginal( opSectionStream& stream )
 {
 	Type->PrintOriginal(stream);
-	stream << '&';
+	stream << (bRValue ? "&&" : "&");
 }
 
 void ReferenceNode::PrintString(opString& s)
 {
 	Type->PrintString(s);
-	s += '&';
+	s += (bRValue ? "&&" : "&");
 }
 
 //
@@ -2104,12 +2223,14 @@ void DataStatementNode::PrintTransformed(opSectionStream& stream)
 	
 	Declaration->PrintTransformed(stream);
 
-	//if we have static we need to print initialization, otherwise don't (hardcoded transform!)
+	// Print member initialization for static/non-static members (except opstatic, which moves init to .ocpp)
 	if(Initialization)
 	{
-		if(modifiers && modifiers->HasModifier(T_STATIC))
+		bool isOpStatic = modifiers && modifiers->HasModifier("opstatic");
+		if(!isOpStatic)
 		{
-			stream << " = ";
+			if (!Initialization->IsBraceInit())
+				stream << " = ";
 			Initialization->PrintTransformed(stream);
 		}
 	}
@@ -2127,7 +2248,8 @@ void DataStatementNode::PrintOriginal( opSectionStream& stream )
 
 	if(Initialization)
 	{
-		stream << " = ";
+		if (!Initialization->IsBraceInit())
+			stream << " = ";
 		Initialization->PrintOriginal(stream);
 	}
 }
@@ -2144,7 +2266,8 @@ void DataStatementNode::PrintString(opString& s)
 
 	if(Initialization)
 	{
-		s += " = ";
+		if (!Initialization->IsBraceInit())
+			s += " = ";
 		Initialization->PrintString(s);
 	}
 }
@@ -2160,8 +2283,13 @@ void DataStatementNode::PrintStatementString(opString& s)
 void DataDeclarationNode::PrintOriginal(opSectionStream& stream )
 {
 	Type->PrintOriginal(stream);
-	stream << ' ';
-	Name->PrintOriginal(stream);
+	if (bVariadic)
+		stream << "...";
+	if (Name)
+	{
+		stream << ' ';
+		Name->PrintOriginal(stream);
+	}
 
 	if(Bits)
 	{
@@ -2174,8 +2302,13 @@ void DataDeclarationNode::PrintOriginal(opSectionStream& stream )
 void DataDeclarationNode::PrintString(opString& s)
 {
 	Type->PrintString(s);
-	s += " ";
-	Name->PrintString(s);
+	if (bVariadic)
+		s += "...";
+	if (Name)
+	{
+		s += " ";
+		Name->PrintString(s);
+	}
 
 	if(Bits)
 	{
@@ -2204,6 +2337,13 @@ void ModifiersNode::PrintBuiltIn(opSectionStream& stream)
 		|| token == T_VOLATILE
 		|| token == T_VIRTUAL
 		|| token == T_EXPLICIT
+		|| token == T_MUTABLE
+		|| token == T_CONSTEXPR
+		|| token == T_CONSTEVAL
+		|| token == T_CONSTINIT
+		|| token == T_THREAD_LOCAL
+		|| token == G_CXX_ATTRIBUTE
+		|| token == G_ALIGNAS
 		|| token == G_CPLUSPLUS)
 		{
 			i->PrintOriginal(stream);
@@ -2273,7 +2413,8 @@ void ModifiersNode::PrintBuiltInSource(opSectionStream& stream)
 		Token token = i->GetId();
 
 		if(token == T_CONST 
-		|| token == T_EXPLICIT
+		|| token == T_CONSTEXPR
+		|| token == T_CONSTEVAL
 		)
 		{
 			i->PrintOriginal(stream);
@@ -2657,7 +2798,9 @@ void FunctionDefinitionStatementNode::PrintFunction(opFileStream& stream)
 
 	bool bPrintNamespaces = namespace_start && namespace_end;
 
-	bool bInline = GetInlineMode();
+	Token retId = FunctionDefinition->GetReturn()->GetId();
+	bool bDeducedAuto = (retId == G_DECLTYPE) || (retId == T_AUTO && !FunctionDefinition->GetFunction()->GetTrailingReturn());
+	bool bInline = GetInlineMode() || bDeducedAuto;
 	
 	PrintPrototype(stream.header.body);
 	stream.header.body << ';' << endl;
@@ -2735,7 +2878,16 @@ void FunctionDefinitionStatementNode::PrintScopedDefinition(opSectionStream& str
 	//print prefix note
 	object->PrintNote(prefixnote,stream);
 
-	//print source modifiers (const only!)
+	// If deduced auto/decltype(auto) forced header inlining without explicit inline/constexpr/consteval, emit inline to preserve ODR.
+	Token retId = FunctionDefinition->GetReturn()->GetId();
+	bool bDeducedAuto = (retId == G_DECLTYPE) || (retId == T_AUTO && !FunctionDefinition->GetFunction()->GetTrailingReturn());
+	if (bDeducedAuto && !opParameters::Get().InlineAll
+	&&  !(modifiers && (modifiers->HasModifier(T_INLINE) || modifiers->HasModifier(T_CONSTEXPR) || modifiers->HasModifier(T_CONSTEVAL))))
+	{
+		stream << "inline ";
+	}
+
+	//print source modifiers
 	if(modifiers)
 		modifiers->PrintBuiltInSource(stream);
 

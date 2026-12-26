@@ -217,6 +217,18 @@ Add_Keyword(T_POUND_PRAGMA,"#pragma")
 Add_Keyword(T_POUND_UNDEF,"#undef")
 Add_Keyword(T_POUND_USING,"#using")
 Add_Keyword(T_POUND_WARNING,"#warning")
+Add_Keyword(T_CONSTEXPR,"constexpr")
+Add_Keyword(T_CONSTEVAL,"consteval")
+Add_Keyword(T_CONSTINIT,"constinit")
+Add_Keyword(T_NOEXCEPT,"noexcept")
+Add_Keyword(T_NULLPTR,"nullptr")
+Add_Keyword(T_ALIGNAS,"alignas")
+Add_Keyword(T_ALIGNOF,"alignof")
+Add_Keyword(T_DECLTYPE,"decltype")
+Add_Keyword(T_STATIC_ASSERT,"static_assert")
+Add_Keyword(T_THREAD_LOCAL,"thread_local")
+Add_Keyword(T_CONCEPT,"concept")
+Add_Keyword(T_REQUIRES,"requires")
 
 ///==========================================
 /// Operators
@@ -275,6 +287,8 @@ Add_Operator(T_BACKSLASH, "\\")
 Add_Operator(T_CONCATENATION,"##")
 Add_Operator(T_ACCENT,"`");
 Add_Operator(T_DOUBLE_ACCENT,"``");
+Add_Operator(T_SPACESHIP, "<=>")
+Add_Operator(T_ELLIPSIS, "...")
 
 ///==========================================
 /// opCPP Keywords
@@ -500,6 +514,11 @@ Add_Grammar(G_STRUCT, StructNode)
 Add_Grammar(G_ENUM, EnumNode)
 Add_Grammar(G_UNION, UnionNode)
 Add_Grammar(G_TEMPLATED, TemplatedNode)
+Add_Grammar(G_CXX_ATTRIBUTE, CXXAttributeNode)
+Add_Grammar(G_ALIGNAS, AlignasNode)
+Add_Grammar(G_DECLTYPE, DecltypeNode)
+Add_Grammar(G_STATIC_ASSERT, StaticAssertNode)
+Add_Grammar(G_CXX_FRAGMENT, CXXFragmentNode)
 
 //valued data modifier
 Add_Grammar(G_VALUED_MODIFIER,ValuedModifierNode)
@@ -526,3 +545,4 @@ Add_Grammar(G_CONSTRUCTOR_PROTOTYPE_STATEMENT,ConstructorPrototypeStatementNode)
 Add_Grammar(G_DESTRUCTOR_DEFINITION_STATEMENT,DestructorDefinitionStatementNode)
 Add_Grammar(G_DESTRUCTOR_PROTOTYPE_STATEMENT,DestructorPrototypeStatementNode)
 Add_Grammar(G_CPPCONSTRUCT_STATEMENT, CPPConstructStatementNode)
+Add_Grammar(G_STATIC_ASSERT_STATEMENT, StaticAssertStatementNode)

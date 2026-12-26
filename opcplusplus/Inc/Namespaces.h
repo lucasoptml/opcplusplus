@@ -48,6 +48,12 @@ namespace nodes
 	class CPlusPlusNode;
 	class CPlusPlusBodyNode;
 	class PreprocessorStatementNode;
+	class CXXAttributeNode;
+	class AlignasNode;
+	class DecltypeNode;
+	class StaticAssertNode;
+	class CXXFragmentNode;
+	class StaticAssertStatementNode;
 }
 
 namespace dialect_nodes

@@ -448,6 +448,20 @@ bool UsingStatementNode::Parse()
 }
 
 ///
+/// StaticAssertStatementNode
+///
+
+bool StaticAssertStatementNode::Parse()
+{
+	PARSE_START;
+	{
+		StaticAssert = Check<StaticAssertNode>(G_STATIC_ASSERT);
+		CheckNone();
+	}
+	PARSE_END;
+}
+
+///
 /// DataDeclarationNode
 ///
 
@@ -486,13 +500,131 @@ bool DataDeclarationNode::Parse()
 	PARSE_END;
 }
 
+static bool IsDataTypeToken(Token t)
+{
+	return t == T_ID ||
+		   t == G_POINTER ||
+		   t == G_REFERENCE ||
+		   t == G_TEMPLATE_TYPE ||
+		   t == G_SCOPE ||
+		   t == T_BASIC_TYPE ||
+		   t == G_FUNDAMENTAL_TYPE ||
+		   t == G_POINTER_MEMBER ||
+		   t == G_TYPE_ARRAY ||
+		   t == G_DECLTYPE ||
+		   t == T_AUTO;
+}
+
 void DataDeclarationNode::ParseTypeName()
 {
 	//determine type, name, modifiers
 	SetPosition(GetEnd());
+
+	bool bIsFuncArg = (FindParent<FunctionArgumentDefinitionNode>() != NULL);
+
+	if (bIsFuncArg)
+	{
+		// C variadic parameter `...`
+		if (IsPrevious(T_ELLIPSIS) && !HasNumChildren(2))
+		{
+			stacked<opNode> ell = opNode::ReverseExpect(T_ELLIPSIS);
+			Type = *ell;
+			Name = NULL;
+			AppendNode(ell);
+			return;
+		}
+
+		// Unnamed parameter pack `Args&&...` or `Args...`
+		if (IsPrevious(T_ELLIPSIS))
+		{
+			ReverseErase(T_ELLIPSIS);
+			bVariadic = true;
+
+			stacked<opNode> type = opNode::ReverseExpectOr(T_ID,
+														   G_POINTER,
+														   G_REFERENCE,
+														   G_TEMPLATE_TYPE,
+														   G_SCOPE,
+														   T_BASIC_TYPE,
+														   G_FUNDAMENTAL_TYPE,
+														   G_POINTER_MEMBER,
+														   G_TYPE_ARRAY,
+														   G_DECLTYPE,
+														   T_AUTO);
+			Type = *type;
+			Name = NULL;
+
+			ResetPosition();
+			stacked<ModifiersNode> modifiers = opNode::PushUntilEnd<ModifiersNode>();
+			if (!modifiers->IsEmpty())
+			{
+				DataStatementNode* statement = FindParent<DataStatementNode>();
+				statement->SetModifiers(*modifiers);
+				statement->PrependNode(modifiers);
+			}
+			else
+				modifiers.Delete();
+
+			AppendNode(type);
+			return;
+		}
+
+		// Determine if this function argument has a parameter name or is unnamed (e.g., `const A&`, `int`, `Foo`)
+		bool bHasName = false;
+		if (IsPrevious(T_ID) || IsPrevious(G_ARRAY))
+		{
+			iterator last = GetEnd();
+			--last;
+			if (last != GetBegin())
+			{
+				iterator beforeLast = last;
+				--beforeLast;
+				Token bt = beforeLast->GetId();
+				if (bt == T_ELLIPSIS || IsDataTypeToken(bt))
+					bHasName = true;
+			}
+		}
+
+		if (!bHasName)
+		{
+			stacked<opNode> type = opNode::ReverseExpectOr(T_ID,
+														   G_POINTER,
+														   G_REFERENCE,
+														   G_TEMPLATE_TYPE,
+														   G_SCOPE,
+														   T_BASIC_TYPE,
+														   G_FUNDAMENTAL_TYPE,
+														   G_POINTER_MEMBER,
+														   G_TYPE_ARRAY,
+														   G_DECLTYPE,
+														   T_AUTO);
+			Type = *type;
+			Name = NULL;
+
+			ResetPosition();
+			stacked<ModifiersNode> modifiers = opNode::PushUntilEnd<ModifiersNode>();
+			if (!modifiers->IsEmpty())
+			{
+				DataStatementNode* statement = FindParent<DataStatementNode>();
+				statement->SetModifiers(*modifiers);
+				statement->PrependNode(modifiers);
+			}
+			else
+				modifiers.Delete();
+
+			AppendNode(type);
+			return;
+		}
+	}
 	
 	stacked<opNode> name = opNode::ReverseExpectOr(T_ID, G_ARRAY);
 	Name = *name;
+
+	if (bIsFuncArg && IsPrevious(T_ELLIPSIS))
+	{
+		ReverseErase(T_ELLIPSIS);
+		bVariadic = true;
+	}
 	
 	stacked<opNode> type = opNode::ReverseExpectOr(T_ID,
 											   	   G_POINTER, 
@@ -502,6 +634,9 @@ void DataDeclarationNode::ParseTypeName()
 												   T_BASIC_TYPE,
 												   G_FUNDAMENTAL_TYPE,
 												   G_POINTER_MEMBER,
+												   G_TYPE_ARRAY,
+												   G_DECLTYPE,
+												   T_AUTO,
 												   *name);
 	Type = *type;
 	

@@ -689,6 +689,33 @@ namespace opcpp
 
 
 		/// 
+		/// \brief Accessor for STL std::string_view data (C++17).
+		/// 
+		struct string_view_info : text_info
+		{
+			string_view_info(const data_field& f)
+				:
+				text_info(f)
+			{}
+
+			virtual void visit(visitor_base& visitor)
+			{
+				visitor.visit(*this);
+			}
+
+			virtual size_t length() = NULL;
+			virtual void set_string(const char* ptr, size_t len) = NULL;
+
+			template<typename type>
+			type* cast()
+			{
+				if(run_member_cast<type>::can_cast(this))
+					return (type*)address();
+				return NULL;
+			}
+		};
+
+		/// 
 		/// \brief Accessor for C++ int data.
 		/// 
 		/// Provides direct access to reflected ints.
@@ -2405,6 +2432,220 @@ namespace opcpp
 		};
 
 		/// 
+		/// \brief Accessor for STL unordered_set container data (C++11).
+		/// 
+		struct unordered_set_info : value_container_info
+		{
+			unordered_set_info(const data_field& f)
+				:
+				value_container_info(f)
+			{}
+
+			virtual bool insert_visit(visitor_base& visitor) = NULL;
+
+			virtual void visit(visitor_base& visitor)
+			{
+				visitor.visit(*this);
+			}
+
+			template<typename type>
+			type* cast()
+			{
+				if(run_member_cast<type>::can_cast(this))
+					return (type*)address();
+				return NULL;
+			}
+		};
+
+		/// 
+		/// \brief Accessor for STL unordered_multiset container data (C++11).
+		/// 
+		struct unordered_multiset_info : value_container_info
+		{
+			unordered_multiset_info(const data_field& f)
+				:
+				value_container_info(f)
+			{}
+
+			virtual bool insert_visit(visitor_base& visitor) = NULL;
+
+			virtual void visit(visitor_base& visitor)
+			{
+				visitor.visit(*this);
+			}
+
+			template<typename type>
+			type* cast()
+			{
+				if(run_member_cast<type>::can_cast(this))
+					return (type*)address();
+				return NULL;
+			}
+		};
+
+		/// 
+		/// \brief Accessor for STL unordered_map container data (C++11).
+		/// 
+		struct unordered_map_info : key_container_info
+		{
+			unordered_map_info(const data_field& f)
+				:
+				key_container_info(f)
+			{}
+
+			virtual void visit(visitor_base& visitor)
+			{
+				visitor.visit(*this);
+			}
+
+			template<typename type>
+			type* cast()
+			{
+				if(run_member_cast<type>::can_cast(this))
+					return (type*)address();
+				return NULL;
+			}
+		};
+
+		/// 
+		/// \brief Accessor for STL unordered_multimap container data (C++11).
+		/// 
+		struct unordered_multimap_info : key_container_info
+		{
+			unordered_multimap_info(const data_field& f)
+				:
+				key_container_info(f)
+			{}
+
+			virtual void visit(visitor_base& visitor)
+			{
+				visitor.visit(*this);
+			}
+
+			template<typename type>
+			type* cast()
+			{
+				if(run_member_cast<type>::can_cast(this))
+					return (type*)address();
+				return NULL;
+			}
+		};
+
+
+		/// 
+		/// \brief Base accessor for STL smart pointers (std::unique_ptr / std::shared_ptr).
+		/// 
+		struct smart_pointer_info : member_info
+		{
+			smart_pointer_info(const data_field& f)
+				:
+				member_info(f)
+			{}
+
+			virtual void visit(visitor_base& visitor)
+			{
+				visitor.visit(*this);
+			}
+
+			virtual member_info* get_inner() = NULL;
+			virtual void* get_pointer() = NULL;
+			virtual void reset() = NULL;
+			virtual bool allocate_default() = NULL;
+
+			bool is_null()
+			{
+				return get_pointer() == NULL;
+			}
+
+			template<typename type>
+			type* cast()
+			{
+				if(run_member_cast<type>::can_cast(this))
+					return (type*)address();
+				return NULL;
+			}
+		};
+
+		/// 
+		/// \brief Accessor for STL std::unique_ptr data (C++11).
+		/// 
+		struct unique_ptr_info : smart_pointer_info
+		{
+			unique_ptr_info(const data_field& f)
+				:
+				smart_pointer_info(f)
+			{}
+
+			virtual void visit(visitor_base& visitor)
+			{
+				visitor.visit(*this);
+			}
+
+			template<typename type>
+			type* cast()
+			{
+				if(run_member_cast<type>::can_cast(this))
+					return (type*)address();
+				return NULL;
+			}
+		};
+
+		/// 
+		/// \brief Accessor for STL std::shared_ptr data (C++11).
+		/// 
+		struct shared_ptr_info : smart_pointer_info
+		{
+			shared_ptr_info(const data_field& f)
+				:
+				smart_pointer_info(f)
+			{}
+
+			virtual void visit(visitor_base& visitor)
+			{
+				visitor.visit(*this);
+			}
+
+			virtual long use_count() = NULL;
+
+			template<typename type>
+			type* cast()
+			{
+				if(run_member_cast<type>::can_cast(this))
+					return (type*)address();
+				return NULL;
+			}
+		};
+
+		/// 
+		/// \brief Accessor for STL std::optional data (C++17).
+		/// 
+		struct optional_info : member_info
+		{
+			optional_info(const data_field& f)
+				:
+				member_info(f)
+			{}
+
+			virtual void visit(visitor_base& visitor)
+			{
+				visitor.visit(*this);
+			}
+
+			virtual bool has_value() = NULL;
+			virtual void reset() = NULL;
+			virtual bool emplace_default() = NULL;
+			virtual member_info* get_inner() = NULL;
+
+			template<typename type>
+			type* cast()
+			{
+				if(run_member_cast<type>::can_cast(this))
+					return (type*)address();
+				return NULL;
+			}
+		};
+
+		/// 
 		/// \brief Accessor for unknown data types.
 		/// 
 		/// Provides accessor identification for an unknown type.
@@ -2643,6 +2884,36 @@ namespace opcpp
 	
 
 			//
+			// Tag-dispatched iterator decrement supporting both bidirectional and forward-only iterators
+			// (e.g. std::unordered_set / std::unordered_map on libstdc++ and libc++).
+			//
+			template<typename Iter, typename Tag>
+			inline bool container_decrement_impl(Iter& current, Iter begin_it, Tag)
+			{
+				if(current == begin_it)
+					return false;
+				Iter prev = begin_it;
+				Iter next = begin_it;
+				++next;
+				while(next != current)
+				{
+					prev = next;
+					++next;
+				}
+				current = prev;
+				return true;
+			}
+
+			template<typename Iter>
+			inline bool container_decrement_impl(Iter& current, Iter begin_it, std::bidirectional_iterator_tag)
+			{
+				if(current == begin_it)
+					return false;
+				--current;
+				return true;
+			}
+
+			//
 			// Single value container
 			//
 
@@ -2692,7 +2963,7 @@ namespace opcpp
 					current = data->begin();
 					if(current != data->end())
 					{
-						call_set_data(inner,&*current);
+						this->call_set_data(inner,&*current);
 						return true;
 					}
 					return false;
@@ -2703,7 +2974,7 @@ namespace opcpp
 					++current;
 					if(current != data->end())
 					{
-						call_set_data(inner,&*current);
+						this->call_set_data(inner,&*current);
 						return true;
 					}
 					return false;
@@ -2711,10 +2982,9 @@ namespace opcpp
 				
 				bool decrement()
 				{	
-					if(current != data->begin())
+					if(container_decrement_impl(current, data->begin(), typename std::iterator_traits<iterator>::iterator_category()))
 					{
-						--current;	
-						call_set_data(inner,&*current);
+						this->call_set_data(inner,&*current);
 						return true;
 					}
 					return false;
@@ -2762,7 +3032,7 @@ namespace opcpp
 				{
 					if(run_insert_class<type>::insert(*data,current,object))
 					{
-						call_set_data(inner,&*current);
+						this->call_set_data(inner,&*current);
 						return true;
 					}
 					return false;
@@ -2773,7 +3043,7 @@ namespace opcpp
 				{
 					if(run_insert_default<type>::inserter::insert(*data,current))
 					{
-						call_set_data(inner,&*current);
+						this->call_set_data(inner,&*current);
 						return true;
 					}
 					return false;
@@ -2784,7 +3054,7 @@ namespace opcpp
 				{
 					type* typed = ((type*)value);
 					current = data->insert( current, *typed );
-					call_set_data(inner,&*current);
+					this->call_set_data(inner,&*current);
 				}
 
 				//insert via visitor
@@ -2954,8 +3224,8 @@ namespace opcpp
 					current = data->begin();
 					if(current != data->end())
 					{
-						call_set_data(keydata,&(current->first));
-						call_set_data(valuedata,&(current->second));
+						this->call_set_data(keydata,&(current->first));
+						this->call_set_data(valuedata,&(current->second));
 						return true;
 					}
 					return false;
@@ -2966,8 +3236,8 @@ namespace opcpp
 					++current;
 					if(current != data->end())
 					{
-						call_set_data(keydata,&(current->first));
-						call_set_data(valuedata,&(current->second));
+						this->call_set_data(keydata,&(current->first));
+						this->call_set_data(valuedata,&(current->second));
 						return true;
 					}
 					return false;
@@ -2975,11 +3245,10 @@ namespace opcpp
 
 				bool decrement()
 				{	
-					--current;
-					if(current != data->end())
+					if(container_decrement_impl(current, data->begin(), typename std::iterator_traits<iterator>::iterator_category()))
 					{
-						call_set_data(keydata,&(current->first));
-						call_set_data(valuedata,&(current->second));
+						this->call_set_data(keydata,&(current->first));
+						this->call_set_data(valuedata,&(current->second));
 						return true;
 					}
 					return false;
@@ -3187,6 +3456,31 @@ namespace opcpp
 			size_t elements;
 		};
 
+		/// 
+		/// \brief Accessor for STL std::array data (C++11).
+		/// 
+		struct std_array_info : array_info
+		{
+			std_array_info(const data_field& f, size_t inelements)
+				:
+				array_info(f, inelements)
+			{}
+
+			virtual void visit(visitor_base& visitor)
+			{
+				visitor.visit(*this);
+			}
+
+			template<typename type>
+			type* cast()
+			{
+				if(run_member_cast<type>::can_cast(this))
+					return (type*)address();
+				return NULL;
+			}
+		};
+
+
 		namespace detail
 		{
 			template<typename basetype, size_t inelements>
@@ -3203,7 +3497,7 @@ namespace opcpp
 					data( const_cast<basetype*>(indata) ),
 					array_info(f,inelements)
 				{
-					call_set_data(inner,data);
+					this->call_set_data(inner,data);
 				}
 
 				array_info_type(const data_field& f, basetype* indata)
@@ -3211,7 +3505,7 @@ namespace opcpp
 					data(indata),
 					array_info(f,inelements)
 				{
-					call_set_data(inner,data);
+					this->call_set_data(inner,data);
 				}
 
 				member_info* new_copy()
@@ -3241,7 +3535,7 @@ namespace opcpp
 					current = newcurrent;
 					if(current < size())
 					{
-						call_set_data(inner,&data[current]);
+						this->call_set_data(inner,&data[current]);
 						return true;
 					}
 					return false;
@@ -3403,7 +3697,7 @@ namespace opcpp
 					super(f),
 					data( const_cast<basetype*>(&indata) )
 				{
-					call_set_data(inner,*data);
+					this->call_set_data(inner,*data);
 				}
 
 				pointer_info_type(const data_field& f, basetype& indata)
@@ -3411,7 +3705,7 @@ namespace opcpp
 					super(f),
 					data(&indata)
 				{
-					call_set_data(inner,*data);
+					this->call_set_data(inner,*data);
 				}
 				
 				size_t type_size()
@@ -3437,14 +3731,14 @@ namespace opcpp
 				virtual void set_pointer_unsafe(void* newpointer)
 				{
 					*data = pointer_from_void<basetype>::convert(newpointer);
-					call_set_data(inner,*data);
+					this->call_set_data(inner,*data);
 				}
 
 				virtual bool set_pointer_class(class_base* newpointer)
 				{
 					if(run_pointer_from_class<basetype>::type::run(data,newpointer))
 					{
-						call_set_data(inner,*data);
+						this->call_set_data(inner,*data);
 						return true;
 					}
 					return false;
@@ -3454,7 +3748,7 @@ namespace opcpp
 				{
 					if(run_pointer_from_struct<basetype>::type::run(data,newpointer))
 					{
-						call_set_data(inner,*data);
+						this->call_set_data(inner,*data);
 						return true;
 					}
 					return false;
@@ -3471,12 +3765,12 @@ namespace opcpp
 				void set_data(basetype* newdata)
 				{
 					data = newdata;
-					call_set_data(inner,*data);
+					this->call_set_data(inner,*data);
 				}
 				void set_data(const basetype* newdata)
 				{
 					data = const_cast<basetype*>(newdata);
-					call_set_data(inner,*data);
+					this->call_set_data(inner,*data);
 				}
 				
 				friend struct member_info;
@@ -3561,7 +3855,7 @@ namespace opcpp
 					super(f),
 					data(r.get_pointer())
 				{
-					call_set_data(inner,data);
+					this->call_set_data(inner,data);
 				}
 
 				size_t type_size()
@@ -3587,7 +3881,7 @@ namespace opcpp
 				virtual void set_pointer(void* newpointer)
 				{
 					data = static_cast<basetype*>(newpointer);
-					call_set_data(inner,data);
+					this->call_set_data(inner,data);
 				}
 
 				virtual member_info* get_inner()
@@ -3599,12 +3893,12 @@ namespace opcpp
 				void set_data(basetype* newdata)
 				{
 					data = newdata;
-					call_set_data(inner,data);
+					this->call_set_data(inner,data);
 				}
 				void set_data(const basetype* newdata)
 				{
 					data = const_cast<basetype*>(newdata);
-					call_set_data(inner,data);
+					this->call_set_data(inner,data);
 				}
 
 				friend struct member_info;
@@ -3674,8 +3968,8 @@ namespace opcpp
 				super(f),
 					data(&indata)
 				{
-					call_set_data(first,	&data->first);
-					call_set_data(second,	&data->second);
+					this->call_set_data(first,	&data->first);
+					this->call_set_data(second,	&data->second);
 				}
 
 				size_t type_size()
@@ -3707,14 +4001,14 @@ namespace opcpp
 				void set_data(basetype* newdata)
 				{
 					data = newdata;
-					call_set_data(first,	&data->first);
-					call_set_data(second,	&data->second);
+					this->call_set_data(first,	&data->first);
+					this->call_set_data(second,	&data->second);
 				}
 				void set_data(const basetype* newdata)
 				{
 					data = const_cast<basetype*>(newdata);
-					call_set_data(first,	&data->first);
-					call_set_data(second,	&data->second);
+					this->call_set_data(first,	&data->first);
+					this->call_set_data(second,	&data->second);
 				}
 
 				friend struct member_info;
@@ -4024,14 +4318,10 @@ namespace opcpp
 			{
 				if(class_info* classinfo = info_cast<class_info>(info))
 				{
-					typedef get_class_type<type> class_type;
-
-					class_type* entry = classinfo->get_type();
-
-					int id = class_type::static_start_id();
-
-					if(entry->contains_id(id))
-						return true;
+					if(opcpp::registration::class_type* target = opcpp::registration::get_class_type<type>::get())
+					{
+						return target->contains_id(classinfo->get_type().get_id());
+					}
 				}
 				return false;
 			}

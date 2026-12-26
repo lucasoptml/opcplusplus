@@ -173,17 +173,28 @@ void opScanner::ScanTokens(const inputtype& Input)
 	//		instead we should iterate over it (maybe w/ an iterator we pass
 	//		around.
 	
-	while (current != size)
+	size_t scanIterations = 0;
+	const size_t maxScanIterations = (size_t)size * 4 + 10000;
+	while (current < size)
 	{
+		if (++scanIterations > maxScanIterations)
+		{
+			opError::MessageError(Root, "Internal scanner error: exceeded maximum scan iterations.", false);
+			ScanError = true;
+			break;
+		}
+		int prevCurrent = current;
 		// scan for the next token 
 		// (with the correct precedence)
-		if      (current != size && Newline(Input,current));
+		if      (current < size && Newline(Input,current));
 		else if (current != size && CComment(Input,current));
 		else if (current != size && Comment(Input,current));
+		else if (current != size && RawString(Input,current));
 		else if (current != size && String(Input,current));
 		else if (current != size && WhiteSpace(Input,current));
 		else if (current != size && Operator(Input,current));
 		else if (current != size && Hexadecimals(Input,current));
+		else if (current != size && Binaries(Input,current));
 		else if (current != size && Number(Input,current));
 		else if (current != size && GetId(Input,current));
 		else if (current != size)
@@ -192,6 +203,12 @@ void opScanner::ScanTokens(const inputtype& Input)
 			
 			Tokens.PushBack(newToken);
 			++current;
+		}
+		if (current <= prevCurrent && current < size)
+		{
+			opError::MessageError(Root, "Internal scanner error: scanner stalled without advancing.", false);
+			ScanError = true;
+			break;
 		}
 	}
 	
@@ -311,6 +328,87 @@ bool opScanner::Comment(const inputtype& Input, int& current)
 	return false;
 }
 
+// scans for C++11 raw string literals: R"delim(...)delim", LR"...", u8R"...", uR"...", UR"..."
+bool opScanner::RawString(const inputtype& Input, int& current)
+{
+	int size = Input.Size();
+	int prefixLen = 0;
+
+	if (current + 2 < size && Input[current] == 'R' && Input[current + 1] == '"')
+	{
+		prefixLen = 2;
+	}
+	else if (current + 3 < size
+		&& (Input[current] == 'L' || Input[current] == 'u' || Input[current] == 'U')
+		&& Input[current + 1] == 'R' && Input[current + 2] == '"')
+	{
+		prefixLen = 3;
+	}
+	else if (current + 4 < size
+		&& Input[current] == 'u' && Input[current + 1] == '8'
+		&& Input[current + 2] == 'R' && Input[current + 3] == '"')
+	{
+		prefixLen = 4;
+	}
+	else
+	{
+		return false;
+	}
+
+	int pos = current + prefixLen;
+	opString delim;
+	while (pos < size && Input[pos] != '(')
+	{
+		char ch = Input[pos];
+		if (ch == ')' || ch == '\\' || IsWhiteSpace(ch) || IsNewline(ch) || delim.Length() >= 16)
+			return false;
+		delim += ch;
+		++pos;
+	}
+
+	if (pos >= size || Input[pos] != '(')
+		return false;
+
+	int startLine = CurrentLine;
+	opToken newToken(T_WIDESTRING, "", startLine);
+	for (int i = current; i <= pos; ++i)
+		newToken.Value += Input[i];
+
+	++pos;
+	opString endSeq = opString(")") + delim + "\"";
+	int endLen = endSeq.Length();
+
+	while (pos < size)
+	{
+		if (pos + endLen <= size)
+		{
+			bool matched = true;
+			for (int k = 0; k < endLen; ++k)
+			{
+				if (Input[pos + k] != endSeq[k]) { matched = false; break; }
+			}
+			if (matched)
+			{
+				newToken.Value += endSeq;
+				current = pos + endLen;
+				Tokens.PushBack(newToken);
+				return true;
+			}
+		}
+
+		if (IsNewline(Input[pos]))
+			++CurrentLine;
+
+		newToken.Value += Input[pos];
+		++pos;
+	}
+
+	opError::UnboundedStringError(Root, startLine);
+	ScanError = true;
+	current = size;
+	return false;
+}
+
 // scans for strings
 bool opScanner::String(const inputtype& Input, int& current)
 {
@@ -343,9 +441,11 @@ bool opScanner::String(const inputtype& Input, int& current)
 			// If we reach an end token, process it.
 			if ( c == start )
 			{
-				// Handle special cases.
-				if ( last != '\\' 
-				||   ( last == '\\' && count >= 3 && newToken.Value[ count - 2 ] == '\\' ) )
+				// Count consecutive preceding backslashes to detect escaped quotes accurately.
+				int backslashes = 0;
+				for (int b = count - 1; b >= 1 && newToken.Value[b] == '\\'; --b)
+					++backslashes;
+				if ((backslashes % 2) == 0)
 				{
 					newToken.Value += c;
 					++current;
@@ -471,12 +571,70 @@ bool opScanner::Hexadecimals(const inputtype& Input, int& current)
 
 			while (one != end)
 			{
+				if (Input[one] == '\'' && one + 1 < end && IsHexDigit(Input[one + 1]))
+				{
+					newToken.Value += Input[one];
+					++current;
+					one = current;
+					continue;
+				}
+
 				if ( !IsHexDigit(Input[one]) )
 					break;
 
 				newToken.Value += Input[one];
 				++current;
 
+				one = current;
+			}
+
+			Tokens.PushBack(newToken);
+
+			return true;
+		}
+	}
+
+	return false;
+}
+
+// parses a C++14 binary literal (0b... / 0B...)
+bool opScanner::Binaries(const inputtype& Input, int& current)
+{
+	if (current + 2 < Input.Size())
+	{
+		int one   = current;
+		int two   = current + 1;
+		int three = current + 2;
+
+		if ( Input[one] == '0'
+		&&  (Input[two] == 'b' || Input[two] == 'B')
+		&&  IsBinaryDigit( Input[three] ) )
+		{
+			int      end = Input.Size();
+			opString prefix;
+			prefix += Input[one];
+			prefix += Input[two];
+			prefix += Input[three];
+			opToken newToken(T_NUMBER, prefix, CurrentLine);
+
+			current += 3;
+			one = current;
+
+			while (one != end)
+			{
+				if (Input[one] == '\'' && one + 1 < end && IsBinaryDigit(Input[one + 1]))
+				{
+					newToken.Value += Input[one];
+					++current;
+					one = current;
+					continue;
+				}
+
+				if ( !IsBinaryDigit(Input[one]) )
+					break;
+
+				newToken.Value += Input[one];
+				++current;
 				one = current;
 			}
 
@@ -500,9 +658,16 @@ bool opScanner::Number(const inputtype& Input, int& current)
 		opToken newToken(T_NUMBER, c, CurrentLine);
 		++current;
 
-		while (current + 1 < size)
+		while (current < size)
 		{
 			c = Input[current];
+
+			if (c == '\'' && current + 1 < size && IsDigit(Input[current + 1]))
+			{
+				newToken.Value += c;
+				++current;
+				continue;
+			}
 
 			if (!IsDigit(c))
 				break;
@@ -1035,11 +1200,11 @@ void opScanner::WideStrings()
 
 		while (two != end)
 		{
-			if (one->Id    == T_ID
-			&&  one->Value == "L"
-			&&  two->Id    == T_STRING)
+			if (one->Id == T_ID
+			&&  (one->Value == "L" || one->Value == "u8" || one->Value == "u" || one->Value == "U")
+			&&  (two->Id == T_STRING || two->Id == T_CHAR))
 			{
-				one->Id     = T_WIDESTRING;
+				one->Id     = (two->Id == T_STRING) ? T_WIDESTRING : T_CHAR;
 				one->Value += two->Value;
 
 				Tokens.Erase(two);

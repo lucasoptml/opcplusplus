@@ -18,7 +18,7 @@
 // OPCPP Source Glob
 //
 
-#ifdef PLATFORM_WINDOWS
+#if defined(PLATFORM_WINDOWS) && defined(_MSC_VER)
 	//OPCPP Related:
 	//print a compiling message to stdout ?
 	#define OPCOMPILING_SOURCE(filestr)	\

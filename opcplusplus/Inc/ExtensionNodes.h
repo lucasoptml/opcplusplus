@@ -295,13 +295,20 @@ public:
 	void Init()
 	{
 		MiddleModifiers  = NULL;
+		ClassAttributes  = NULL;
 		Inheritance		 = NULL;
 		CategorySettings = NULL;
 		Name			 = NULL;
 		ParentArgument	 = NULL;
 		ClassArgument	 = NULL;
 		AltClassArgument = NULL;
+		bFinal           = false;
 	}
+
+	void SetFinal(bool bfinal) { bFinal = bfinal; }
+	bool IsFinal() const { return bFinal; }
+	void SetClassAttributes(opNode* attrs) { ClassAttributes = attrs; }
+	opNode* GetClassAttributes() { return ClassAttributes; }
 	
 	TerminalNode* GetName()
 	{
@@ -565,8 +572,10 @@ private:
 	
 	TerminalNode*            Name;
 	CPlusPlusNode*           MiddleModifiers;
+	opNode*                  ClassAttributes;
 	OPObjectInheritanceNode* Inheritance;
 	OPObjectBodyNode*        Body;
+	bool                     bFinal;
 };
 
 typedef context::Inheritance< opNode > OPInheritanceNodeParent;

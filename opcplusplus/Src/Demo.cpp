@@ -225,8 +225,22 @@ void opDemoSupport::PrintDemoString(opFileStream& stream, opString classname, OP
 	scope->GetArguments()->PrintOriginal(stream.header.body);
 	stream.header << "::" << classname << randomletters1 << " " << classname << randomletters3 << ";" << endl;
 
+	ValuedModifierNode* ns_start = node_cast<ValuedModifierNode>(object->OPTypeBase::GetContextArgument("namespace_start"));
+	ValuedModifierNode* ns_end   = node_cast<ValuedModifierNode>(object->OPTypeBase::GetContextArgument("namespace_end"));
+	bool bHasNs = ns_start && ns_end && !ns_start->GetArguments()->IsEmpty();
+
+	if (bHasNs)
+	{
+		ns_start->GetArguments()->PrintOriginal(stream.source.body);
+		stream.source << endl;
+	}
 	stream.source << classname << randomletters3 << " ";
 	stream.source << classname << randomletters3 << "::" << randomletters3 << ";" << endl;
+	if (bHasNs)
+	{
+		ns_end->GetArguments()->PrintOriginal(stream.source.body);
+		stream.source << endl;
+	}
 	stream.source << endl;
 }
 

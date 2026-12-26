@@ -41,7 +41,7 @@ opmacro add_accessors(category_name)
 	}
 
 	//create the member infos
-	note category_name::sourceheading::accessors::start(alt_class_name,alt_namespace_start)
+	note category_name::sourceheading::accessors::start(scope,class_name,alt_class_name,alt_namespace_start)
 	{
 		
 		namespace opcpp
@@ -53,6 +53,7 @@ opmacro add_accessors(category_name)
 
 		namespace alt_class_name
 		+{}
+		using scope::class_name;
 	}
 
 	note category_name::sourceheading::accessors::mapping(member_name,data_full_type)

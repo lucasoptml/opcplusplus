@@ -29,6 +29,8 @@ inline void context::BasicTypes<Parent>::FindBasicTypes()
 	opNode::Disallow(T_LESS_THAN);//??
 	opNode::Disallow(T_GREATER_THAN);
 
+	this->FindCXXAttributes();
+
 	this->FindTemplateTypes();
 
 	this->FindScopes(); // id::id
@@ -63,6 +65,8 @@ inline bool context::Declaration<Parent>::Parse()
 	this->FindAngles();
 
 	ConcatenationWalker performconcat(this);
+
+	this->FindCXXAttributes();
 
 	this->FindCPlusPluses();
 
@@ -281,7 +285,8 @@ inline bool context::Operator<Parent>::Parse()
 	if (!opNode::IsCurrent(T_AMPERSAND))
 		this->FindReferences();
 
-	if (opNode::IsCurrent(G_POINTER) || opNode::IsCurrent(T_ID) || opNode::IsCurrent(G_REFERENCE) || opNode::IsCurrent(G_SCOPE))
+	if (opNode::IsCurrent(G_POINTER) || opNode::IsCurrent(T_ID) || opNode::IsCurrent(G_REFERENCE) || opNode::IsCurrent(G_SCOPE)
+	||  opNode::IsCurrent(T_BASIC_TYPE) || opNode::IsCurrent(G_FUNDAMENTAL_TYPE) || opNode::IsCurrent(G_TEMPLATE_TYPE))
 	{
 		bCastOperator = true;
 		OperatorType = opNode::CurrentNode();

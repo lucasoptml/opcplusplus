@@ -255,6 +255,17 @@ public:
 	bool FindUsingStatements();
 };
 
+template<class Parent>
+class StaticAssertStatements : public Parent
+{
+public:
+	IMPLEMENTS_INTERFACE(StaticAssertStatements)
+
+	bool Parse();
+
+	bool FindStaticAssertStatements();
+};
+
 ///
 /// NullStatements
 ///

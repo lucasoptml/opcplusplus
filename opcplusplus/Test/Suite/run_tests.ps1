@@ -6,10 +6,17 @@ param(
 $ErrorActionPreference = "Stop"
 
 $SuiteDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$RepoRoot = Resolve-Path (Join-Path $SuiteDir "..\..\..")
+$RepoRoot = (Resolve-Path (Join-Path $SuiteDir "..\..\..")).Path
+$DialectDir = Join-Path $RepoRoot "opcplusplus\Distribution\opcpp\dialects"
+$IsWin = ($env:OS -eq "Windows_NT") -or ($PSVersionTable.Platform -eq "Win32NT") -or ($null -eq $PSVersionTable.Platform)
 
 if ([string]::IsNullOrWhiteSpace($ExePath)) {
-    $ExePath = Join-Path $RepoRoot "opcplusplus\Distribution\bin\win32\Release\opcplusplus.exe"
+    if ($IsWin) {
+        $ExePath = Join-Path $RepoRoot "opcplusplus\Distribution\bin\win32\Release\opcplusplus.exe"
+    }
+    else {
+        $ExePath = Join-Path $RepoRoot "build\opcplusplus"
+    }
 }
 $ExePath = (Resolve-Path $ExePath).Path
 
@@ -42,6 +49,57 @@ function Invoke-TestCase {
     }
 }
 
+function Find-CppCompiler {
+    if ($IsWin) {
+        $cl = Get-Command cl.exe -ErrorAction SilentlyContinue
+        if ($cl) { return @{ Kind = "msvc"; Cmd = $cl.Source } }
+    }
+    foreach ($name in @("clang++", "g++", "c++")) {
+        $cmd = Get-Command $name -ErrorAction SilentlyContinue
+        if ($cmd) { return @{ Kind = "posix"; Cmd = $cmd.Source } }
+    }
+    return $null
+}
+
+function Compile-And-Run-Cpp {
+    param(
+        [hashtable]$Compiler,
+        [string]$SourceFile,
+        [string]$OutExe,
+        [string[]]$IncludeDirs,
+        [string]$Standard = "",
+        [string]$ExpectedOutput = ""
+    )
+    if ($Compiler.Kind -eq "msvc") {
+        $args = @("/nologo", "/EHsc", "/W3")
+        if ($Standard -eq "c++20") { $args += "/std:c++20" }
+        elseif ($Standard -eq "c++23") { $args += "/std:c++latest" }
+        foreach ($inc in $IncludeDirs) { $args += "/I"; $args += $inc }
+        $args += $SourceFile
+        $args += "/Fe:$OutExe"
+        $out = & $Compiler.Cmd @args 2>&1
+    }
+    else {
+        $args = @("-Wall", "-Wno-unused-function", "-Wno-unused-variable")
+        if ($Standard -eq "c++20") { $args += "-std=c++20" }
+        elseif ($Standard -eq "c++23") { $args += "-std=c++23" }
+        foreach ($inc in $IncludeDirs) { $args += "-I$inc" }
+        $args += $SourceFile
+        $args += "-o"
+        $args += $OutExe
+        $out = & $Compiler.Cmd @args 2>&1
+    }
+    $rc = $LASTEXITCODE
+    Assert-True ($rc -eq 0) "C++ compile ($Standard) failed (exit $rc):`n$($out -join "`n")"
+
+    $runOut = & $OutExe 2>&1
+    $runRc = $LASTEXITCODE
+    Assert-True ($runRc -eq 0) "Compiled test binary ($Standard) failed (exit $runRc):`n$($runOut -join "`n")"
+    if (![string]::IsNullOrEmpty($ExpectedOutput)) {
+        Assert-True (($runOut -join "`n").Contains($ExpectedOutput)) "Unexpected binary output ($Standard): $($runOut -join "`n")"
+    }
+}
+
 $WorkRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("opcpp_suite_" + [System.Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $WorkRoot | Out-Null
 
@@ -49,7 +107,11 @@ try {
     # Copy fixture files into isolated temp workspace so source files/timestamps are untouched
     Copy-Item (Join-Path $SuiteDir "Oh") (Join-Path $WorkRoot "Oh") -Recurse
     Copy-Item (Join-Path $SuiteDir "Sub") (Join-Path $WorkRoot "Sub") -Recurse
+    Copy-Item (Join-Path $SuiteDir "Cxx23") (Join-Path $WorkRoot "Cxx23") -Recurse
     Copy-Item (Join-Path $SuiteDir "main.cpp") (Join-Path $WorkRoot "main.cpp")
+
+    $CppCompiler = Find-CppCompiler
+    $ExeExt = if ($IsWin) { ".exe" } else { "" }
 
     # -------------------------------------------------------------------------
     # Test 1: Trailing-slash -gd, multi-dir -ohd, opinclude, -globmode, -printxml
@@ -58,13 +120,13 @@ try {
         Push-Location $WorkRoot
         try {
             $out = & $ExePath -printxml -globmode -verbose -force `
-                -ohd "Oh/" -ohd "Sub/Oh/" -d "." `
+                -ohd "Oh/" -ohd "Sub/Oh/" -d "." -d $DialectDir `
                 -gd "Generated/Suite/" -doh "Oh/TestDialect.doh" 2>&1
             $rc = $LASTEXITCODE
             Assert-True ($rc -eq 0) "Expected exit code 0, got $rc.`n$($out -join "`n")"
 
-            $oohIndex = [System.IO.File]::ReadAllText((Join-Path $WorkRoot "Generated\Suite\Generated.oohindex"))
-            $ocppIndex = [System.IO.File]::ReadAllText((Join-Path $WorkRoot "Generated\Suite\Generated.ocppindex"))
+            $oohIndex = [System.IO.File]::ReadAllText((Join-Path $WorkRoot "Generated/Suite/Generated.oohindex"))
+            $ocppIndex = [System.IO.File]::ReadAllText((Join-Path $WorkRoot "Generated/Suite/Generated.ocppindex"))
 
             Assert-True ($oohIndex.Contains('#ifndef __Generated_Suite_Generated_oohindex__')) "Header index guard mismatch"
             Assert-True ($ocppIndex.Contains('#ifndef __Generated_Suite_Generated_ocppindex__')) "Source index guard mismatch"
@@ -80,22 +142,22 @@ try {
             Assert-True ($ocppIndex.Contains('#include "Sub/Oh/Derived.oh.ocpp"')) "Missing Sub/Oh/Derived.oh.ocpp in source index"
 
             # Check generated .ooh file paths, include guards, #include, and #line depth tags
-            $derivedOoh = [System.IO.File]::ReadAllText((Join-Path $WorkRoot "Generated\Suite\Sub\Oh\Derived.oh.ooh"))
+            $derivedOoh = [System.IO.File]::ReadAllText((Join-Path $WorkRoot "Generated/Suite/Sub/Oh/Derived.oh.ooh"))
             Assert-True ($derivedOoh.Contains('File:          Generated/Suite/Sub/Oh/Derived.oh.ooh')) "Derived.oh.ooh File banner mismatch"
             Assert-True ($derivedOoh.Contains('#ifndef __GENERATED_SUITE_SUB_OH_DERIVED_OH_OOH__HEADING')) "Derived.oh.ooh guard mismatch"
             Assert-True ($derivedOoh.Contains('#include "Generated/Suite/Oh/Base.oh.ooh"')) "opinclude generated path mismatch"
             Assert-True ($derivedOoh -match '#line 1 "[^"\\]+/Sub/Oh/Derived\.oh"//\[2,4\]') "Derived.oh.ooh #line path or [2,4] depth mismatch"
 
-            $baseOoh = [System.IO.File]::ReadAllText((Join-Path $WorkRoot "Generated\Suite\Oh\Base.oh.ooh"))
+            $baseOoh = [System.IO.File]::ReadAllText((Join-Path $WorkRoot "Generated/Suite/Oh/Base.oh.ooh"))
             Assert-True ($baseOoh -match '#line 1 "[^"\\]+/Oh/Base\.oh"//\[2,3\]') "Base.oh.ooh #line path or [2,3] depth mismatch"
 
             # Check .depend uses forward slashes
-            $derivedDepend = [System.IO.File]::ReadAllText((Join-Path $WorkRoot "Generated\Suite\Sub\Oh\Derived.oh.depend"))
+            $derivedDepend = [System.IO.File]::ReadAllText((Join-Path $WorkRoot "Generated/Suite/Sub/Oh/Derived.oh.depend"))
             Assert-True ($derivedDepend.Contains("Oh/Base.oh")) "Derived.oh.depend missing Oh/Base.oh"
             Assert-True (!$derivedDepend.Contains('\')) "Derived.oh.depend must not contain backslashes"
 
             # Check XML stylesheet URI uses forward slashes and no double Css//
-            $xmlHead = ([System.IO.File]::ReadAllLines((Join-Path $WorkRoot "Generated\Suite\Sub\Oh\Derived.oh.xml")) | Select-Object -First 6) -join "`n"
+            $xmlHead = ([System.IO.File]::ReadAllLines((Join-Path $WorkRoot "Generated/Suite/Sub/Oh/Derived.oh.xml")) | Select-Object -First 6) -join "`n"
             Assert-True ($xmlHead -match 'file://[^"<\r\n]+/Css/visualize\.xsl') "XML stylesheet URI mismatch"
             Assert-True (!($xmlHead -match 'file://[^"<\r\n]*\\')) "XML file:// URI must not contain backslashes"
             Assert-True (!$xmlHead.Contains('Css//')) "XML file:// URI must not contain Css//"
@@ -108,21 +170,15 @@ try {
     # -------------------------------------------------------------------------
     # Test 2: Compile and execute generated C++ reflection harness
     # -------------------------------------------------------------------------
-    $clCmd = Get-Command cl.exe -ErrorAction SilentlyContinue
-    if ($clCmd -or $RequireCppCompile) {
+    if ($CppCompiler -or $RequireCppCompile) {
         Invoke-TestCase "Compile and run C++ harness against generated files" {
-            Assert-True ($null -ne $clCmd) "cl.exe not found in PATH"
+            Assert-True ($null -ne $CppCompiler) "C++ compiler not found in PATH"
             Push-Location $WorkRoot
             try {
-                $testExe = Join-Path $WorkRoot "suite_harness.exe"
-                $clOut = & cl.exe /nologo /EHsc /I . /I "Generated/Suite" main.cpp "/Fe:$testExe" 2>&1
-                $clRc = $LASTEXITCODE
-                Assert-True ($clRc -eq 0) "cl.exe failed (exit $clRc):`n$($clOut -join "`n")"
-
-                $runOut = & $testExe 2>&1
-                $runRc = $LASTEXITCODE
-                Assert-True ($runRc -eq 0) "Generated C++ test binary failed (exit $runRc):`n$($runOut -join "`n")"
-                Assert-True (($runOut -join "`n").Contains("opC++ generated reflection test passed")) "Unexpected test binary output"
+                $testExe = Join-Path $WorkRoot ("suite_harness" + $ExeExt)
+                Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "main.cpp" -OutExe $testExe `
+                    -IncludeDirs @(".", "Generated/Suite") -Standard "c++20" `
+                    -ExpectedOutput "opC++ generated reflection test passed"
             }
             finally {
                 Pop-Location
@@ -130,7 +186,7 @@ try {
         }
     }
     else {
-        Write-Host "  [SKIP] Compile and run C++ harness (cl.exe not in PATH; run from VS DevCmd or pass -RequireCppCompile)"
+        Write-Host "  [SKIP] Compile and run C++ harness (no C++ compiler in PATH; pass -RequireCppCompile to enforce)"
     }
 
     # -------------------------------------------------------------------------
@@ -143,13 +199,13 @@ try {
             Set-Content $depFile "v1"
 
             # Initial build with -dependencies
-            $out1 = & $ExePath -globmode -verbose -ohd "Oh/" -ohd "Sub/Oh/" -d "." `
+            $out1 = & $ExePath -globmode -verbose -ohd "Oh/" -ohd "Sub/Oh/" -d "." -d $DialectDir `
                 -gd "Generated/Incr/" -doh "Oh/TestDialect.doh" -dependencies "project.dep" 2>&1
             Assert-True ($LASTEXITCODE -eq 0) "Initial incremental build failed"
             Assert-True (Test-Path "Generated/Incr/project.dep.target") "Missing dependency .target file"
 
             # Second run without -force should skip recompiling and skip globbing
-            $out2 = (& $ExePath -globmode -verbose -ohd "Oh/" -ohd "Sub/Oh/" -d "." `
+            $out2 = (& $ExePath -globmode -verbose -ohd "Oh/" -ohd "Sub/Oh/" -d "." -d $DialectDir `
                 -gd "Generated/Incr/" -doh "Oh/TestDialect.doh" -dependencies "project.dep" 2>&1) -join "`n"
             Assert-True ($LASTEXITCODE -eq 0) "Second incremental build failed"
             Assert-True ($out2.Contains("oohindex up to date, skipping")) "Expected oohindex to be skipped when up to date"
@@ -158,7 +214,7 @@ try {
             # Touching -dependencies file forces recompile
             Start-Sleep -Milliseconds 1100
             Set-Content $depFile "v2"
-            $out3 = (& $ExePath -globmode -verbose -ohd "Oh/" -ohd "Sub/Oh/" -d "." `
+            $out3 = (& $ExePath -globmode -verbose -ohd "Oh/" -ohd "Sub/Oh/" -d "." -d $DialectDir `
                 -gd "Generated/Incr/" -doh "Oh/TestDialect.doh" -dependencies "project.dep" 2>&1) -join "`n"
             Assert-True ($LASTEXITCODE -eq 0) "Dependency-triggered rebuild failed"
             Assert-True ($out3.Contains("Dependency is out of date, forcing recompile")) "Expected dependency rebuild notice"
@@ -166,13 +222,13 @@ try {
             # Touching included Oh/Base.oh triggers rebuild of Sub/Oh/Derived.oh via .depend
             Start-Sleep -Milliseconds 1100
             (Get-Item "Oh/Base.oh").LastWriteTime = Get-Date
-            $out4 = (& $ExePath -globmode -verbose -ohd "Oh/" -ohd "Sub/Oh/" -d "." `
+            $out4 = (& $ExePath -globmode -verbose -ohd "Oh/" -ohd "Sub/Oh/" -d "." -d $DialectDir `
                 -gd "Generated/Incr/" -doh "Oh/TestDialect.doh" -dependencies "project.dep" 2>&1) -join "`n"
             Assert-True ($LASTEXITCODE -eq 0) "Included-file rebuild failed"
             Assert-True ($out4.Contains("Compiling Sub/Oh/Derived.oh")) "Expected Derived.oh to rebuild when included Base.oh changed"
 
             # -clean removes generated files, indexes, and target
-            $out5 = & $ExePath -clean -ohd "Oh/" -ohd "Sub/Oh/" -d "." `
+            $out5 = & $ExePath -clean -ohd "Oh/" -ohd "Sub/Oh/" -d "." -d $DialectDir `
                 -gd "Generated/Incr/" -doh "Oh/TestDialect.doh" -dependencies "project.dep" 2>&1
             Assert-True ($LASTEXITCODE -eq 0) "-clean failed"
             Assert-True (!(Test-Path "Generated/Incr/Generated.oohindex")) "-clean did not remove Generated.oohindex"
@@ -197,27 +253,27 @@ try {
         Push-Location $defaultDir
         try {
             # Default -gd (omitted -> "Generated/")
-            $out = & $ExePath -globmode -ohd "Oh/" -ohd "Sub/Oh/" -d "." -doh "Oh/TestDialect.doh" -force 2>&1
+            $out = & $ExePath -globmode -ohd "Oh/" -ohd "Sub/Oh/" -d "." -d $DialectDir -doh "Oh/TestDialect.doh" -force 2>&1
             Assert-True ($LASTEXITCODE -eq 0) "Default -gd failed"
-            $idx = [System.IO.File]::ReadAllText((Join-Path $defaultDir "Generated\Generated.oohindex"))
+            $idx = [System.IO.File]::ReadAllText((Join-Path $defaultDir "Generated/Generated.oohindex"))
             Assert-True ($idx.Contains('#include "Oh/Base.oh.ooh"')) "Default -gd index missing Oh/Base.oh.ooh"
             Assert-True ($idx.Contains('#include "Sub/Oh/Derived.oh.ooh"')) "Default -gd index missing Sub/Oh/Derived.oh.ooh"
             Assert-True (!$idx.Contains('\')) "Default -gd index must not contain backslashes"
 
             # -gd "./GenDot/"
-            $out2 = & $ExePath -globmode -ohd "Oh/" -ohd "Sub/Oh/" -d "." -gd "./GenDot/" -doh "Oh/TestDialect.doh" -force 2>&1
+            $out2 = & $ExePath -globmode -ohd "Oh/" -ohd "Sub/Oh/" -d "." -d $DialectDir -gd "./GenDot/" -doh "Oh/TestDialect.doh" -force 2>&1
             Assert-True ($LASTEXITCODE -eq 0) "-gd ./GenDot/ failed"
-            $idx2 = [System.IO.File]::ReadAllText((Join-Path $defaultDir "GenDot\Generated.oohindex"))
+            $idx2 = [System.IO.File]::ReadAllText((Join-Path $defaultDir "GenDot/Generated.oohindex"))
             Assert-True ($idx2.Contains('#include "Oh/Base.oh.ooh"')) "./GenDot/ index missing Oh/Base.oh.ooh"
 
             # -gd "."
             $dotOnly = Join-Path $WorkRoot "DotOnly"
             New-Item -ItemType Directory -Path $dotOnly | Out-Null
-            Copy-Item (Join-Path $WorkRoot "Oh\Base.oh") (Join-Path $dotOnly "Base.oh")
-            Copy-Item (Join-Path $WorkRoot "Oh\TestDialect.doh") (Join-Path $dotOnly "TestDialect.doh")
+            Copy-Item (Join-Path $WorkRoot "Oh/Base.oh") (Join-Path $dotOnly "Base.oh")
+            Copy-Item (Join-Path $WorkRoot "Oh/TestDialect.doh") (Join-Path $dotOnly "TestDialect.doh")
             Push-Location $dotOnly
             try {
-                $out3 = & $ExePath -globmode -oh "Base.oh" -gd "." -doh "TestDialect.doh" -force 2>&1
+                $out3 = & $ExePath -globmode -oh "Base.oh" -d $DialectDir -gd "." -doh "TestDialect.doh" -force 2>&1
                 Assert-True ($LASTEXITCODE -eq 0) "-gd . failed"
                 $idx3 = [System.IO.File]::ReadAllText((Join-Path $dotOnly "Generated.oohindex"))
                 Assert-True ($idx3.Contains('#include "Base.oh.ooh"')) "-gd . index missing Base.oh.ooh"
@@ -232,19 +288,35 @@ try {
     }
 
     # -------------------------------------------------------------------------
-    # Test 5: Parent-relative ../ paths (ToGeneratedPath <-> FromGeneratedPath)
+    # Test 5: Parent-relative ../ paths (ToGeneratedPath <-> FromGeneratedPath + Globber #include)
     # -------------------------------------------------------------------------
-    Invoke-TestCase "Parent-relative ../ input paths and globbing round-trip" {
+    Invoke-TestCase "Parent-relative ../ input paths, globbing round-trip, and valid #include" {
         Push-Location (Join-Path $WorkRoot "Sub")
         try {
-            $out = & $ExePath -globmode -oh "../Oh/Base.oh" -doh "../Oh/TestDialect.doh" -gd "Generated/Parent/" -force 2>&1
+            $out = & $ExePath -globmode -oh "../Oh/Base.oh" -d $DialectDir -doh "../Oh/TestDialect.doh" -gd "Generated/Parent/" -force 2>&1
             Assert-True ($LASTEXITCODE -eq 0) "Parent-relative build failed"
             Assert-True (Test-Path "Generated/Parent/_/Oh/Base.oh.ooh") "Expected _/Oh/Base.oh.ooh output path"
 
-            $idx = [System.IO.File]::ReadAllText((Join-Path $WorkRoot "Sub\Generated\Parent\Generated.oohindex"))
+            $idx = [System.IO.File]::ReadAllText((Join-Path $WorkRoot "Sub/Generated/Parent/Generated.oohindex"))
+            $srcIdx = [System.IO.File]::ReadAllText((Join-Path $WorkRoot "Sub/Generated/Parent/Generated.ocppindex"))
             Assert-True ($idx.Contains('#include "_/Oh/TestDialect.doh.ooh"')) "Missing dialect _/ include in parent-relative index"
+            Assert-True ($idx.Contains('#include "_/Oh/Base.oh.ooh"')) "Expected _/Oh/Base.oh.ooh include in parent-relative header index"
+            Assert-True ($srcIdx.Contains('#include "_/Oh/Base.oh.ocpp"')) "Expected _/Oh/Base.oh.ocpp include in parent-relative source index"
             Assert-True ($idx.Contains('OPCOMPILING_OOH_HEADING(../Oh/Base.oh)')) "Globber failed to round-trip _/ back to ../Oh/Base.oh"
             Assert-True (!$idx.Contains('\')) "Parent-relative index must not contain backslashes"
+
+            if ($CppCompiler) {
+                $parentCpp = Join-Path $WorkRoot "Sub/parent_check.cpp"
+                @'
+#include "Generated/Parent/Generated.oohindex"
+#include "Generated/Parent/Generated.ocppindex"
+#include <iostream>
+int main() { Vec2 v; v.x = 42.0f; std::cout << "PARENT_GLOB_OK:" << (int)v.x << std::endl; return 0; }
+'@ | Set-Content $parentCpp
+                $parentExe = Join-Path $WorkRoot ("Sub/parent_check" + $ExeExt)
+                Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile $parentCpp -OutExe $parentExe `
+                    -IncludeDirs @(".", "Generated/Parent") -Standard "c++20" -ExpectedOutput "PARENT_GLOB_OK:42"
+            }
         }
         finally {
             Pop-Location
@@ -255,16 +327,48 @@ try {
     # Test 6: Regex modifier validation and normalized error paths
     # -------------------------------------------------------------------------
     Invoke-TestCase "Regex modifier rejection and normalized error path output" {
-        $badOh = Join-Path $WorkRoot "Oh\BadModifier.oh"
+        $badOh = Join-Path $WorkRoot "Oh/BadModifier.oh"
         Set-Content $badOh "opclass Bad { tag(123invalid) int x; };"
 
         Push-Location (Join-Path $WorkRoot "Sub")
         try {
-            $errOut = (& $ExePath -oh "../Oh/BadModifier.oh" -doh "../Oh/TestDialect.doh" -gd "Generated/Err/" -force 2>&1) -join "`n"
+            $errOut = (& $ExePath -oh "../Oh/BadModifier.oh" -d $DialectDir -doh "../Oh/TestDialect.doh" -gd "Generated/Err/" -force 2>&1) -join "`n"
             $rc = $LASTEXITCODE
             Assert-True ($rc -ne 0) "Expected non-zero exit code for invalid regex modifier value"
-            $expectedPath = Join-Path $WorkRoot "Oh\BadModifier.oh"
-            Assert-True ($errOut.Contains("$expectedPath(1) : error :")) "Expected normalized native error path '$expectedPath(1) : error :' in:`n$errOut"
+            $expectedPath = (Resolve-Path $badOh).Path
+            $altPath = $expectedPath.Replace('\', '/')
+            Assert-True ($errOut.Contains("$expectedPath(1) : error :") -or $errOut.Contains("$altPath(1) : error :")) `
+                "Expected normalized error path '$expectedPath(1) : error :' in:`n$errOut"
+        }
+        finally {
+            Pop-Location
+        }
+    }
+
+    # -------------------------------------------------------------------------
+    # Test 7: C++11-C++23 header syntax + modernized opc++ dialect & STL reflection
+    # -------------------------------------------------------------------------
+    Invoke-TestCase "C++11-C++23 header syntax, standard opc++ dialect, and extended STL reflection" {
+        Push-Location $WorkRoot
+        try {
+            $out1 = & $ExePath -ohd "Cxx23" -gd "Generated/Cxx23" -d $DialectDir -doh "opc++dialect.doh" -force 2>&1
+            Assert-True ($LASTEXITCODE -eq 0) "C++23 opcplusplus compile failed (exit $LASTEXITCODE):`n$($out1 -join "`n")"
+
+            $out2 = & $ExePath -globmode -gd "Generated/Cxx23" -d $DialectDir -doh "opc++dialect.doh" -force 2>&1
+            Assert-True ($LASTEXITCODE -eq 0) "C++23 opcplusplus globmode failed (exit $LASTEXITCODE):`n$($out2 -join "`n")"
+
+            if ($CppCompiler -or $RequireCppCompile) {
+                Assert-True ($null -ne $CppCompiler) "C++ compiler not found in PATH"
+                $exe20 = Join-Path $WorkRoot ("cxx23_test_20" + $ExeExt)
+                Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "Cxx23/main.cpp" -OutExe $exe20 `
+                    -IncludeDirs @(".", "Generated/Cxx23") -Standard "c++20" `
+                    -ExpectedOutput "opC++ C++23 and STL reflection test passed"
+
+                $exe23 = Join-Path $WorkRoot ("cxx23_test_23" + $ExeExt)
+                Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "Cxx23/main.cpp" -OutExe $exe23 `
+                    -IncludeDirs @(".", "Generated/Cxx23") -Standard "c++23" `
+                    -ExpectedOutput "opC++ C++23 and STL reflection test passed"
+            }
         }
         finally {
             Pop-Location

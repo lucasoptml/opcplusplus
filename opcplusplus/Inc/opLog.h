@@ -14,7 +14,7 @@
 //we only add includes to headers that
 //can be independently included
 #include <iostream>
-#include "opSTL.h"
+#include "opstl.h"
 #include <File.h>
 
 //errors?

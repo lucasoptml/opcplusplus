@@ -546,6 +546,32 @@ inline bool UsingStatements<Parent>::FindUsingStatements()
 	INSPECT_END;
 }
 
+template<class Parent>
+inline bool interfaces::StaticAssertStatements<Parent>::Parse()
+{
+	PARSE_START;
+	{
+		FindStaticAssertStatements();
+	}
+	PARSE_END;
+}
+
+template<class Parent>
+inline bool StaticAssertStatements<Parent>::FindStaticAssertStatements()
+{
+	INSPECT_START(G_STATIC_ASSERT_STATEMENT);
+	{
+		if (opNode::PeekStart(G_STATIC_ASSERT))
+		{
+			stacked<StaticAssertStatementNode> newNode = opNode::PushUntilEnd<StaticAssertStatementNode>();
+
+			this->SetInnerStatement(*newNode);
+			opNode::AppendNode(newNode);
+		}
+	}
+	INSPECT_END;
+}
+
 //
 // NullStatements
 //

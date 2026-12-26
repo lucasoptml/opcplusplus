@@ -47,7 +47,7 @@ inline bool paths_match(const path& a, const path& b)
 	if(a == b)
 		return true;
 
-#ifdef WIN32
+#if defined(WIN32) || defined(_WIN32)
 	//case insensitive comparison for windows
 	opString astring = opString(a.generic_string()).ToLower();
 	opString bstring = opString(b.generic_string()).ToLower();

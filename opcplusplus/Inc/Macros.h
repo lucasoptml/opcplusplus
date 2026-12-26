@@ -178,8 +178,16 @@ AlterContext newcontext(opNode::GetId(),this);	\
 	AlterContext newcontext(t,this);				\
 	this->ResetPosition();							\
 	bool done = false;								\
+	size_t _opcpp_loop_iters = 0;					\
+	const size_t _opcpp_loop_max = 1000000;			\
 	while(!done)									\
 		{											\
+			if (++_opcpp_loop_iters > _opcpp_loop_max)	\
+			{											\
+				opError::MessageError(this, "Internal parser error: exceeded maximum loop iterations."); \
+				done = true;								\
+				break;										\
+			}											\
 			ExceptionCatchHandler exceptionhandler; \
 			try										\
 			{

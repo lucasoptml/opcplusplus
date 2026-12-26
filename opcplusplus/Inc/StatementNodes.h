@@ -325,7 +325,8 @@ private:
 //NOTE:	statement node is the wrapping node for figuring out 
 //		a ton of different statements
 
-typedef UsingStatements<
+typedef StaticAssertStatements<
+		UsingStatements<
 		NullStatements<
 		FuncPointerStatements<
 		FuncPrototypeStatements<
@@ -333,7 +334,7 @@ typedef UsingStatements<
 		DestructorPrototypeStatements<
 		DataStatements<
 		StatementNodeBase
-		> > > > > > > 
+		> > > > > > > >
 		StatementNodeParent;
 
 class StatementNode : public StatementNodeParent
@@ -961,6 +962,38 @@ private:
 };
 
 ///
+/// StaticAssertStatementNode
+///
+
+class StaticAssertStatementNode : public StatementModifierlessBase
+{
+public:
+	DECLARE_NODE(StaticAssertStatementNode,StatementModifierlessBase,G_STATIC_ASSERT_STATEMENT);
+
+	void Init()
+	{
+		StaticAssert = NULL;
+	}
+
+	StaticAssertNode* GetStaticAssert()
+	{
+		return StaticAssert;
+	}
+
+	void PrintNode(opFileStream& stream)
+	{
+		PrintTransformed(stream.header.body);
+	}
+
+	bool Parse();
+
+	opString ErrorName() { return "static_assert(...);"; }
+
+private:
+	StaticAssertNode* StaticAssert;
+};
+
+///
 /// TypedefStatementNode
 ///
 
@@ -1112,7 +1145,7 @@ public:
 
 	virtual void CheckModifiers()
 	{
-		modifiers->AllowOnly(T_PUBLIC,T_PRIVATE,T_PROTECTED,G_CPLUSPLUS);
+		modifiers->AllowOnly({T_PUBLIC,T_PRIVATE,T_PROTECTED,G_CPLUSPLUS,G_CXX_ATTRIBUTE,T_STATIC,T_INLINE,T_CONSTEXPR,T_CONSTEVAL,T_EXPLICIT});
 	}
 
 	virtual void RegisterAutoModifiers() {}
@@ -1309,7 +1342,11 @@ public:
 		Name	  = NULL;
 		Type	  = NULL;
 		Bits	  = NULL;
+		bVariadic = false;
 	}
+
+	void SetVariadic(bool v) { bVariadic = v; }
+	bool IsVariadic() const { return bVariadic; }
 
 	void SetName(opNode* name)
 	{
@@ -1354,12 +1391,17 @@ public:
 
 	void CloneNode(DataDeclarationNode* node)
 	{
-		stacked<opNode> name = Name->CloneGeneric();
 		stacked<opNode> type = Type->CloneGeneric();
-		node->SetName(*name);
 		node->SetType(*type);
+		node->SetVariadic(bVariadic);
 		node->AppendNode(type);
-		node->AppendNode(name);
+
+		if(Name)
+		{
+			stacked<opNode> name = Name->CloneGeneric();
+			node->SetName(*name);
+			node->AppendNode(name);
+		}
 
 		if(Bits)
 		{
@@ -1377,6 +1419,7 @@ public:
 	opNode*		   Name;
 	opNode*		   Type;
 	DataBitsNode*  Bits;
+	bool           bVariadic;
 };
 
 ///
@@ -1388,8 +1431,17 @@ class DataInitializationNode : public opNode
 public:
 	DECLARE_NODE(DataInitializationNode,opNode,G_DATA_INITIALIZATION);
 
-	void CloneNode(opNode* newnode)
+	void Init()
 	{
+		bBraceInit = false;
+	}
+
+	void SetBraceInit(bool v) { bBraceInit = v; }
+	bool IsBraceInit() const { return bBraceInit; }
+
+	void CloneNode(DataInitializationNode* newnode)
+	{
+		newnode->SetBraceInit(bBraceInit);
 		CloneChildren(newnode);
 	}
 
@@ -1404,6 +1456,9 @@ public:
 	{
 		PrintStringChildren(s);
 	}
+
+private:
+	bool bBraceInit;
 };
 
 ///
@@ -1424,6 +1479,11 @@ public:
 	void SetDeclaration(DataDeclarationNode* node)
 	{
 		Declaration = node;
+	}
+
+	DataDeclarationNode* GetDeclaration()
+	{
+		return Declaration;
 	}
 
 	void SetInitialization(DataInitializationNode* node)

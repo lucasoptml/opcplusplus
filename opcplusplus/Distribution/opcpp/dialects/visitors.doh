@@ -33,22 +33,32 @@ namespace opcpp
 				struct text_info;
 					struct string_info;
 					struct wstring_info;
+					struct string_view_info;
 				struct bytes_info;
 		struct enum_info;
 		struct array_info;
+			struct std_array_info;
 		struct container_info;
 			struct value_container_info;	
 				struct vector_info;
 				struct set_info;
 				struct multiset_info;
+				struct unordered_set_info;
+				struct unordered_multiset_info;
 				struct deque_info;
 				struct list_info;
 			struct key_container_info;
 				struct map_info;
 				struct multimap_info;
+				struct unordered_map_info;
+				struct unordered_multimap_info;
 		struct class_info;
 		struct struct_info;
 		struct pointer_info;
+		struct smart_pointer_info;
+			struct unique_ptr_info;
+			struct shared_ptr_info;
+		struct optional_info;
 		struct reference_info;
 		struct pair_info;
 		struct unknown_info;
@@ -64,9 +74,11 @@ namespace opcpp
 				using opcpp::accessors::text_info;
 					using opcpp::accessors::string_info;
 					using opcpp::accessors::wstring_info;
+					using opcpp::accessors::string_view_info;
 				using opcpp::accessors::bool_info;
 				using opcpp::accessors::bytes_info;
 			using opcpp::accessors::array_info;
+				using opcpp::accessors::std_array_info;
 			using opcpp::accessors::container_info;
 				using opcpp::accessors::value_container_info;
 					using opcpp::accessors::vector_info;
@@ -74,13 +86,21 @@ namespace opcpp
 					using opcpp::accessors::list_info;
 					using opcpp::accessors::set_info;
 					using opcpp::accessors::multiset_info;
+					using opcpp::accessors::unordered_set_info;
+					using opcpp::accessors::unordered_multiset_info;
 				using opcpp::accessors::key_container_info;
 					using opcpp::accessors::map_info;
 					using opcpp::accessors::multimap_info;
+					using opcpp::accessors::unordered_map_info;
+					using opcpp::accessors::unordered_multimap_info;
 			using opcpp::accessors::class_info;
 			using opcpp::accessors::struct_info;
 			using opcpp::accessors::enum_info;
 			using opcpp::accessors::pointer_info;
+			using opcpp::accessors::smart_pointer_info;
+				using opcpp::accessors::unique_ptr_info;
+				using opcpp::accessors::shared_ptr_info;
+			using opcpp::accessors::optional_info;
 			using opcpp::accessors::reference_info;
 			using opcpp::accessors::pair_info;
 			using opcpp::accessors::unknown_info;
@@ -196,6 +216,11 @@ namespace opcpp
 							visit((text_info&)info);
 						}
 
+						virtual void visit(string_view_info& info)
+						{
+							visit((text_info&)info);
+						}
+
 					///
 					/// \brief Visit a bool.
 					///
@@ -225,6 +250,11 @@ namespace opcpp
 				{
 					visit((member_info&)info);
 				}
+
+					virtual void visit(std_array_info& info)
+					{
+						visit((array_info&)info);
+					}
 
 				///
 				/// \brief Visit an stl container of data.
@@ -303,6 +333,16 @@ namespace opcpp
 							visit((value_container_info&)info);
 						}
 
+						virtual void visit(unordered_set_info& info)
+						{
+							visit((value_container_info&)info);
+						}
+
+						virtual void visit(unordered_multiset_info& info)
+						{
+							visit((value_container_info&)info);
+						}
+
 					///
 					/// \brief Visit a key/value stl container of data.
 					/// 
@@ -333,6 +373,16 @@ namespace opcpp
 						/// If not caught, forwards to the key_container_info overload.
 						///
 						virtual void visit(multimap_info& info)
+						{
+							visit((key_container_info&)info);
+						}
+
+						virtual void visit(unordered_map_info& info)
+						{
+							visit((key_container_info&)info);
+						}
+
+						virtual void visit(unordered_multimap_info& info)
 						{
 							visit((key_container_info&)info);
 						}
@@ -373,6 +423,26 @@ namespace opcpp
 				/// If not caught, forwards to the member_info overload.
 				///
 				virtual void visit(pointer_info& info)
+				{
+					visit((member_info&)info);
+				}
+
+				virtual void visit(smart_pointer_info& info)
+				{
+					visit((member_info&)info);
+				}
+
+					virtual void visit(unique_ptr_info& info)
+					{
+						visit((smart_pointer_info&)info);
+					}
+
+					virtual void visit(shared_ptr_info& info)
+					{
+						visit((smart_pointer_info&)info);
+					}
+
+				virtual void visit(optional_info& info)
 				{
 					visit((member_info&)info);
 				}

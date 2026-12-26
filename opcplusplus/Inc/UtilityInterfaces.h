@@ -191,7 +191,7 @@ class UnInlineSupport : public Parent
 	bool GetInlineMode()
 	{
 		//if inline, then inline
-		bool binline = this->HasModifier(T_INLINE);
+		bool binline = this->HasModifier(T_INLINE) || this->HasModifier(T_CONSTEXPR) || this->HasModifier(T_CONSTEVAL);
 
 		//if uninline, then uninline
 		bool buninline = this->HasModifier(T_UNINLINE);

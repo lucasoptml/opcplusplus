@@ -348,7 +348,7 @@ opmacro add_fields(category_name)
 		}
 	}
 
-	note category_name::sourceheading::field_start(alt_namespace_start,alt_class_name)
+	note category_name::sourceheading::field_start(scope,class_name,alt_namespace_start,alt_class_name)
 	{
 		namespace opcpp
 		+{}
@@ -364,6 +364,7 @@ opmacro add_fields(category_name)
 		using ::opcpp::base::visitor_base;
 		using ::opcpp::base::class_base;
 		using ::opcpp::metafunction::wraptype;
+		using scope::class_name;
 	}
 
 	note category_name::sourceheading::fields::mapping(scope,class_name,member_name,data_type,data_full_type,alt_class_name)

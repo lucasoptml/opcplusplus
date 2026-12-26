@@ -16,6 +16,13 @@ namespace opcpp
 	namespace metafunction
 	{
 		//Conditional IF /Then / Else metafunction
+	#ifdef OPCPP_CXX11
+		template<bool Condition, class Then, class Else>
+		struct IF
+		{
+			typedef typename std::conditional<Condition, Then, Else>::type RET;
+		};
+	#else
 		template<bool Condition, class Then, class Else>
 		struct IF
 		{
@@ -27,6 +34,7 @@ namespace opcpp
 		{
 			typedef Else RET;
 		};
+	#endif
 
 		//Special product metafunction (1 or 2 args)
 		template<int x, int y = 1>
@@ -288,6 +296,25 @@ namespace opcpp
 
 
 		//is a type a pointer?
+	#ifdef OPCPP_CXX11
+		template<class type>
+		struct is_pointer
+		{
+			enum { value = std::is_pointer<type>::value };
+		};
+
+		template<class t>
+		struct remove_pointer
+		{
+			typedef typename std::remove_pointer<t>::type type;
+		};
+
+		template<class t>
+		struct remove_cv
+		{
+			typedef typename std::remove_cv<t>::type type;
+		};
+	#else
 		template<class type>
 		struct is_pointer
 		{
@@ -354,6 +381,7 @@ namespace opcpp
 		{
 			typedef t type;
 		};
+	#endif
 
 		template<class t>
 		struct pointer_from_void

@@ -76,6 +76,11 @@ namespace opcpp
 			{
 			}
 
+		#ifdef OPCPP_CXX20
+			auto operator<=>(const struct_base&) const = default;
+			bool operator==(const struct_base&) const = default;
+		#endif
+
 			//extensionpoint for struct_base
 			extensionpoint struct_base_body
 		};

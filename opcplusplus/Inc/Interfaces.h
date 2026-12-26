@@ -69,6 +69,19 @@ public:
 };
 
 ///==========================================
+/// C++11-23 Attributes / alignas / decltype / static_assert
+///==========================================
+
+template<class Parent>
+class CXXAttributes : public Parent
+{
+public:
+	IMPLEMENTS_INTERFACE(CXXAttributes)
+
+	void FindCXXAttributes();
+};
+
+///==========================================
 /// Blocks interface
 ///==========================================
 
