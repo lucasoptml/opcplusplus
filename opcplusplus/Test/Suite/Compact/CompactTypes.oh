@@ -1,8 +1,24 @@
 #include <string>
 #include <vector>
+#include <list>
+#include <set>
 #include <unordered_map>
 #include <optional>
 #include <array>
+#include <utility>
+
+namespace suite::compact
+{
+	// Plain non-opstruct math type opted into POD serialization via OPCPP_DECLARE_POD_SERIALIZABLE
+	struct CustomMathVec
+	{
+		float x = 0.0f;
+		float y = 0.0f;
+		float z = 0.0f;
+	};
+}
+
+OPCPP_DECLARE_POD_SERIALIZABLE(suite::compact::CustomMathVec)
 
 namespace suite::compact
 {
@@ -32,6 +48,37 @@ namespace suite::compact
 		Point3D(int x, int y, int z) : Point2D(x, y), Z(z) {}
 	};
 
+	// Has 3 bytes of compiler alignment padding: must NOT be marked is_pod_serializable
+	opstruct PaddedStruct
+	{
+	public:
+		unsigned char Tag = 0;
+		int Value = 0;
+
+		PaddedStruct() = default;
+		PaddedStruct(unsigned char t, int v) : Tag(t), Value(v) {}
+	};
+
+	// Has transient field: must NOT be marked is_pod_serializable
+	opstruct TransientStruct
+	{
+	public:
+		int Kept = 0;
+		transient int Ignored = 0;
+
+		TransientStruct() = default;
+	};
+
+	// Has native unreflected field: must NOT be marked is_pod_serializable
+	opstruct NativeFieldStruct
+	{
+	public:
+		int Reflected = 0;
+		native int Hidden = 99;
+
+		NativeFieldStruct() = default;
+	};
+
 	opclass ActorBase
 	{
 	public:
@@ -53,9 +100,17 @@ namespace suite::compact
 		bool IsAlive : 1;
 		bool IsHidden : 1;
 		int Scores[3]{10, 20, 30};
+		std::array<float, 3> Scale{1.0f, 2.0f, 3.0f};
 		std::vector<int> Inventory{7, 8, 9};
+		std::vector<suite::compact::Point3D> Trail;
+		std::vector<suite::compact::CustomMathVec> Normals;
+		std::vector<bool> Mask{true, false, true};
+		std::list<suite::compact::Point2D> PathPoints;
+		std::set<int> UniqueIds;
+		std::pair<int, std::string> TagPair{0, ""};
 		std::unordered_map<std::string, int> Stats{{"str", 12}, {"dex", 15}};
 		std::optional<int> Bonus = 42;
+		std::wstring WideTitle = L"Hero";
 		suite::compact::ActorBase* Target = nullptr;
 		suite::compact::Point2D* Waypoint = nullptr;
 

@@ -3,6 +3,7 @@
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <vector>
 
 #include "Generated/Compact/Generated.oohindex"
 #include "Generated/Compact/Generated.ocppindex"
@@ -12,8 +13,10 @@ int suite::compact::RefHolder::SharedCounter = 999;
 using namespace opcpp::accessors;
 using namespace opcpp::base;
 using namespace opcpp::casting;
+using namespace opcpp::direct;
 using namespace opcpp::fields;
 using namespace opcpp::registration;
+using namespace opcpp::visitors;
 
 struct CountingVisitor : public visitor_base
 {
@@ -69,9 +72,8 @@ struct CountingVisitor : public visitor_base
 	{
 		for (bool ok = info.begin(); ok; ok = info.increment())
 		{
-			int* p = info.get_inner()->cast<int>();
-			assert(p != nullptr);
-			arrSum += *p;
+			if (int* p = info.get_inner()->cast<int>())
+				arrSum += *p;
 		}
 	}
 };
@@ -81,91 +83,6 @@ struct BitMutator : public visitor_base
 	void visit(bool_info& info) override
 	{
 		info.get_bool() = !info.get_bool();
-	}
-};
-
-struct BinarySaveVisitor : public visitor_base
-{
-	std::ostream& out;
-	explicit BinarySaveVisitor(std::ostream& os) : out(os) {}
-
-	template<typename T>
-	void write_pod(const T& v) { out.write(reinterpret_cast<const char*>(&v), sizeof(T)); }
-
-	void visit(int_info& info) override { if (!info.is_transient()) write_pod(info.get_int()); }
-	void visit(float_info& info) override { if (!info.is_transient()) write_pod(info.get_float()); }
-	void visit(bool_info& info) override { if (!info.is_transient()) { unsigned char b = info.get_bool() ? 1 : 0; write_pod(b); } }
-	void visit(bytes_info& info) override { if (!info.is_transient()) out.write(static_cast<const char*>(info.address()), info.type_size()); }
-	void visit(string_info& info) override {
-		if (info.is_transient()) return;
-		const std::string& s = info.get_string();
-		size_t len = s.size();
-		write_pod(len);
-		if (len) out.write(s.data(), len);
-	}
-	void visit(enum_info& info) override {
-		if (info.is_transient()) return;
-		int v = 0;
-		assert(info.to_int(v));
-		write_pod(v);
-	}
-	void visit(struct_info& info) override { if (!info.is_transient()) info.visit_data_members(*this); }
-	void visit(array_info& info) override {
-		if (info.is_transient()) return;
-		for (bool ok = info.begin(); ok; ok = info.increment())
-			info.get_inner()->visit(*this);
-	}
-	void visit(vector_info& info) override {
-		if (info.is_transient()) return;
-		size_t n = info.size();
-		write_pod(n);
-		for (bool ok = info.begin(); ok; ok = info.increment())
-			info.get_inner()->visit(*this);
-	}
-};
-
-struct BinaryLoadVisitor : public visitor_base
-{
-	std::istream& in;
-	explicit BinaryLoadVisitor(std::istream& is) : in(is) {}
-
-	template<typename T>
-	void read_pod(T& v) { in.read(reinterpret_cast<char*>(&v), sizeof(T)); }
-
-	void visit(int_info& info) override { if (!info.is_transient()) read_pod(info.get_int()); }
-	void visit(float_info& info) override { if (!info.is_transient()) read_pod(info.get_float()); }
-	void visit(bool_info& info) override { if (!info.is_transient()) { unsigned char b = 0; read_pod(b); info.get_bool() = (b != 0); } }
-	void visit(bytes_info& info) override { if (!info.is_transient()) in.read(static_cast<char*>(info.address()), info.type_size()); }
-	void visit(string_info& info) override {
-		if (info.is_transient()) return;
-		size_t len = 0;
-		read_pod(len);
-		info.get_string().resize(len);
-		if (len) in.read(&info.get_string()[0], len);
-	}
-	void visit(enum_info& info) override {
-		if (info.is_transient()) return;
-		int v = 0;
-		read_pod(v);
-		assert(info.from_int(v));
-	}
-	void visit(struct_info& info) override { if (!info.is_transient()) info.visit_data_members(*this); }
-	void visit(array_info& info) override {
-		if (info.is_transient()) return;
-		for (bool ok = info.begin(); ok; ok = info.increment())
-			info.get_inner()->visit(*this);
-	}
-	void visit(vector_info& info) override {
-		if (info.is_transient()) return;
-		size_t n = 0;
-		read_pod(n);
-		info.clear();
-		info.reserve(n);
-		for (size_t i = 0; i < n; ++i)
-		{
-			assert(info.push_back_default());
-			info.get_inner()->visit(*this);
-		}
 	}
 };
 
@@ -195,14 +112,139 @@ struct PointerBindVisitor : public visitor_base
 	}
 };
 
+// Mock Beakiez opstream_buffer / ofstream_encrypted / opEngineLoadStream contracts
+struct MockOpStreamBuffer
+{
+	std::vector<char> data;
+	size_t pos = 0;
+
+	bool sputn(const char* src, std::streamsize s)
+	{
+		if (s > 0)
+		{
+			const size_t old = data.size();
+			data.resize(old + static_cast<size_t>(s));
+			std::memcpy(data.data() + old, src, static_cast<size_t>(s));
+		}
+		return true;
+	}
+
+	bool read(void* dst, std::streamsize s)
+	{
+		if (pos + static_cast<size_t>(s) > data.size())
+			return false;
+		if (s > 0)
+			std::memcpy(dst, data.data() + pos, static_cast<size_t>(s));
+		pos += static_cast<size_t>(s);
+		return true;
+	}
+};
+
+struct MockEncryptedOut
+{
+	MockOpStreamBuffer buf;
+	MockOpStreamBuffer* rdbuf() { return &buf; }
+};
+
+struct MockEngineLoadStream
+{
+	const std::vector<char>& data;
+	size_t pos = 0;
+	explicit MockEngineLoadStream(const std::vector<char>& d) : data(d) {}
+
+	void read(void* dst, size_t n)
+	{
+		assert(pos + n <= data.size());
+		if (n > 0)
+			std::memcpy(dst, data.data() + pos, n);
+		pos += n;
+	}
+};
+
+static suite::compact::Hero make_rich_hero()
+{
+	using namespace suite::compact;
+	Hero src;
+	src.Hp = 900;
+	src.Cache = 12345; // transient: must NOT overwrite dst
+	src.Name = "SavedHero";
+	src.Color = EColor::Color_Green;
+	src.Pos = Point3D(7, 8, 9);
+	src.Speed = 3.5f;
+	src.Flags = 0x12345678u;
+	src.IsAlive = false;
+	src.IsHidden = true;
+	src.Scores[0] = 100; src.Scores[1] = 200; src.Scores[2] = 300;
+	src.Scale = {4.25f, 5.5f, 6.75f};
+	src.Inventory = {42, 43, 44};
+	src.Trail = {Point3D(1, 2, 3), Point3D(4, 5, 6), Point3D(7, 8, 9)};
+	src.Normals = {{0.0f, 1.0f, 0.0f}, {1.0f, 0.0f, 0.0f}};
+	src.Mask = {true, false, true, true, false};
+	src.PathPoints = {Point2D(10, 20), Point2D(30, 40)};
+	src.UniqueIds = {3, 1, 9};
+	src.TagPair = {77, "boss"};
+	src.Stats = {{"str", 25}, {"int", 18}, {"vit", 30}};
+	src.Bonus = 999;
+	src.WideTitle = L"Champion";
+	src.SetSecret(808);
+	return src;
+}
+
+static void assert_hero_matches(const suite::compact::Hero& got, const suite::compact::Hero& exp)
+{
+	assert(got.Hp == exp.Hp);
+	assert(got.Cache == 0); // transient preserved default
+	assert(got.Name == exp.Name);
+	assert(got.Color == exp.Color);
+	assert(got.Pos.X == exp.Pos.X && got.Pos.Y == exp.Pos.Y && got.Pos.Z == exp.Pos.Z);
+	assert(got.Speed == exp.Speed);
+	assert(got.Flags == exp.Flags);
+	assert(got.IsAlive == exp.IsAlive && got.IsHidden == exp.IsHidden);
+	assert(got.Scores[0] == exp.Scores[0] && got.Scores[1] == exp.Scores[1] && got.Scores[2] == exp.Scores[2]);
+	assert(got.Scale == exp.Scale);
+	assert(got.Inventory == exp.Inventory);
+	assert(got.Trail.size() == exp.Trail.size());
+	for (size_t i = 0; i < exp.Trail.size(); ++i)
+		assert(got.Trail[i].X == exp.Trail[i].X && got.Trail[i].Y == exp.Trail[i].Y && got.Trail[i].Z == exp.Trail[i].Z);
+	assert(got.Normals.size() == exp.Normals.size());
+	for (size_t i = 0; i < exp.Normals.size(); ++i)
+		assert(got.Normals[i].x == exp.Normals[i].x && got.Normals[i].y == exp.Normals[i].y && got.Normals[i].z == exp.Normals[i].z);
+	assert(got.Mask == exp.Mask);
+	assert(got.PathPoints.size() == exp.PathPoints.size());
+	{
+		auto it1 = got.PathPoints.begin();
+		auto it2 = exp.PathPoints.begin();
+		for (; it1 != got.PathPoints.end(); ++it1, ++it2)
+			assert(it1->X == it2->X && it1->Y == it2->Y);
+	}
+	assert(got.UniqueIds == exp.UniqueIds);
+	assert(got.TagPair == exp.TagPair);
+	assert(got.Stats == exp.Stats);
+	assert(got.Bonus == exp.Bonus);
+	assert(got.WideTitle == exp.WideTitle);
+	assert(got.GetSecret() == exp.GetSecret());
+}
+
 int main()
 {
 	using namespace suite::compact;
 
-	// Verify cache-friendly compact data_field footprint
+	// 1. Verify cache-friendly compact data_field footprint (unchanged!)
 	static_assert(sizeof(data_field) <= (sizeof(void*) == 8 ? 32 : 24), "data_field must stay compact");
 
-	// Verify openum table-driven conversions & tracker
+	// 2. Verify compile-time POD auto-detection and safety exclusions
+	static_assert(opcpp::metadata::is_pod_serializable<int>::value == 1, "int must be POD");
+	static_assert(opcpp::metadata::is_pod_serializable<Point2D>::value == 1, "Point2D must be auto-detected POD");
+	static_assert(opcpp::metadata::is_pod_serializable<Point3D>::value == 1, "Point3D must be auto-detected POD");
+	static_assert(opcpp::metadata::is_pod_serializable<CustomMathVec>::value == 1, "CustomMathVec declared POD");
+	static_assert(opcpp::metadata::is_pod_serializable<std::array<float, 3>>::value == 1, "std::array<float,3> must be POD");
+	static_assert(opcpp::metadata::is_pod_serializable<PaddedStruct>::value == 0, "PaddedStruct must NOT leak padding as POD");
+	static_assert(opcpp::metadata::is_pod_serializable<TransientStruct>::value == 0, "TransientStruct must NOT be POD");
+	static_assert(opcpp::metadata::is_pod_serializable<NativeFieldStruct>::value == 0, "NativeFieldStruct must NOT be POD");
+	static_assert(opcpp::metadata::is_pod_serializable<Hero>::value == 0, "Hero class must NOT be POD");
+	static_assert(opcpp::metadata::is_pod_serializable<std::string>::value == 0, "std::string must NOT be POD");
+
+	// 3. Verify openum table-driven conversions & tracker
 	EColor c(EColor::Color_Green);
 	assert(c.to_int() == 2);
 	int iv = 0;
@@ -221,7 +263,7 @@ int main()
 	assert(enum_tracker::get_type("EColor") == &c.get_type());
 #endif
 
-	// Verify Hero reflection, bitfields, opreflect, transient, private fields, pointers
+	// 4. Verify Hero reflection, bitfields, opreflect, transient, private fields, pointers
 	Hero h;
 	h.Hp = 250;
 	h.Cache = 17;
@@ -239,7 +281,6 @@ int main()
 
 	CountingVisitor cv;
 	h.visit_data_members(cv);
-	// intSum = Hp(250) + Cache(17) + Pos.X(10) + Pos.Y(20) + Pos.Z(30) + Secret(321) = 648
 	assert(cv.intSum == 648);
 	assert(cv.bitTrueCount == 1);
 	assert(cv.structCount == 1);
@@ -257,12 +298,32 @@ int main()
 
 	// Verify contiguous indexed field access & class_tracker O(1)-by-ID lookup
 	class_type& heroType = h.get_type();
-	assert(heroType.get_field_count() == 16);
+	assert(heroType.get_field_count() == 24);
 	assert(heroType.get_field(100) == nullptr);
 	assert(class_tracker::get_type(heroType.get_id()) == &heroType);
 	assert(heroType.is_child_of(*get_class_type<ActorBase>::get()));
 	assert(class_cast<Hero>(static_cast<class_base*>(&h)) == &h);
 	assert(class_cast<ActorBase>(static_cast<class_base*>(&h)) == static_cast<ActorBase*>(&h));
+
+	// Verify structured opcpp::direct entry points & runtime type_base::get_direct_desc / is_pod
+	const type_desc* heroDesc = get_type_desc<Hero>();
+	const type_desc* p3Desc = get_type_desc<Point3D>();
+	const type_desc* padDesc = get_type_desc<PaddedStruct>();
+	assert(heroDesc != nullptr && heroDesc == heroType.get_direct_desc());
+	assert(heroDesc->is_class() && !heroDesc->is_pod() && heroDesc->is_serializable());
+	assert(p3Desc != nullptr && p3Desc == Point3D().get_type().get_direct_desc());
+	assert(p3Desc->is_struct() && p3Desc->is_pod() && Point3D().get_type().is_pod());
+	assert(padDesc != nullptr && !padDesc->is_pod() && !PaddedStruct().get_type().is_pod());
+
+	size_t directFieldCount = 0;
+	size_t directPodFieldCount = 0;
+	for_each_field(h, [&](const field_desc& fd, void*) {
+		++directFieldCount;
+		if (fd.is_pod())
+			++directPodFieldCount;
+	});
+	assert(directFieldCount == heroType.get_field_count());
+	assert(directPodFieldCount >= 5); // Hp, Cache, Pos, Speed, Flags, Scores, Scale, Secret
 
 	// Verify field->visit(class_base*) and field->get_value<T>
 	data_field* f0 = heroType.get_field((size_t)0);
@@ -294,9 +355,18 @@ int main()
 	data_field* secretField = heroType.get_field("Secret");
 	assert(secretField != nullptr && *secretField->get_value<int>(&h) == 321);
 	assert(p3Type.get_field("Z") != nullptr);
+
+	// Direct zero-virtual field lookup via opcpp::direct::find_field_ptr
+	int* directHp = find_field_ptr<int>(h, "actor_hp");
+	assert(directHp == &h.Hp && *directHp == 250);
+	*directHp = 260;
+	assert(h.Hp == 260);
+	assert(find_field_ptr<double>(h, "actor_hp") == nullptr); // mismatched size safely rejected
+	int* directSecret = find_field_ptr<int>(h, "Secret");
+	assert(directSecret != nullptr && *directSecret == 321);
 #endif
 
-	// Verify multiple-inheritance non-zero base_offset (MixedHero : PlainMixin, ActorBase)
+	// 5. Verify multiple-inheritance non-zero base_offset (MixedHero : PlainMixin, ActorBase)
 	MixedHero mh;
 	mh.Hp = 42;
 	mh.Extra = 88;
@@ -308,7 +378,15 @@ int main()
 	int* extraPtr = extraField->get_value<int>(&mh);
 	assert(extraPtr != nullptr && *extraPtr == 88);
 
-	// Verify reference member & reflected static member
+#ifndef OPCPP_COMPACT_INTERNAL_ONLY
+	// Direct field lookup across multiple-inheritance base_offset
+	int* mhHp = find_field_ptr<int>(mh, "actor_hp");
+	int* mhExtra = find_field_ptr<int>(mh, "Extra");
+	assert(mhHp == &mh.Hp && *mhHp == 42);
+	assert(mhExtra == &mh.Extra && *mhExtra == 88);
+#endif
+
+	// 6. Verify reference member & reflected static member
 	int ext = 500;
 	RefHolder rh(ext);
 	assert(rh.get_type().new_instance() == nullptr); // no default constructor
@@ -317,51 +395,198 @@ int main()
 	assert(rcv.refVal == 500 && ext == 501);
 	assert(rcv.intSum == 999);
 
-	// Verify full serialization/deserialization round-trip + pointer_info mutation via visitor_base
+	// 7. Verify opcpp::direct::save_binary / load_binary + native/padded/transient struct safety
 	{
-		Hero src;
-		src.Hp = 900;
-		src.Cache = 12345; // transient: must NOT overwrite dst
-		src.Name = "SavedHero";
-		src.Color = EColor::Color_Green;
-		src.Pos = Point3D(7, 8, 9);
-		src.Speed = 3.5f;
-		src.Flags = 0x1234u;
-		src.IsAlive = false;
-		src.IsHidden = true;
-		src.Scores[0] = 100; src.Scores[1] = 200; src.Scores[2] = 300;
-		src.Inventory = {42, 43};
-		src.SetSecret(808);
+		Hero src = make_rich_hero();
+		std::vector<unsigned char> buf;
+		save_binary(buf, src);
+		assert(!buf.empty());
 
-		std::stringstream binStream(std::ios::in | std::ios::out | std::ios::binary);
-		BinarySaveVisitor saver(binStream);
-		src.visit_data_members(saver);
+		Hero dst;
+		assert(load_binary(buf, dst));
+		assert_hero_matches(dst, src);
 
-		Hero* cloned = class_cast<Hero>(src.get_type().new_instance());
-		assert(cloned != nullptr);
-		BinaryLoadVisitor loader(binStream);
-		cloned->visit_data_members(loader);
+		// Empty std::optional round-trip
+		src.Bonus.reset();
+		buf.clear();
+		save_binary(buf, src);
+		dst.Bonus = 123;
+		assert(load_binary(buf, dst));
+		assert(!dst.Bonus.has_value());
 
-		assert(cloned->Hp == 900);
-		assert(cloned->Cache == 0); // transient preserved default
-		assert(cloned->Name == "SavedHero");
-		assert(cloned->Color == EColor::Color_Green);
-		assert(cloned->Pos.X == 7 && cloned->Pos.Y == 8 && cloned->Pos.Z == 9);
-		assert(cloned->Speed == 3.5f);
-		assert(cloned->Flags == 0x1234u);
-		assert(!cloned->IsAlive && cloned->IsHidden);
-		assert(cloned->Scores[0] == 100 && cloned->Scores[1] == 200 && cloned->Scores[2] == 300);
-		assert(cloned->Inventory.size() == 2 && cloned->Inventory[0] == 42 && cloned->Inventory[1] == 43);
-		assert(cloned->GetSecret() == 808);
+		// NativeFieldStruct: unreflected native field MUST NOT be overwritten
+		NativeFieldStruct nsSrc;
+		nsSrc.Reflected = 456;
+		nsSrc.Hidden = 777;
+		buf.clear();
+		save_binary(buf, nsSrc);
+		NativeFieldStruct nsDst;
+		nsDst.Hidden = 99;
+		assert(load_binary(buf, nsDst));
+		assert(nsDst.Reflected == 456 && nsDst.Hidden == 99);
 
-		// Verify collapsed class_pointer_info_impl & struct_pointer_info_impl set_pointer_*
+		// PaddedStruct: exact 5 bytes (1 + 4), zero padding leaked
+		PaddedStruct psSrc(0x7Au, 0x11223344);
+		buf.clear();
+		save_binary(buf, psSrc);
+		assert(buf.size() == sizeof(unsigned char) + sizeof(int));
+		PaddedStruct psDst;
+		assert(load_binary(buf, psDst));
+		assert(psDst.Tag == 0x7Au && psDst.Value == 0x11223344);
+
+		// Truncated buffer safely fails bounds check
+		Hero badDst;
+		assert(!load_binary(buf.data(), 2, badDst));
+	}
+
+	// 8. Verify opcpp::visitors::binary_save_archiver & binary_load_archiver across ALL stream contracts
+	{
+		const Hero src = make_rich_hero();
+
+		// 8a. Flat binary_buffer_writer / binary_buffer_reader (fastest path)
+		{
+			binary_buffer_writer writer;
+			binary_save_archiver<binary_buffer_writer> saver(writer);
+			saver << src; // const T& overload!
+			assert(!writer.empty());
+
+			binary_buffer_reader reader(writer);
+			binary_load_archiver<binary_buffer_reader> loader(reader);
+			Hero dst;
+			loader >> dst;
+			assert(loader.ok() && reader.ok() && reader.remaining() == 0);
+			assert_hero_matches(dst, src);
+		}
+
+		// 8b. std::streambuf via std::stringstream (Beakiez binary_save_archiver<std::streambuf>(ofstream) contract)
+		{
+			std::stringstream ss(std::ios::in | std::ios::out | std::ios::binary);
+			binary_save_archiver<std::streambuf> saver(ss);
+			saver << src;
+
+			binary_load_archiver<std::stringstream> loader(ss);
+			Hero dst;
+			loader >> dst;
+			assert(loader.ok());
+			assert_hero_matches(dst, src);
+		}
+
+		// 8c. Direct std::ostream + std::streambuf reader
+		{
+			std::stringstream ss(std::ios::in | std::ios::out | std::ios::binary);
+			binary_save_archiver<std::ostream> saver(ss);
+			saver << src;
+
+			binary_load_archiver<std::streambuf> loader(*ss.rdbuf());
+			Hero dst;
+			loader >> dst;
+			assert(loader.ok());
+			assert_hero_matches(dst, src);
+		}
+
+		// 8d. Beakiez custom streams: MockEncryptedOut::rdbuf() -> MockOpStreamBuffer & MockEngineLoadStream (void read)
+		{
+			MockEncryptedOut encOut;
+			binary_save_archiver<MockOpStreamBuffer> saver(encOut);
+			saver << src;
+			assert(!encOut.buf.data.empty());
+
+			MockEngineLoadStream loadStream(encOut.buf.data);
+			binary_load_archiver<MockEngineLoadStream> loader(loadStream);
+			Hero dst;
+			loader >> dst;
+			assert(loader.ok() && loadStream.pos == encOut.buf.data.size());
+			assert_hero_matches(dst, src);
+
+			// Also test direct MockOpStreamBuffer read (bool read)
+			binary_load_archiver<MockOpStreamBuffer> bufLoader(encOut.buf);
+			Hero dst2;
+			bufLoader >> dst2;
+			assert(bufLoader.ok());
+			assert_hero_matches(dst2, src);
+		}
+	}
+
+#ifndef OPCPP_COMPACT_INTERNAL_ONLY
+	// 9. Verify polymorphic pointer graph round-trip (shared aliasing, self-cycle, NULL, multiple inheritance)
+	//    and opcpp::functions::clone_object
+	{
+		Hero graphHero = make_rich_hero();
+		MixedHero graphMixed;
+		graphMixed.Hp = 555;
+		graphMixed.Name = "MixedDerived";
+		graphMixed.Extra = 777;
+		Point2D sharedWp(88, 99);
+
+		graphHero.Target = &graphHero; // self-cycle!
+		graphHero.Waypoint = &sharedWp;
+
+		ActorBase* p1 = &graphHero;
+		ActorBase* p2 = &graphHero; // aliased!
+		ActorBase* p3 = &graphMixed; // multiple-inheritance derived via base pointer!
+		ActorBase* pNull = nullptr;
+		Point2D* wp1 = &sharedWp;
+		Point2D* wp2 = &sharedWp; // aliased struct pointer!
+		Point2D* wpNull = nullptr;
+
+		binary_buffer_writer writer;
+		binary_save_archiver<binary_buffer_writer> saver(writer);
+		saver << p1 << p2 << p3 << pNull << wp1 << wp2 << wpNull;
+
+		ActorBase* l1 = nullptr;
+		ActorBase* l2 = nullptr;
+		ActorBase* l3 = nullptr;
+		ActorBase* lNull = &graphHero;
+		Point2D* lwp1 = nullptr;
+		Point2D* lwp2 = nullptr;
+		Point2D* lwpNull = &sharedWp;
+
+		binary_buffer_reader reader(writer);
+		binary_load_archiver<binary_buffer_reader> loader(reader);
+		loader >> l1 >> l2 >> l3 >> lNull >> lwp1 >> lwp2 >> lwpNull;
+		assert(loader.ok() && reader.remaining() == 0);
+
+		assert(l1 != nullptr && l1 == l2); // aliasing preserved!
+		assert(lNull == nullptr);
+		Hero* lHero = class_cast<Hero>(l1);
+		assert(lHero != nullptr);
+		assert_hero_matches(*lHero, graphHero);
+		assert(lHero->Target == lHero); // self-cycle preserved!
+		assert(lHero->Waypoint != nullptr && lHero->Waypoint == lwp1 && lwp1 == lwp2); // struct pointer aliasing preserved!
+		assert(lwp1->X == 88 && lwp1->Y == 99);
+		assert(lwpNull == nullptr);
+
+		MixedHero* lMixed = class_cast<MixedHero>(l3);
+		assert(lMixed != nullptr);
+		assert(lMixed->Hp == 555 && lMixed->Name == "MixedDerived" && lMixed->Extra == 777);
+
+		// Verify clone_object through base pointer
+		ActorBase* clonedBase = opcpp::functions::clone_object(static_cast<ActorBase*>(&graphHero));
+		assert(clonedBase != nullptr);
+		Hero* clonedHero = class_cast<Hero>(clonedBase);
+		assert(clonedHero != nullptr && clonedHero != &graphHero);
+		assert_hero_matches(*clonedHero, graphHero);
+		assert(clonedHero->Target != nullptr && clonedHero->Target != &graphHero);
+		assert(clonedHero->Waypoint != nullptr && clonedHero->Waypoint->X == 88 && clonedHero->Waypoint->Y == 99);
+
+		// Cleanup heap objects created during pointer deserialization & clone
+		delete lHero->Target; // deletes lHero (since lHero->Target == lHero)
+		delete lMixed;
+		delete lwp1;
+		delete clonedHero->Target;
+		delete clonedHero->Waypoint;
+		delete clonedHero;
+	}
+#endif
+
+	// 10. Verify collapsed class_pointer_info_impl & struct_pointer_info_impl set_pointer_*
+	{
+		Hero dst;
 		Point2D boundWp(99, 100);
-		PointerBindVisitor pbv(&src, &boundWp);
-		cloned->visit_data_members(pbv);
-		assert(pbv.classSetCount == 1 && cloned->Target == &src);
-		assert(pbv.structSetCount == 1 && cloned->Waypoint == &boundWp);
-
-		delete cloned;
+		PointerBindVisitor pbv(&h, &boundWp);
+		dst.visit_data_members(pbv);
+		assert(pbv.classSetCount == 1 && dst.Target == &h);
+		assert(pbv.structSetCount == 1 && dst.Waypoint == &boundWp);
 	}
 
 	std::cout << "opC++ compact dialect test passed" << std::endl;

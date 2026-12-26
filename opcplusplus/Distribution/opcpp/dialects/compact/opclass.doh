@@ -348,6 +348,11 @@ note opclass::sourceheading::registration(parent_name,alt_scope,scope,class_name
 						return instance.contains_id(id);
 					}
 
+					static const ::opcpp::direct::type_desc* get_direct_desc()
+					{
+						return &direct_desc_storage;
+					}
+
 				private:
 					type()
 						:
@@ -365,7 +370,9 @@ note opclass::sourceheading::registration(parent_name,alt_scope,scope,class_name
 								Type,
 								class_base*,
 								::opcpp::metadata::has_default_constructor<Type>::value != 0
-							>::get()
+							>::get(),
+							&direct_desc_storage,
+							false
 						)
 					{
 						register_with_parent(ParentGetType::get_class());
@@ -373,6 +380,8 @@ note opclass::sourceheading::registration(parent_name,alt_scope,scope,class_name
 
 				private:
 					static data_field local_fields_storage[field_count ? field_count : 1];
+					static const ::opcpp::direct::field_desc local_direct_fields_storage[field_count ? field_count : 1];
+					static const ::opcpp::direct::type_desc  direct_desc_storage;
 					static type instance;
 
 					extensionpoint class_type_instance_body;

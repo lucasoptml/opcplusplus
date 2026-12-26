@@ -481,6 +481,109 @@ namespace suite::cxx26
             Pop-Location
         }
     }
+
+    # -------------------------------------------------------------------------
+    # Test 9: visitors/binary_archiver.doh under standard opc++dialect.doh + legacy archive presence
+    # -------------------------------------------------------------------------
+    Invoke-TestCase "Standard dialect binary_archiver.doh round-trip and legacy archive check" {
+        Assert-True (Test-Path (Join-Path $DialectDir "visitors/binary_archiver_legacy_visitor.doh")) "Missing archived visitors/binary_archiver_legacy_visitor.doh"
+        Assert-True (Test-Path (Join-Path $DialectDir "visitors/binary_archiver_direct.doh")) "Missing visitors/binary_archiver_direct.doh"
+
+        $stdBinDir = Join-Path $WorkRoot "StdBin"
+        New-Item -ItemType Directory -Path $stdBinDir | Out-Null
+
+        [System.IO.File]::WriteAllText((Join-Path $stdBinDir "StdBinDialect.doh"), "opinclude ""opc++dialect.doh""`nopinclude ""visitors/binary_archiver.doh""`nopinclude ""visitors/clone_object.doh""`n", (New-Object System.Text.UTF8Encoding($false)))
+
+        [System.IO.File]::WriteAllText((Join-Path $stdBinDir "Types.oh"), @'
+#include <string>
+#include <vector>
+namespace suite::stdbin
+{
+    opstruct Vec3 { public: float x = 0.0f; float y = 0.0f; float z = 0.0f; Vec3() = default; Vec3(float ix, float iy, float iz) : x(ix), y(iy), z(iz) {} };
+    opclass Item
+    {
+    public:
+        int Id = 0;
+        transient int Temp = 0;
+        std::string Name;
+        std::vector<unsigned char> Bytes;
+        std::vector<suite::stdbin::Vec3> Points;
+        Item() = default;
+        virtual ~Item() = default;
+    };
+}
+'@, (New-Object System.Text.UTF8Encoding($false)))
+
+        [System.IO.File]::WriteAllText((Join-Path $stdBinDir "main.cpp"), @'
+#include <cassert>
+#include <iostream>
+#include <sstream>
+#include "Generated/StdBin/Generated.oohindex"
+#include "Generated/StdBin/Generated.ocppindex"
+
+int main()
+{
+    using namespace suite::stdbin;
+    using namespace opcpp::visitors;
+
+    Item src;
+    src.Id = 42;
+    src.Temp = 999;
+    src.Name = "StandardDialectBinary";
+    src.Bytes = {1, 2, 3, 4, 5};
+    src.Points = {{1.0f, 2.0f, 3.0f}, {4.0f, 5.0f, 6.0f}};
+
+    // Flat buffer round-trip
+    binary_buffer_writer writer;
+    binary_save_archiver<binary_buffer_writer> saver(writer);
+    saver << src;
+
+    binary_buffer_reader reader(writer);
+    binary_load_archiver<binary_buffer_reader> loader(reader);
+    Item dst;
+    loader >> dst;
+    assert(loader.ok() && reader.remaining() == 0);
+    assert(dst.Id == 42 && dst.Temp == 0 && dst.Name == "StandardDialectBinary");
+    assert(dst.Bytes == src.Bytes);
+    assert(dst.Points.size() == 2 && dst.Points[1].z == 6.0f);
+
+    // std::streambuf / std::stringstream round-trip + clone_object
+    std::stringstream ss(std::ios::in | std::ios::out | std::ios::binary);
+    binary_save_archiver<std::streambuf> ssSaver(ss);
+    ssSaver << src;
+    binary_load_archiver<std::stringstream> ssLoader(ss);
+    Item dst2;
+    ssLoader >> dst2;
+    assert(dst2.Id == 42 && dst2.Temp == 0 && dst2.Bytes == src.Bytes);
+
+    Item* cloned = opcpp::functions::clone_object(&src);
+    assert(cloned != nullptr && cloned->Id == 42 && cloned->Temp == 0 && cloned->Points.size() == 2);
+    delete cloned;
+
+    std::cout << "opC++ standard binary archiver test passed" << std::endl;
+    return 0;
+}
+'@, (New-Object System.Text.UTF8Encoding($false)))
+
+        Push-Location $WorkRoot
+        try {
+            $out1 = & $ExePath -ohd "StdBin" -gd "Generated/StdBin" -d "." -d $DialectDir -doh "StdBin/StdBinDialect.doh" -force 2>&1
+            Assert-True ($LASTEXITCODE -eq 0) "StdBin ohd compile failed:`n$($out1 -join "`n")"
+            $out2 = & $ExePath -globmode -gd "Generated/StdBin" -d "." -d $DialectDir -doh "StdBin/StdBinDialect.doh" -force 2>&1
+            Assert-True ($LASTEXITCODE -eq 0) "StdBin globmode failed:`n$($out2 -join "`n")"
+
+            if ($CppCompiler -or $RequireCppCompile) {
+                Assert-True ($null -ne $CppCompiler) "C++ compiler not found in PATH"
+                $exe20 = Join-Path $WorkRoot ("stdbin_test_20" + $ExeExt)
+                Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "StdBin/main.cpp" -OutExe $exe20 `
+                    -IncludeDirs @(".", "Generated/StdBin") -Standard "c++20" `
+                    -ExpectedOutput "opC++ standard binary archiver test passed"
+            }
+        }
+        finally {
+            Pop-Location
+        }
+    }
 }
 finally {
     if (Test-Path $WorkRoot) {

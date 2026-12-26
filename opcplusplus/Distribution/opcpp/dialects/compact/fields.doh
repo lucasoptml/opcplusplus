@@ -267,7 +267,9 @@ code heading
 		template<> struct field_spec< TAG > { \
 			typedef typename ::opcpp::metafunction::remove_cv< decltype(CLS::MEM) >::type clean_type; \
 			static OPCPP_CONSTEXPR unsigned int offset() { return OPCPP_OFFSETOF(CLS, MEM); } \
+			static OPCPP_CONSTEXPR unsigned int byte_size() { return static_cast<unsigned int>(sizeof(clean_type)); } \
 			static OPCPP_CONSTEXPR unsigned int is_direct() { return 0u; } \
+			static OPCPP_CONSTEXPR unsigned char direct_flags() { return 0u; } \
 			static OPCPP_CONSTEXPR ::opcpp::fields::data_field::visit_member_fn visit_fn() { return &::opcpp::fields::detail::visit_member_by_type< clean_type >; } \
 		};
 #else
@@ -275,7 +277,9 @@ code heading
 		template<> struct field_spec< TAG > { \
 			typedef typename ::opcpp::metafunction::remove_cv< __VA_ARGS__ >::type clean_type; \
 			static unsigned int offset() { return OPCPP_OFFSETOF(CLS, MEM); } \
+			static unsigned int byte_size() { return static_cast<unsigned int>(sizeof(clean_type)); } \
 			static unsigned int is_direct() { return 0u; } \
+			static unsigned char direct_flags() { return 0u; } \
 			static ::opcpp::fields::data_field::visit_member_fn visit_fn() { return &::opcpp::fields::detail::visit_member_by_type< clean_type >; } \
 		};
 #endif
@@ -508,8 +512,11 @@ opmacro add_fields(category_name)
 		template<>
 		struct field_spec< ::opcpp::fields alt_scope::alt_class_name::member_name >
 		{
+			typedef void clean_type;
 			static OPCPP_CONSTEXPR unsigned int offset() { return 0u; }
+			static OPCPP_CONSTEXPR unsigned int byte_size() { return 0u; }
 			static OPCPP_CONSTEXPR unsigned int is_direct() { return 1u; }
+			static OPCPP_CONSTEXPR unsigned char direct_flags() { return 4u; } // FF_Bitfield
 
 			static void visit(void* obj, const ::opcpp::fields::data_field& field, ::opcpp::base::visitor_base& visitor)
 			{
@@ -548,6 +555,7 @@ opmacro add_fields(category_name)
 		template<>
 		struct field_spec< ::opcpp::fields alt_scope::alt_class_name::member_name >
 		{
+			typedef void clean_type;
 			#ifdef OPCPP_CXX11
 			typedef decltype(scope::class_name::member_name) member_type;
 			#else
@@ -555,7 +563,9 @@ opmacro add_fields(category_name)
 			#endif
 
 			static OPCPP_CONSTEXPR unsigned int offset() { return 0u; }
+			static OPCPP_CONSTEXPR unsigned int byte_size() { return 0u; }
 			static OPCPP_CONSTEXPR unsigned int is_direct() { return 1u; }
+			static OPCPP_CONSTEXPR unsigned char direct_flags() { return 8u; } // FF_Reference
 
 			static void visit(void* obj, const ::opcpp::fields::data_field& field, ::opcpp::base::visitor_base& visitor)
 			{
@@ -592,6 +602,7 @@ opmacro add_fields(category_name)
 		template<>
 		struct field_spec< ::opcpp::fields alt_scope::alt_class_name::member_name >
 		{
+			typedef void clean_type;
 			#ifdef OPCPP_CXX11
 			typedef decltype(scope::class_name::member_name) member_type;
 			#else
@@ -599,7 +610,9 @@ opmacro add_fields(category_name)
 			#endif
 
 			static OPCPP_CONSTEXPR unsigned int offset() { return 0u; }
+			static OPCPP_CONSTEXPR unsigned int byte_size() { return 0u; }
 			static OPCPP_CONSTEXPR unsigned int is_direct() { return 1u; }
+			static OPCPP_CONSTEXPR unsigned char direct_flags() { return 16u; } // FF_Static
 
 			static void visit(void*, const ::opcpp::fields::data_field& field, ::opcpp::base::visitor_base& visitor)
 			{

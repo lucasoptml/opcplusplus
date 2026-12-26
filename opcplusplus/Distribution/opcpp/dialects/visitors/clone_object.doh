@@ -3,65 +3,61 @@
 //
 // Authors: Kevin Depue & Lucas Ellis
 //
-// File: binaryserialize.doh
-// Date: 10/30/2007
+// File: clone_object.doh
 //
 // Description:
 //
-// Binary Load/Save Visitors for opC++
+// Fast binary deep-cloning helper for opC++ opclass objects.
 //****************************************************************
 
-//Requires: opC++ Standard Dialect
-//			opinclude "opc++dialect.doh" first!
+//Requires: opC++ Standard or Compact Dialect
+//          opinclude "opc++dialect.doh" (or "opc++compactdialect.doh") first!
 //
 //Usage:
-//		Dialect:
-//			opinclude "visitors/clone_object.doh"
-//		Usage:
-//			opcpp::functions::clone_object(opclass)
+//      Dialect:
+//          opinclude "visitors/clone_object.doh"
+//      Usage:
+//          opcpp::functions::clone_object(opclass_ptr)
 
+opinclude "visitors/binary_archiver.doh"
 
-#ifndef OPCPP_CLONE_OBJECT_DOH
-#define OPCPP_CLONE_OBJECT_DOH
-
-#include <sstream>
-
-opinclude "binary_archiver.doh"
-
-namespace opcpp
+code heading
 {
-	namespace functions
+	#ifndef OPCPP_CLONE_OBJECT_DOH
+	#define OPCPP_CLONE_OBJECT_DOH
+
+	namespace opcpp
 	{
-		template<class type>
-		inline type* clone_object(type* object)
+		namespace functions
 		{
-			if(!object)
-				return NULL;
+			template<class type>
+			inline type* clone_object(type* object)
+			{
+				if (!object)
+					return NULL;
 
-			//can only clone objects that are serializable
-			if(!object->get_type().is_serializable())
-				return NULL;
+				// can only clone objects that are serializable
+				if (!object->get_type().is_serializable())
+					return NULL;
 
-			//first save the object to stream
-			std::stringstream stream;
-			opcpp::visitors::binary_save_archiver(stream,object);
+				// serialize into a flat memory buffer (zero std::stringstream overhead)
+				opcpp::visitors::binary_buffer_writer writer;
+				opcpp::visitors::binary_save_archiver<opcpp::visitors::binary_buffer_writer> saver(writer);
+				saver << *object;
 
-			//now create the new object
-			type* newobject = opcpp::casting::class_cast<type>(object->get_type().new_instance());
+				// instantiate the runtime derived type
+				type* newobject = opcpp::casting::class_cast<type>(object->get_type().new_instance());
+				if (!newobject)
+					return NULL;
 
-			if(!newobject)
-				return NULL;
+				opcpp::visitors::binary_buffer_reader reader(writer);
+				opcpp::visitors::binary_load_archiver<opcpp::visitors::binary_buffer_reader> loader(reader);
+				loader >> *newobject;
 
-			opcpp::visitors::binary_load_archiver(stream,newobject);
-
-			return newobject;
+				return newobject;
+			}
 		}
 	}
+
+	#endif //OPCPP_CLONE_OBJECT_DOH
 }
-
-#endif //OPCPP_CLONE_OBJECT_DOH
-
-
-
-
-
