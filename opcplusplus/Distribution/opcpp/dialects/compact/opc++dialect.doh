@@ -236,15 +236,12 @@ expand add_opstatic(opclass);
 expand add_opstatic(opstruct);
 
 //==========================================
-// compact direct-access & POD reflection
+// compile-time POD traits (zero runtime overhead)
 //==========================================
 
-opinclude "compact/direct.doh"
+opinclude "compact/pod.doh"
 
-// add direct reflection tables & POD traits
-expand add_direct_reflection(opclass, 1u);
-expand add_direct_reflection(opstruct, 0u);
-expand add_direct_opstruct_pod();
+expand add_compact_opstruct_pod();
 
 code heading
 {

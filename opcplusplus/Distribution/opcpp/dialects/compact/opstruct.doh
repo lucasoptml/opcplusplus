@@ -7,6 +7,7 @@
 
 //extension for struct_type instance
 extension struct_type_instance_body;
+extension struct_type_instance_constructor;
 
 structprefix(op) category opstruct
 {
@@ -363,11 +364,6 @@ note opstruct::sourceheading::registration(parent_name,alt_scope,scope,class_nam
 						return &instance;
 					}
 
-					static const ::opcpp::direct::type_desc* get_direct_desc()
-					{
-						return &direct_desc_storage;
-					}
-
 				private:
 					type()
 						:
@@ -387,17 +383,15 @@ note opstruct::sourceheading::registration(parent_name,alt_scope,scope,class_nam
 								::opcpp::metadata::has_default_constructor<Type>::value != 0
 							>::get(),
 							::opcpp::metadata::id<Type>::get_id(),
-							&direct_desc_storage,
 							::opcpp::metadata::is_pod_serializable<Type>::value != 0
 						)
 					{
+						extensionpoint struct_type_instance_constructor;
 						register_with_parent(ParentGetType::get());
 					}
 
 				private:
 					static data_field local_fields_storage[field_count ? field_count : 1];
-					static const ::opcpp::direct::field_desc local_direct_fields_storage[field_count ? field_count : 1];
-					static const ::opcpp::direct::type_desc  direct_desc_storage;
 					static type instance;
 
 					extensionpoint struct_type_instance_body;

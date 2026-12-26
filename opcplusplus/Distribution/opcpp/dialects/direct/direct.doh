@@ -21,8 +21,8 @@
 
 code heading
 {
-	#ifndef OPCPP_COMPACT_DIRECT_DOH
-	#define OPCPP_COMPACT_DIRECT_DOH
+	#ifndef OPCPP_DIRECT_TABLES_DOH
+	#define OPCPP_DIRECT_TABLES_DOH
 
 	#include <utility>
 	#ifdef OPCPP_CXX11
@@ -41,142 +41,6 @@ code heading
 
 	namespace opcpp
 	{
-		namespace metadata
-		{
-			namespace detail
-			{
-			#ifdef OPCPP_CXX11
-				template<typename T, bool IsDerived = (std::is_base_of< ::opcpp::base::struct_base, T >::value && !std::is_same< ::opcpp::base::struct_base, T >::value)>
-				struct is_direct_opstruct
-				{
-					enum { value = 0 };
-				};
-
-				template<typename T>
-				struct is_direct_opstruct<T, true>
-				{
-					enum { value = std::is_same< typename T::ThisType, T >::value ? 1 : 0 };
-				};
-
-				template<typename T, bool IsDirectOp = (is_direct_opstruct<T>::value != 0)>
-				struct parent_pod_helper
-				{
-					static OPCPP_CONSTEXPR bool ok() { return false; }
-					static OPCPP_CONSTEXPR size_t bytes() { return 0u; }
-				};
-
-				template<>
-				struct parent_pod_helper< ::opcpp::base::struct_base, false >
-				{
-					static OPCPP_CONSTEXPR bool ok() { return true; }
-					static OPCPP_CONSTEXPR size_t bytes() { return 0u; }
-				};
-
-				template<typename T>
-				struct parent_pod_helper<T, true>
-				{
-					static OPCPP_CONSTEXPR bool ok() { return T::opcpp_pod_fields_ok(); }
-					static OPCPP_CONSTEXPR size_t bytes() { return T::opcpp_pod_total_bytes(); }
-				};
-
-				template<typename T, bool IsDirectOp = (is_direct_opstruct<T>::value != 0)>
-				struct opstruct_pod_check
-				{
-					enum { value = 0 };
-				};
-
-				template<typename T>
-				struct opstruct_pod_check<T, true>
-				{
-					enum
-					{
-						value = (
-							T::opcpp_pod_fields_ok()
-							&& (T::opcpp_pod_total_bytes() == sizeof(T))
-							&& (T::opcpp_pod_total_bytes() > 0u)
-							&& std::is_trivially_copyable<T>::value
-							&& std::is_trivially_copy_assignable<T>::value
-						) ? 1 : 0
-					};
-				};
-			#else
-				template<typename T>
-				struct parent_pod_helper
-				{
-					static bool ok() { return false; }
-					static size_t bytes() { return 0u; }
-				};
-
-				template<typename T>
-				struct opstruct_pod_check
-				{
-					enum { value = 0 };
-				};
-			#endif
-			}
-
-			/// Compile-time trait: true when T can be serialized/deserialized
-			/// via a direct raw byte copy of sizeof(T) bytes with zero padding
-			/// leakage, zero transient/native fields, and trivial copyability.
-			template<typename T, typename Enable = void>
-			struct is_pod_serializable
-			{
-				enum { value = detail::opstruct_pod_check<T>::value };
-			};
-
-			// Never treat const/volatile qualified types as raw-writable POD
-			template<typename T> struct is_pod_serializable<const T, void>          { enum { value = 0 }; };
-			template<typename T> struct is_pod_serializable<volatile T, void>       { enum { value = 0 }; };
-			template<typename T> struct is_pod_serializable<const volatile T, void> { enum { value = 0 }; };
-
-			// Built-in arithmetic primitives
-			template<> struct is_pod_serializable<bool, void>               { enum { value = 1 }; };
-			template<> struct is_pod_serializable<char, void>               { enum { value = 1 }; };
-			template<> struct is_pod_serializable<signed char, void>        { enum { value = 1 }; };
-			template<> struct is_pod_serializable<unsigned char, void>      { enum { value = 1 }; };
-			template<> struct is_pod_serializable<short, void>              { enum { value = 1 }; };
-			template<> struct is_pod_serializable<unsigned short, void>     { enum { value = 1 }; };
-			template<> struct is_pod_serializable<int, void>                { enum { value = 1 }; };
-			template<> struct is_pod_serializable<unsigned int, void>       { enum { value = 1 }; };
-			template<> struct is_pod_serializable<long, void>               { enum { value = 1 }; };
-			template<> struct is_pod_serializable<unsigned long, void>      { enum { value = 1 }; };
-			template<> struct is_pod_serializable<long long, void>          { enum { value = 1 }; };
-			template<> struct is_pod_serializable<unsigned long long, void> { enum { value = 1 }; };
-			template<> struct is_pod_serializable<float, void>              { enum { value = 1 }; };
-			template<> struct is_pod_serializable<double, void>             { enum { value = 1 }; };
-
-			// Fixed C-arrays of POD elements
-			template<typename T, size_t N>
-			struct is_pod_serializable<T[N], void>
-			{
-				enum { value = is_pod_serializable<T>::value };
-			};
-
-		#ifdef OPCPP_CXX11
-			// std::array of POD elements when tightly packed
-			template<typename T, size_t N>
-			struct is_pod_serializable<std::array<T, N>, void>
-			{
-				enum { value = (is_pod_serializable<T>::value && sizeof(std::array<T, N>) == sizeof(T) * N) ? 1 : 0 };
-			};
-		#endif
-		}
-
-		// Opt-in macro for custom non-opstruct POD math/data types (e.g. glm::vec3)
-		// or opstructs with custom copy constructors known to be memcpy-equivalent.
-		#define OPCPP_DECLARE_POD_SERIALIZABLE(Type) \
-			namespace opcpp { namespace metadata { \
-				template<> struct is_pod_serializable< Type, void > { enum { value = 1 }; }; \
-			}}
-
-		#ifdef OPCPP_CXX11
-			#define OPCPP_POD_CHECK_MEMBER(CLS, MEM) && (::opcpp::metadata::is_pod_serializable< decltype(CLS::MEM) >::value != 0)
-			#define OPCPP_POD_SIZE_MEMBER(CLS, MEM)  + sizeof(CLS::MEM)
-		#else
-			#define OPCPP_POD_CHECK_MEMBER(CLS, MEM) && false
-			#define OPCPP_POD_SIZE_MEMBER(CLS, MEM)  + 0u
-		#endif
-
 		namespace direct
 		{
 			/// Classification of a reflected field for direct access and serialization.
@@ -1265,6 +1129,18 @@ code heading
 					if (info.get_second()) info.get_second()->visit(dv);
 				}
 
+				void visit(::opcpp::accessors::optional_info& info)
+				{
+					if (skip(info)) return;
+					const bool has = info.has_value();
+					ctx.sink.write_pod(has);
+					if (has && info.get_inner())
+					{
+						fallback_save_visitor dv(ctx, false);
+						info.get_inner()->visit(dv);
+					}
+				}
+
 				void visit(::opcpp::accessors::array_info& info)
 				{
 					if (skip(info)) return;
@@ -1518,6 +1394,23 @@ code heading
 					if (info.get_second()) info.get_second()->visit(dv);
 				}
 
+				void visit(::opcpp::accessors::optional_info& info)
+				{
+					if (skip(info)) return;
+					bool has = false;
+					if (!ctx.source.read_pod(has)) return;
+					if (has)
+					{
+						if (info.emplace_default() && info.get_inner())
+						{
+							fallback_load_visitor dv(ctx, false);
+							info.get_inner()->visit(dv);
+						}
+					}
+					else
+						info.reset();
+				}
+
 				void visit(::opcpp::accessors::array_info& info)
 				{
 					if (skip(info)) return;
@@ -1562,6 +1455,23 @@ code heading
 
 					::opcpp::accessors::member_info* inner = info.get_inner();
 					if (!inner) return;
+
+					if (inner->to< ::opcpp::accessors::bool_info >())
+					{
+						if (ctx.source.is_flat() && n > ctx.source.flat_remaining())
+						{
+							ctx.source.failed = true;
+							return;
+						}
+						info.reserve(n);
+						for (size_t i = 0u; i < n && ctx.source.ok(); ++i)
+						{
+							bool b = false;
+							if (!ctx.source.read_pod(b)) return;
+							info.push_back(b);
+						}
+						return;
+					}
 
 					if (inner->to< ::opcpp::accessors::bytes_info >()
 						|| inner->to< ::opcpp::accessors::int_info >()
@@ -1738,13 +1648,13 @@ code heading
 		}
 	}
 
-	#endif //OPCPP_COMPACT_DIRECT_DOH
+	#endif //OPCPP_DIRECT_TABLES_DOH
 }
 
 code footer
 {
-	#ifndef OPCPP_COMPACT_DIRECT_CODECS_DOH
-	#define OPCPP_COMPACT_DIRECT_CODECS_DOH
+	#ifndef OPCPP_DIRECT_CODECS_DOH
+	#define OPCPP_DIRECT_CODECS_DOH
 
 	namespace opcpp
 	{
@@ -3297,7 +3207,7 @@ code footer
 			::opcpp::fields::detail::field_spec< TAG > \
 		>(OPCPP_COMPACT_FIELD_NAME(::opcpp::metadata::reflect_name< TAG >::get_name(), NAME_LIT))
 
-	#endif //OPCPP_COMPACT_DIRECT_CODECS_DOH
+	#endif //OPCPP_DIRECT_CODECS_DOH
 }
 
 //==========================================
@@ -3416,84 +3326,40 @@ opmacro add_direct_reflection(category_name, is_class_flag)
 };
 
 //==========================================
-// Compile-time POD layout probes emitted inside opstruct body
-// (complete-class context; works for nested opstructs and private fields).
+// Wire constant-initialized direct tables into compact type::instance
+// (zero overhead in pure Compact dialect; zero extra dynamic initializers)
 //==========================================
 
-opmacro add_direct_opstruct_pod()
+extendpoint class_type_instance_body
 {
-	category opstruct
+public:
+	static const ::opcpp::direct::type_desc* get_direct_desc()
 	{
-		location body
-		{
-			datamap pod_all_fields
-			{
-				is not native;
-			}
-
-			datamap pod_eligible_fields
-			{
-				is not native;
-				is not transient;
-				is not data_bits();
-				is not data_reference;
-				is not static;
-			}
-
-			datamap pod_eligible_bytes
-			{
-				is not native;
-				is not transient;
-				is not data_bits();
-				is not data_reference;
-				is not static;
-			}
-		}
-	};
-
-	note opstruct::body::pod_all_fields::mapping() {}
-
-	note opstruct::body::pod_all_fields::end(map_count)
-	{
-	public:
-		enum { opcpp_pod_local_field_count = map_count };
+		return &direct_desc_storage;
 	}
+private:
+	static const ::opcpp::direct::field_desc local_direct_fields_storage[field_count ? field_count : 1];
+	static const ::opcpp::direct::type_desc  direct_desc_storage;
+};
 
-	note opstruct::body::pod_eligible_fields::start()
-	{
-	public:
-		static OPCPP_CONSTEXPR bool opcpp_pod_fields_ok()
-		+{}
-			return ::opcpp::metadata::detail::parent_pod_helper< Super >::ok()
-	}
+extendpoint class_type_instance_constructor
+{
+	direct_desc = &direct_desc_storage;
+};
 
-	note opstruct::body::pod_eligible_fields::mapping(member_name)
+extendpoint struct_type_instance_body
+{
+public:
+	static const ::opcpp::direct::type_desc* get_direct_desc()
 	{
-				OPCPP_POD_CHECK_MEMBER(ThisType, member_name)
+		return &direct_desc_storage;
 	}
+private:
+	static const ::opcpp::direct::field_desc local_direct_fields_storage[field_count ? field_count : 1];
+	static const ::opcpp::direct::type_desc  direct_desc_storage;
+};
 
-	note opstruct::body::pod_eligible_fields::end(map_count)
-	{
-				&& (map_count == opcpp_pod_local_field_count);
-		-{}
-	}
-
-	note opstruct::body::pod_eligible_bytes::start()
-	{
-	public:
-		static OPCPP_CONSTEXPR size_t opcpp_pod_total_bytes()
-		+{}
-			return ::opcpp::metadata::detail::parent_pod_helper< Super >::bytes()
-	}
-
-	note opstruct::body::pod_eligible_bytes::mapping(member_name)
-	{
-				OPCPP_POD_SIZE_MEMBER(ThisType, member_name)
-	}
-
-	note opstruct::body::pod_eligible_bytes::end()
-	{
-				+ 0u;
-		-{}
-	}
+extendpoint struct_type_instance_constructor
+{
+	direct_desc = &direct_desc_storage;
 };

@@ -4,16 +4,20 @@
 // Supersedes the legacy 2007 visitor-based binary archiver
 // (archived as visitors/binary_archiver_legacy_visitor.doh).
 //
-// Architecture:
-//   - With compact dialect (OPCPP_COMPACT_DIALECT):
-//       Uses constant-initialized .rdata type_desc / field_desc tables,
+// Architecture (3-tier automatic dispatch):
+//   - Tier 3 - Direct Dialect (OPCPP_DIRECT_DIALECT):
+//       Uses constant-initialized .rdata type_desc / field_desc[] tables,
 //       compile-time POD bulk-copy (structs, vectors, arrays, contiguous
 //       POD field runs), zero-alloc pointer-graph deduplication, and
 //       automatic bulk-POD visitor fallback for custom selector<T> types
 //       (such as Beakiez opString / opArray / ref<T>), bitfields, refs,
 //       and reflected statics.
-//   - With standard dialect (opc++dialect.doh):
-//       Uses a C++11-C++26 clean modernized bulk-POD visitor backend
+//   - Tier 2 - Compact Dialect (OPCPP_COMPACT_DIALECT without OPCPP_DIRECT_DIALECT):
+//       Uses the modernized bulk-POD visitor with O(1) compile-time
+//       struct_type::is_pod() (zero runtime has_complex_data_visitor probes)
+//       and flat-buffer / stack-coalescing streams (minimum code size).
+//   - Tier 1 - Standard Dialect (opc++dialect.doh):
+//       Uses the C++11-C++26 clean modernized bulk-POD visitor backend
 //       sharing the exact same public API and stream adapters.
 //
 // Supported streams:
@@ -252,10 +256,10 @@ code heading
 				}
 			}
 
-		#ifndef OPCPP_COMPACT_DIALECT
+		#ifndef OPCPP_DIRECT_DIALECT
 			//----------------------------------------------------------
-			// Modernized Bulk-POD Visitor Backend for Standard Dialect
-			// (used when OPCPP_COMPACT_DIALECT is NOT active)
+			// Modernized Bulk-POD Visitor Backend for Tier 1 (Standard)
+			// and Tier 2 (Pure Compact — uses O(1) struct_type::is_pod())
 			//----------------------------------------------------------
 			class has_complex_data_visitor : public ::opcpp::base::visitor_base
 			{
@@ -439,6 +443,13 @@ code heading
 					void visit(::opcpp::accessors::class_info& i)   { if (skip(i)) return; std_save_visitor fv(sink, ptrs, true); i.visit_data_members(fv); }
 					void visit(::opcpp::accessors::reference_info& i) { if (skip(i)) return; std_save_visitor dv(sink, ptrs, false); if (i.get_inner()) i.get_inner()->visit(dv); }
 					void visit(::opcpp::accessors::pair_info& i)    { if (skip(i)) return; std_save_visitor dv(sink, ptrs, false); if (i.get_first()) i.get_first()->visit(dv); if (i.get_second()) i.get_second()->visit(dv); }
+					void visit(::opcpp::accessors::optional_info& i)
+					{
+						if (skip(i)) return;
+						const bool has = i.has_value();
+						sink.write_pod(has);
+						if (has && i.get_inner()) { std_save_visitor dv(sink, ptrs, false); i.get_inner()->visit(dv); }
+					}
 
 					void visit(::opcpp::accessors::array_info& i)
 					{
@@ -453,6 +464,16 @@ code heading
 							sink.write_bytes(i.address(), n * in->type_size());
 							return;
 						}
+					#ifdef OPCPP_COMPACT_DIALECT
+						if (::opcpp::accessors::struct_info* si = in->to< ::opcpp::accessors::struct_info >())
+						{
+							if (si->get_type().is_pod())
+							{
+								sink.write_bytes(i.address(), n * si->type_size());
+								return;
+							}
+						}
+					#endif
 						std_save_visitor dv(sink, ptrs, false);
 						for (bool ok = i.begin(); ok; ok = i.increment()) in->visit(dv);
 					}
@@ -472,6 +493,13 @@ code heading
 						}
 						if (::opcpp::accessors::struct_info* si = in->to< ::opcpp::accessors::struct_info >())
 						{
+						#ifdef OPCPP_COMPACT_DIALECT
+							if (si->get_type().is_pod())
+							{
+								sink.write_bytes(si->address(), n * si->type_size());
+								return;
+							}
+						#else
 							has_complex_data_visitor hc;
 							si->visit_data_members(hc);
 							if (!hc.get_result() && hc.get_size() == si->type_size())
@@ -479,6 +507,7 @@ code heading
 								sink.write_bytes(si->address(), n * si->type_size());
 								return;
 							}
+						#endif
 						}
 						std_save_visitor dv(sink, ptrs, false);
 						for (bool ok = true; ok; ok = i.increment()) in->visit(dv);
@@ -554,6 +583,22 @@ code heading
 					void visit(::opcpp::accessors::class_info& i)   { if (skip(i)) return; std_load_visitor fv(src, ptrs, true); i.visit_data_members(fv); }
 					void visit(::opcpp::accessors::reference_info& i) { if (skip(i)) return; std_load_visitor dv(src, ptrs, false); if (i.get_inner()) i.get_inner()->visit(dv); }
 					void visit(::opcpp::accessors::pair_info& i)    { if (skip(i)) return; std_load_visitor dv(src, ptrs, false); if (i.get_first()) i.get_first()->visit(dv); if (i.get_second()) i.get_second()->visit(dv); }
+					void visit(::opcpp::accessors::optional_info& i)
+					{
+						if (skip(i)) return;
+						bool has = false;
+						if (!src.read_pod(has)) return;
+						if (has)
+						{
+							if (i.emplace_default() && i.get_inner())
+							{
+								std_load_visitor dv(src, ptrs, false);
+								i.get_inner()->visit(dv);
+							}
+						}
+						else
+							i.reset();
+					}
 
 					void visit(::opcpp::accessors::array_info& i)
 					{
@@ -568,6 +613,16 @@ code heading
 							src.read_bytes(i.address(), n * in->type_size());
 							return;
 						}
+					#ifdef OPCPP_COMPACT_DIALECT
+						if (::opcpp::accessors::struct_info* si = in->to< ::opcpp::accessors::struct_info >())
+						{
+							if (si->get_type().is_pod())
+							{
+								src.read_bytes(i.address(), n * si->type_size());
+								return;
+							}
+						}
+					#endif
 						std_load_visitor dv(src, ptrs, false);
 						for (size_t k = 0u; k < n && src.ok(); ++k) { i.set_current(k); in->visit(dv); }
 					}
@@ -580,15 +635,39 @@ code heading
 						i.clear();
 						if (!n) return;
 						::opcpp::accessors::member_info* in = i.get_inner();
+						if (in->to< ::opcpp::accessors::bool_info >())
+						{
+							if (src.cur && n > static_cast<size_t>(src.end - src.cur)) { src.failed = true; return; }
+							i.reserve(n);
+							for (size_t k = 0u; k < n && src.ok(); ++k)
+							{
+								bool b = false;
+								if (!src.read_pod(b)) return;
+								i.push_back(b);
+							}
+							return;
+						}
 						if (in->to< ::opcpp::accessors::bytes_info >() || in->to< ::opcpp::accessors::int_info >()
 							|| in->to< ::opcpp::accessors::float_info >() || in->to< ::opcpp::accessors::double_info >())
 						{
+							const size_t es = in->type_size();
+							if (src.cur && n > static_cast<size_t>(src.end - src.cur) / es) { src.failed = true; return; }
 							i.resize(n);
-							if (i.begin()) src.read_bytes(in->address(), n * in->type_size());
+							if (i.begin()) src.read_bytes(in->address(), n * es);
 							return;
 						}
 						if (::opcpp::accessors::struct_info* si = in->to< ::opcpp::accessors::struct_info >())
 						{
+						#ifdef OPCPP_COMPACT_DIALECT
+							if (si->get_type().is_pod())
+							{
+								const size_t es = si->type_size();
+								if (src.cur && n > static_cast<size_t>(src.end - src.cur) / es) { src.failed = true; return; }
+								i.resize(n);
+								if (i.begin()) src.read_bytes(si->address(), n * es);
+								return;
+							}
+						#else
 							i.resize(n);
 							if (i.begin())
 							{
@@ -603,6 +682,7 @@ code heading
 								for (bool ok = true; ok && src.ok(); ok = i.increment()) si->visit_data_members(fv);
 							}
 							return;
+						#endif
 						}
 						i.reserve(n);
 						std_load_visitor dv(src, ptrs, false);
@@ -699,7 +779,7 @@ code heading
 					bool               check_tr;
 				};
 			}
-		#endif // !OPCPP_COMPACT_DIALECT
+		#endif // !OPCPP_DIRECT_DIALECT
 
 			//----------------------------------------------------------
 			// Public binary_save_archiver<streamtype>
@@ -710,7 +790,7 @@ code heading
 			public:
 				explicit binary_save_archiver(streamtype& stream)
 					:
-				#ifdef OPCPP_COMPACT_DIALECT
+				#ifdef OPCPP_DIRECT_DIALECT
 					sink(make_sink(stream)),
 					ctx(sink)
 				#else
@@ -725,7 +805,7 @@ code heading
 			#endif
 				explicit binary_save_archiver(othertype& stream)
 					:
-				#ifdef OPCPP_COMPACT_DIALECT
+				#ifdef OPCPP_DIRECT_DIALECT
 					sink(make_sink(*stream.rdbuf())),
 					ctx(sink)
 				#else
@@ -741,7 +821,7 @@ code heading
 				template<class T>
 				void save(const T& data)
 				{
-				#ifdef OPCPP_COMPACT_DIALECT
+				#ifdef OPCPP_DIRECT_DIALECT
 					::opcpp::direct::fallback_save_visitor fallback(ctx, true);
 					ctx.fallback_visitor = &fallback;
 					::opcpp::direct::save_value(ctx, data);
@@ -762,7 +842,7 @@ code heading
 				}
 
 			private:
-			#ifdef OPCPP_COMPACT_DIALECT
+			#ifdef OPCPP_DIRECT_DIALECT
 				typedef ::opcpp::direct::write_sink sink_t;
 			#else
 				typedef detail::std_write_sink      sink_t;
@@ -780,7 +860,7 @@ code heading
 				}
 
 				sink_t sink;
-			#ifdef OPCPP_COMPACT_DIALECT
+			#ifdef OPCPP_DIRECT_DIALECT
 				::opcpp::direct::archive_write_ctx ctx;
 			#else
 				std::vector<const void*> saved_ptrs;
@@ -797,7 +877,7 @@ code heading
 				explicit binary_load_archiver(streamtype& stream)
 					:
 					flat_reader(get_flat_reader(stream)),
-				#ifdef OPCPP_COMPACT_DIALECT
+				#ifdef OPCPP_DIRECT_DIALECT
 					source(make_source(stream)),
 					ctx(source)
 				#else
@@ -813,7 +893,7 @@ code heading
 				explicit binary_load_archiver(othertype& stream)
 					:
 					flat_reader(NULL),
-				#ifdef OPCPP_COMPACT_DIALECT
+				#ifdef OPCPP_DIRECT_DIALECT
 					source(make_source(*stream.rdbuf())),
 					ctx(source)
 				#else
@@ -829,7 +909,7 @@ code heading
 				template<class T>
 				bool load(T& data)
 				{
-				#ifdef OPCPP_COMPACT_DIALECT
+				#ifdef OPCPP_DIRECT_DIALECT
 					::opcpp::direct::fallback_load_visitor fallback(ctx, true);
 					ctx.fallback_visitor = &fallback;
 					const bool result = ::opcpp::direct::load_value(ctx, data);
@@ -854,7 +934,7 @@ code heading
 				}
 
 			private:
-			#ifdef OPCPP_COMPACT_DIALECT
+			#ifdef OPCPP_DIRECT_DIALECT
 				typedef ::opcpp::direct::read_source source_t;
 			#else
 				typedef detail::std_read_source      source_t;
@@ -877,7 +957,7 @@ code heading
 
 				binary_buffer_reader* flat_reader;
 				source_t              source;
-			#ifdef OPCPP_COMPACT_DIALECT
+			#ifdef OPCPP_DIRECT_DIALECT
 				::opcpp::direct::archive_read_ctx ctx;
 			#else
 				std::vector<void*> loaded_ptrs;

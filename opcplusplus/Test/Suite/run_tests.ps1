@@ -427,9 +427,9 @@ namespace suite::cxx26
     }
 
     # -------------------------------------------------------------------------
-    # Test 8: Compact reflection dialect (full drop-in + visitors + internal-only mode)
+    # Test 8: Tier 2 - Pure Compact dialect (minimal size + O(1) POD visitor + internal-only)
     # -------------------------------------------------------------------------
-    Invoke-TestCase "Compact dialect drop-in reflection, visitors, and internal-only mode" {
+    Invoke-TestCase "Tier 2 Compact dialect (minimal tables, O(1) POD binary archiver, internal-only)" {
         Push-Location $WorkRoot
         try {
             $out1 = & $ExePath -ohd "Compact" -gd "Generated/Compact" -d "." -d $DialectDir -doh "Compact/CompactDialect.doh" -force 2>&1
@@ -439,7 +439,11 @@ namespace suite::cxx26
             Assert-True ($LASTEXITCODE -eq 0) "Compact dialect globmode failed (exit $LASTEXITCODE):`n$($out2 -join "`n")"
 
             $dohOoh = [System.IO.File]::ReadAllText((Join-Path $WorkRoot "Generated/Compact/Compact/CompactDialect.doh.ooh"))
-            Assert-True ($dohOoh.Contains("OPCPP_COMPACT_DIALECT")) "Missing OPCPP_COMPACT_DIALECT marker in generated dialect .ooh"
+            Assert-True ($dohOoh.Contains("#define OPCPP_COMPACT_DIALECT")) "Missing #define OPCPP_COMPACT_DIALECT marker in compact dialect .ooh"
+            Assert-True (!$dohOoh.Contains("#define OPCPP_DIRECT_DIALECT")) "Pure Compact dialect must NOT define OPCPP_DIRECT_DIALECT"
+
+            $typesOcpp = [System.IO.File]::ReadAllText((Join-Path $WorkRoot "Generated/Compact/Compact/CompactTypes.oh.ocpp"))
+            Assert-True (!$typesOcpp.Contains("local_direct_fields_storage")) "Pure Compact .oh.ocpp must NOT emit direct schema tables"
 
             # Verify zero-edit -d compact/ override path also works with standard opinclude "opc++dialect.doh"
             $compactDir = Join-Path $DialectDir "compact"
@@ -483,9 +487,70 @@ namespace suite::cxx26
     }
 
     # -------------------------------------------------------------------------
-    # Test 9: visitors/binary_archiver.doh under standard opc++dialect.doh + legacy archive presence
+    # Test 9: Tier 3 - Direct dialect (Compact + .rdata schema tables + direct binary archiver)
     # -------------------------------------------------------------------------
-    Invoke-TestCase "Standard dialect binary_archiver.doh round-trip and legacy archive check" {
+    Invoke-TestCase "Tier 3 Direct dialect (.rdata schema tables, opcpp::direct API, direct binary archiver)" {
+        Push-Location $WorkRoot
+        try {
+            $out1 = & $ExePath -ohd "Compact" -gd "Generated/Direct" -d "." -d $DialectDir -doh "Compact/DirectDialect.doh" -force 2>&1
+            Assert-True ($LASTEXITCODE -eq 0) "Direct dialect ohd compile failed (exit $LASTEXITCODE):`n$($out1 -join "`n")"
+
+            $out2 = & $ExePath -globmode -gd "Generated/Direct" -d "." -d $DialectDir -doh "Compact/DirectDialect.doh" -force 2>&1
+            Assert-True ($LASTEXITCODE -eq 0) "Direct dialect globmode failed (exit $LASTEXITCODE):`n$($out2 -join "`n")"
+
+            $dirDohOoh = [System.IO.File]::ReadAllText((Join-Path $WorkRoot "Generated/Direct/Compact/DirectDialect.doh.ooh"))
+            Assert-True ($dirDohOoh.Contains("#define OPCPP_COMPACT_DIALECT")) "Missing #define OPCPP_COMPACT_DIALECT marker in direct dialect .ooh"
+            Assert-True ($dirDohOoh.Contains("#define OPCPP_DIRECT_DIALECT")) "Missing #define OPCPP_DIRECT_DIALECT marker in direct dialect .ooh"
+
+            # Verify zero-edit -d direct/ override path also works with standard opinclude "opc++dialect.doh"
+            $directDir = Join-Path $DialectDir "direct"
+            $out3 = & $ExePath -ohd "Cxx23" -gd "Generated/DirectCxx23" -d $directDir -d $DialectDir -doh "opc++dialect.doh" -force 2>&1
+            Assert-True ($LASTEXITCODE -eq 0) "Direct -d override ohd compile failed (exit $LASTEXITCODE):`n$($out3 -join "`n")"
+            $out4 = & $ExePath -globmode -gd "Generated/DirectCxx23" -d $directDir -d $DialectDir -doh "opc++dialect.doh" -force 2>&1
+            Assert-True ($LASTEXITCODE -eq 0) "Direct -d override globmode failed (exit $LASTEXITCODE):`n$($out4 -join "`n")"
+
+            if ($CppCompiler -or $RequireCppCompile) {
+                Assert-True ($null -ne $CppCompiler) "C++ compiler not found in PATH"
+
+                $dirMainCpp = [System.IO.File]::ReadAllText((Join-Path $WorkRoot "Compact/main.cpp")).Replace("Generated/Compact/", "Generated/Direct/")
+                $dirMainPath = Join-Path $WorkRoot "Compact/main_direct.cpp"
+                [System.IO.File]::WriteAllText($dirMainPath, $dirMainCpp)
+
+                $dirExe20 = Join-Path $WorkRoot ("direct_test_20" + $ExeExt)
+                Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "Compact/main_direct.cpp" -OutExe $dirExe20 `
+                    -IncludeDirs @(".", "Generated/Direct") -Standard "c++20" `
+                    -ExpectedOutput "opC++ direct dialect test passed"
+
+                $dirExe23 = Join-Path $WorkRoot ("direct_test_23" + $ExeExt)
+                Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "Compact/main_direct.cpp" -OutExe $dirExe23 `
+                    -IncludeDirs @(".", "Generated/Direct") -Standard "c++23" `
+                    -ExpectedOutput "opC++ direct dialect test passed"
+
+                $dirIntExe = Join-Path $WorkRoot ("direct_test_int" + $ExeExt)
+                Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "Compact/main_direct.cpp" -OutExe $dirIntExe `
+                    -IncludeDirs @(".", "Generated/Direct") -Standard "c++20" `
+                    -Defines @("OPCPP_COMPACT_INTERNAL_ONLY=1") `
+                    -ExpectedOutput "opC++ direct dialect test passed"
+
+                # Also run Cxx23/main.cpp against the -d direct/ zero-edit override output
+                $cxx23DirCpp = [System.IO.File]::ReadAllText((Join-Path $WorkRoot "Cxx23/main.cpp")).Replace("Generated/Cxx23/", "Generated/DirectCxx23/")
+                $cxx23DirPath = Join-Path $WorkRoot "Cxx23/main_direct.cpp"
+                [System.IO.File]::WriteAllText($cxx23DirPath, $cxx23DirCpp)
+                $cxx23DirExe = Join-Path $WorkRoot ("direct_cxx23" + $ExeExt)
+                Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "Cxx23/main_direct.cpp" -OutExe $cxx23DirExe `
+                    -IncludeDirs @(".", "Generated/DirectCxx23") -Standard "c++20" `
+                    -ExpectedOutput "opC++ C++23 and STL reflection test passed"
+            }
+        }
+        finally {
+            Pop-Location
+        }
+    }
+
+    # -------------------------------------------------------------------------
+    # Test 10: Tier 1 - Standard dialect binary_archiver.doh round-trip and legacy archive presence
+    # -------------------------------------------------------------------------
+    Invoke-TestCase "Tier 1 Standard dialect binary_archiver.doh round-trip and legacy archive check" {
         Assert-True (Test-Path (Join-Path $DialectDir "visitors/binary_archiver_legacy_visitor.doh")) "Missing archived visitors/binary_archiver_legacy_visitor.doh"
         Assert-True (Test-Path (Join-Path $DialectDir "visitors/binary_archiver_direct.doh")) "Missing visitors/binary_archiver_direct.doh"
 

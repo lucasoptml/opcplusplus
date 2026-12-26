@@ -5,15 +5,24 @@
 #include <string>
 #include <vector>
 
-#include "Generated/Compact/Generated.oohindex"
-#include "Generated/Compact/Generated.ocppindex"
+#ifndef OPCPP_TEST_OOH_INDEX
+#define OPCPP_TEST_OOH_INDEX "Generated/Compact/Generated.oohindex"
+#endif
+#ifndef OPCPP_TEST_OCPP_INDEX
+#define OPCPP_TEST_OCPP_INDEX "Generated/Compact/Generated.ocppindex"
+#endif
+
+#include OPCPP_TEST_OOH_INDEX
+#include OPCPP_TEST_OCPP_INDEX
 
 int suite::compact::RefHolder::SharedCounter = 999;
 
 using namespace opcpp::accessors;
 using namespace opcpp::base;
 using namespace opcpp::casting;
+#ifdef OPCPP_DIRECT_DIALECT
 using namespace opcpp::direct;
+#endif
 using namespace opcpp::fields;
 using namespace opcpp::registration;
 using namespace opcpp::visitors;
@@ -206,10 +215,12 @@ static void assert_hero_matches(const suite::compact::Hero& got, const suite::co
 	assert(got.Trail.size() == exp.Trail.size());
 	for (size_t i = 0; i < exp.Trail.size(); ++i)
 		assert(got.Trail[i].X == exp.Trail[i].X && got.Trail[i].Y == exp.Trail[i].Y && got.Trail[i].Z == exp.Trail[i].Z);
+#ifdef OPCPP_DIRECT_DIALECT
 	assert(got.Normals.size() == exp.Normals.size());
 	for (size_t i = 0; i < exp.Normals.size(); ++i)
 		assert(got.Normals[i].x == exp.Normals[i].x && got.Normals[i].y == exp.Normals[i].y && got.Normals[i].z == exp.Normals[i].z);
 	assert(got.Mask == exp.Mask);
+#endif
 	assert(got.PathPoints.size() == exp.PathPoints.size());
 	{
 		auto it1 = got.PathPoints.begin();
@@ -305,7 +316,13 @@ int main()
 	assert(class_cast<Hero>(static_cast<class_base*>(&h)) == &h);
 	assert(class_cast<ActorBase>(static_cast<class_base*>(&h)) == static_cast<ActorBase*>(&h));
 
-	// Verify structured opcpp::direct entry points & runtime type_base::get_direct_desc / is_pod
+	// Verify runtime type_base::is_pod (available in both Tier 2 Compact and Tier 3 Direct)
+	assert(Point3D().get_type().is_pod());
+	assert(!PaddedStruct().get_type().is_pod());
+	assert(!heroType.is_pod());
+
+#ifdef OPCPP_DIRECT_DIALECT
+	// Verify structured opcpp::direct entry points & runtime type_base::get_direct_desc (Tier 3 Direct)
 	const type_desc* heroDesc = get_type_desc<Hero>();
 	const type_desc* p3Desc = get_type_desc<Point3D>();
 	const type_desc* padDesc = get_type_desc<PaddedStruct>();
@@ -324,6 +341,7 @@ int main()
 	});
 	assert(directFieldCount == heroType.get_field_count());
 	assert(directPodFieldCount >= 5); // Hp, Cache, Pos, Speed, Flags, Scores, Scale, Secret
+#endif
 
 	// Verify field->visit(class_base*) and field->get_value<T>
 	data_field* f0 = heroType.get_field((size_t)0);
@@ -356,6 +374,7 @@ int main()
 	assert(secretField != nullptr && *secretField->get_value<int>(&h) == 321);
 	assert(p3Type.get_field("Z") != nullptr);
 
+#ifdef OPCPP_DIRECT_DIALECT
 	// Direct zero-virtual field lookup via opcpp::direct::find_field_ptr
 	int* directHp = find_field_ptr<int>(h, "actor_hp");
 	assert(directHp == &h.Hp && *directHp == 250);
@@ -364,6 +383,7 @@ int main()
 	assert(find_field_ptr<double>(h, "actor_hp") == nullptr); // mismatched size safely rejected
 	int* directSecret = find_field_ptr<int>(h, "Secret");
 	assert(directSecret != nullptr && *directSecret == 321);
+#endif
 #endif
 
 	// 5. Verify multiple-inheritance non-zero base_offset (MixedHero : PlainMixin, ActorBase)
@@ -378,7 +398,7 @@ int main()
 	int* extraPtr = extraField->get_value<int>(&mh);
 	assert(extraPtr != nullptr && *extraPtr == 88);
 
-#ifndef OPCPP_COMPACT_INTERNAL_ONLY
+#if !defined(OPCPP_COMPACT_INTERNAL_ONLY) && defined(OPCPP_DIRECT_DIALECT)
 	// Direct field lookup across multiple-inheritance base_offset
 	int* mhHp = find_field_ptr<int>(mh, "actor_hp");
 	int* mhExtra = find_field_ptr<int>(mh, "Extra");
@@ -395,6 +415,7 @@ int main()
 	assert(rcv.refVal == 500 && ext == 501);
 	assert(rcv.intSum == 999);
 
+#ifdef OPCPP_DIRECT_DIALECT
 	// 7. Verify opcpp::direct::save_binary / load_binary + native/padded/transient struct safety
 	{
 		Hero src = make_rich_hero();
@@ -438,6 +459,7 @@ int main()
 		Hero badDst;
 		assert(!load_binary(buf.data(), 2, badDst));
 	}
+#endif
 
 	// 8. Verify opcpp::visitors::binary_save_archiver & binary_load_archiver across ALL stream contracts
 	{
@@ -589,6 +611,10 @@ int main()
 		assert(pbv.structSetCount == 1 && dst.Waypoint == &boundWp);
 	}
 
+#ifdef OPCPP_DIRECT_DIALECT
+	std::cout << "opC++ direct dialect test passed" << std::endl;
+#else
 	std::cout << "opC++ compact dialect test passed" << std::endl;
+#endif
 	return 0;
 }

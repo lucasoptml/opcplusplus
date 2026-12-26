@@ -16,6 +16,7 @@ extension class_base_constructor;
 
 //extension to allow you to add code to the class_type instance for opclasses
 extension class_type_instance_body;
+extension class_type_instance_constructor;
 
 namespace opcpp
 {
@@ -348,11 +349,6 @@ note opclass::sourceheading::registration(parent_name,alt_scope,scope,class_name
 						return instance.contains_id(id);
 					}
 
-					static const ::opcpp::direct::type_desc* get_direct_desc()
-					{
-						return &direct_desc_storage;
-					}
-
 				private:
 					type()
 						:
@@ -371,17 +367,15 @@ note opclass::sourceheading::registration(parent_name,alt_scope,scope,class_name
 								class_base*,
 								::opcpp::metadata::has_default_constructor<Type>::value != 0
 							>::get(),
-							&direct_desc_storage,
 							false
 						)
 					{
+						extensionpoint class_type_instance_constructor;
 						register_with_parent(ParentGetType::get_class());
 					}
 
 				private:
 					static data_field local_fields_storage[field_count ? field_count : 1];
-					static const ::opcpp::direct::field_desc local_direct_fields_storage[field_count ? field_count : 1];
-					static const ::opcpp::direct::type_desc  direct_desc_storage;
 					static type instance;
 
 					extensionpoint class_type_instance_body;

@@ -148,10 +148,12 @@ namespace opcpp
 				return type_size;
 			}
 
+		#ifdef OPCPP_DIRECT_DIALECT
 			const opcpp::direct::type_desc* get_direct_desc() const
 			{
 				return direct_desc;
 			}
+		#endif
 
 			bool is_pod() const
 			{
@@ -163,7 +165,9 @@ namespace opcpp
 				:
 				type_name(""),
 				local_fields(NULL),
+			#ifdef OPCPP_DIRECT_DIALECT
 				direct_desc(NULL),
+			#endif
 				local_field_count(0),
 				parent_field_count(0),
 				total_fields(0),
@@ -175,21 +179,22 @@ namespace opcpp
 			{}
 
 			type_base(
-				const char*                     in_name,
-				data_field*                     in_fields,
-				size_t                          in_local_count,
-				size_t                          in_parent_count,
-				size_t                          in_total_count,
-				size_t                          in_size,
-				ptrdiff_t                       in_base_offset,
-				bool                            in_serializable,
-				const opcpp::direct::type_desc* in_direct_desc = NULL,
-				bool                            in_pod = false
+				const char* in_name,
+				data_field* in_fields,
+				size_t      in_local_count,
+				size_t      in_parent_count,
+				size_t      in_total_count,
+				size_t      in_size,
+				ptrdiff_t   in_base_offset,
+				bool        in_serializable,
+				bool        in_pod = false
 			)
 				:
 				type_name(in_name),
 				local_fields(in_fields),
-				direct_desc(in_direct_desc),
+			#ifdef OPCPP_DIRECT_DIALECT
+				direct_desc(NULL),
+			#endif
 				local_field_count(in_local_count),
 				parent_field_count(in_parent_count),
 				total_fields(in_total_count),
@@ -215,17 +220,19 @@ namespace opcpp
 				return NULL;
 			}
 
-			const char*                     type_name;
-			data_field*                     local_fields;
+			const char*  type_name;
+			data_field*  local_fields;
+		#ifdef OPCPP_DIRECT_DIALECT
 			const opcpp::direct::type_desc* direct_desc;
-			size_t                          local_field_count;
-			size_t                          parent_field_count;
-			size_t                          total_fields;
-			size_t                          type_size;
-			ptrdiff_t                       base_offset;
-			unsigned int                    name_hash;
-			bool                            serializable_flag;
-			bool                            pod_flag;
+		#endif
+			size_t       local_field_count;
+			size_t       parent_field_count;
+			size_t       total_fields;
+			size_t       type_size;
+			ptrdiff_t    base_offset;
+			unsigned int name_hash;
+			bool         serializable_flag;
+			bool         pod_flag;
 		};
 
 		/// Base class for opC++ opclass types.
@@ -333,20 +340,19 @@ namespace opcpp
 			// static-initialized and registered under this parent before this ctor ran.
 			class_type(
 				detail::compact_type_tag,
-				const char*                     in_name,
-				data_field*                     in_fields,
-				size_t                          in_local_count,
-				size_t                          in_parent_count,
-				size_t                          in_total_count,
-				size_t                          in_size,
-				ptrdiff_t                       in_base_offset,
-				bool                            in_serializable,
-				create_fn_type                  in_create_fn,
-				const opcpp::direct::type_desc* in_direct_desc = NULL,
-				bool                            in_pod = false
+				const char*    in_name,
+				data_field*    in_fields,
+				size_t         in_local_count,
+				size_t         in_parent_count,
+				size_t         in_total_count,
+				size_t         in_size,
+				ptrdiff_t      in_base_offset,
+				bool           in_serializable,
+				create_fn_type in_create_fn,
+				bool           in_pod = false
 			)
 				:
-				type_base(in_name, in_fields, in_local_count, in_parent_count, in_total_count, in_size, in_base_offset, in_serializable, in_direct_desc, in_pod),
+				type_base(in_name, in_fields, in_local_count, in_parent_count, in_total_count, in_size, in_base_offset, in_serializable, in_pod),
 				create_fn(in_create_fn),
 				start_id(-1),
 				id_range(0)
@@ -545,21 +551,20 @@ namespace opcpp
 
 			struct_type(
 				detail::compact_type_tag,
-				const char*                     in_name,
-				data_field*                     in_fields,
-				size_t                          in_local_count,
-				size_t                          in_parent_count,
-				size_t                          in_total_count,
-				size_t                          in_size,
-				ptrdiff_t                       in_base_offset,
-				bool                            in_serializable,
-				create_fn_type                  in_create_fn,
-				void*                           in_meta_id,
-				const opcpp::direct::type_desc* in_direct_desc = NULL,
-				bool                            in_pod = false
+				const char*    in_name,
+				data_field*    in_fields,
+				size_t         in_local_count,
+				size_t         in_parent_count,
+				size_t         in_total_count,
+				size_t         in_size,
+				ptrdiff_t      in_base_offset,
+				bool           in_serializable,
+				create_fn_type in_create_fn,
+				void*          in_meta_id,
+				bool           in_pod = false
 			)
 				:
-				type_base(in_name, in_fields, in_local_count, in_parent_count, in_total_count, in_size, in_base_offset, in_serializable, in_direct_desc, in_pod),
+				type_base(in_name, in_fields, in_local_count, in_parent_count, in_total_count, in_size, in_base_offset, in_serializable, in_pod),
 				create_fn(in_create_fn),
 				meta_id(in_meta_id),
 				start_id(-1),
