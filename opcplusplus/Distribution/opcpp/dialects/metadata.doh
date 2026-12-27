@@ -36,6 +36,14 @@ namespace opcpp
 			enum { value = sizeof(type*) };
 		};
 
+	#ifdef OPCPP_CXX11
+		template<typename type>
+		struct get_size<type&&>
+		{
+			enum { value = sizeof(type*) };
+		};
+	#endif
+
 // 		template<class type>
 // 		struct get_name
 // 		{
@@ -142,6 +150,14 @@ namespace opcpp
 		{
 			enum { value = true };
 		};
+
+	#ifdef OPCPP_CXX17
+		template<>
+		struct is_bytes<std::byte>
+		{
+			enum { value = true };
+		};
+	#endif
 
 		//
 		// Unsigned Types

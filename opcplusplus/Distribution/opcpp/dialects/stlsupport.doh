@@ -356,7 +356,7 @@ code footer
 
 					static bool can_cast(member_info* info)
 					{
-						if(list_info* c = info_cast_visitor<list_info>(info).result())
+						if(list_info* c = info_cast<list_info>(info))
 							return can_cast(c);
 						return false;
 					}
@@ -427,7 +427,7 @@ code footer
 
 					static bool can_cast(member_info* info)
 					{
-						if(deque_info* c = info_cast_visitor<deque_info>(info).result())
+						if(deque_info* c = info_cast<deque_info>(info))
 							return can_cast(c);
 						return false;
 					}
@@ -489,7 +489,7 @@ code footer
 
 					static bool can_cast(member_info* info)
 					{
-						if(set_info* c = info_cast_visitor<set_info>(info).result())
+						if(set_info* c = info_cast<set_info>(info))
 							return can_cast(c);
 						return false;
 					}
@@ -551,7 +551,7 @@ code footer
 
 					static bool can_cast(member_info* info)
 					{
-						if(set_info* c = info_cast_visitor<set_info>(info).result())
+						if(set_info* c = info_cast<set_info>(info))
 							return can_cast(c);
 						return false;
 					}
@@ -611,7 +611,7 @@ code footer
 
 					static bool can_cast(member_info* info)
 					{
-						if(map_info* c = info_cast_visitor<map_info>(info).result())
+						if(map_info* c = info_cast<map_info>(info))
 							return can_cast(c);
 						return false;
 					}
@@ -667,7 +667,7 @@ code footer
 
 					static bool can_cast(member_info* info)
 					{
-						if(multimap_info* c = info_cast_visitor<multimap_info>(info).result())
+						if(multimap_info* c = info_cast<multimap_info>(info))
 							return can_cast(c);
 						return false;
 					}
@@ -694,7 +694,7 @@ code footer
 
 					static bool can_cast(member_info* info)
 					{
-						if(pair_info* c = info_cast_visitor<pair_info>(info).result())
+						if(pair_info* c = info_cast<pair_info>(info))
 							return can_cast(c);
 						return false;
 					}
@@ -749,7 +749,7 @@ code footer
 
 					static bool can_cast(member_info* info)
 					{
-						if(unordered_set_info* c = info_cast_visitor<unordered_set_info>(info).result())
+						if(unordered_set_info* c = info_cast<unordered_set_info>(info))
 							return can_cast(c);
 						return false;
 					}
@@ -803,7 +803,7 @@ code footer
 
 					static bool can_cast(member_info* info)
 					{
-						if(unordered_multiset_info* c = info_cast_visitor<unordered_multiset_info>(info).result())
+						if(unordered_multiset_info* c = info_cast<unordered_multiset_info>(info))
 							return can_cast(c);
 						return false;
 					}
@@ -851,7 +851,7 @@ code footer
 
 					static bool can_cast(member_info* info)
 					{
-						if(unordered_map_info* c = info_cast_visitor<unordered_map_info>(info).result())
+						if(unordered_map_info* c = info_cast<unordered_map_info>(info))
 							return can_cast(c);
 						return false;
 					}
@@ -899,7 +899,7 @@ code footer
 
 					static bool can_cast(member_info* info)
 					{
-						if(unordered_multimap_info* c = info_cast_visitor<unordered_multimap_info>(info).result())
+						if(unordered_multimap_info* c = info_cast<unordered_multimap_info>(info))
 							return can_cast(c);
 						return false;
 					}
@@ -1003,7 +1003,7 @@ code footer
 
 					static bool can_cast(member_info* info)
 					{
-						if(std_array_info* a = info_cast_visitor<std_array_info>(info).result())
+						if(std_array_info* a = info_cast<std_array_info>(info))
 							return can_cast(a);
 						return false;
 					}
@@ -1123,7 +1123,7 @@ code footer
 
 					static bool can_cast(member_info* info)
 					{
-						if(unique_ptr_info* p = info_cast_visitor<unique_ptr_info>(info).result())
+						if(unique_ptr_info* p = info_cast<unique_ptr_info>(info))
 							return can_cast(p);
 						return false;
 					}
@@ -1228,7 +1228,7 @@ code footer
 
 					static bool can_cast(member_info* info)
 					{
-						if(shared_ptr_info* p = info_cast_visitor<shared_ptr_info>(info).result())
+						if(shared_ptr_info* p = info_cast<shared_ptr_info>(info))
 							return can_cast(p);
 						return false;
 					}
@@ -1349,7 +1349,7 @@ code footer
 
 					static bool can_cast(member_info* info)
 					{
-						if(optional_info* o = info_cast_visitor<optional_info>(info).result())
+						if(optional_info* o = info_cast<optional_info>(info))
 							return can_cast(o);
 						return false;
 					}
@@ -1414,7 +1414,7 @@ code footer
 
 					static bool can_cast(member_info* info)
 					{
-						return info_cast_visitor<string_view_info>(info).result() != NULL;
+						return info_cast<string_view_info>(info) != NULL;
 					}
 				};
 
@@ -1463,6 +1463,56 @@ code footer
 					virtual size_t type_size() { return sizeof(span_type); }
 					virtual size_t size() { return data ? data->size() : 0; }
 					virtual member_info* get_inner() { return &inner; }
+					virtual void* element_data() { return data ? const_cast<void*>(static_cast<const void*>(data->data())) : NULL; }
+					virtual bool is_const_elements() const { return std::is_const<basetype>::value; }
+					virtual bool is_dynamic_extent() const { return extent == std::dynamic_extent; }
+					virtual size_t element_alignment() const { return alignof(elem_noconst); }
+
+					virtual bool rebind_const_view(const void* ptr, size_t count)
+					{
+						if constexpr (std::is_const<basetype>::value && extent == std::dynamic_extent)
+						{
+							if(!data)
+								return false;
+							if(count == 0u)
+							{
+								*data = span_type();
+								elements = 0u;
+								return true;
+							}
+							if(!ptr || (reinterpret_cast<size_t>(ptr) % alignof(elem_noconst)) != 0u)
+								return false;
+							*data = span_type(reinterpret_cast<basetype*>(ptr), count);
+							elements = count;
+							this->call_set_data(inner, const_cast<elem_noconst*>(data->data()));
+							return true;
+						}
+						else
+						{
+							(void)ptr;
+							(void)count;
+							return false;
+						}
+					}
+
+					virtual bool shrink_dynamic_view(size_t count)
+					{
+						if constexpr (extent == std::dynamic_extent)
+						{
+							if(!data || count > data->size())
+								return false;
+							*data = data->first(count);
+							elements = count;
+							if(count > 0u)
+								this->call_set_data(inner, const_cast<elem_noconst*>(data->data()));
+							return true;
+						}
+						else
+						{
+							(void)count;
+							return false;
+						}
+					}
 
 					virtual bool set_current(size_t newcurrent)
 					{
@@ -1506,11 +1556,11 @@ code footer
 				{
 					static bool can_cast(span_info* info)
 					{
-						return select_member_cast<typename remove_cv<basetype>::type>::can_cast(info->get_inner());
+						return run_member_cast<typename remove_cv<basetype>::type>::can_cast(info->get_inner());
 					}
 					static bool can_cast(member_info* info)
 					{
-						if(span_info* si = info_cast_visitor<span_info>(info).result())
+						if(span_info* si = info_cast<span_info>(info))
 							return can_cast(si);
 						return false;
 					}
@@ -1562,7 +1612,7 @@ code footer
 					}
 					static bool can_cast(member_info* info)
 					{
-						if(flat_set_info* fi = info_cast_visitor<flat_set_info>(info).result())
+						if(flat_set_info* fi = info_cast<flat_set_info>(info))
 							return can_cast(fi);
 						return false;
 					}
@@ -1605,7 +1655,7 @@ code footer
 					}
 					static bool can_cast(member_info* info)
 					{
-						if(flat_map_info* fi = info_cast_visitor<flat_map_info>(info).result())
+						if(flat_map_info* fi = info_cast<flat_map_info>(info))
 							return can_cast(fi);
 						return false;
 					}
@@ -1649,7 +1699,7 @@ code footer
 					}
 					static bool can_cast(member_info* info)
 					{
-						if(inplace_vector_info* iv = info_cast_visitor<inplace_vector_info>(info).result())
+						if(inplace_vector_info* iv = info_cast<inplace_vector_info>(info))
 							return can_cast(iv);
 						return false;
 					}

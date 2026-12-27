@@ -11,6 +11,7 @@
 #include <compare>
 #include <concepts>
 #include <cstdint>
+#include <cstddef>
 #include <utility>
 #include <type_traits>
 
@@ -68,6 +69,7 @@ namespace suite::cxx23::inline v2
 		std::optional<int> OptEmpty = std::nullopt;
 		std::variant<int, float> VarVal{3.5f};
 		std::string_view TagView = "hello_sv";
+		std::byte ByteTag{0xAB};
 		native const char* RawText = R"delim(hello "world" (raw))delim";
 		native const char8_t* Utf8Text = u8"utf8";
 		native const char16_t* Utf16Text = u"utf16";
@@ -134,5 +136,14 @@ namespace suite::cxx23::inline v2
 		ComparablePoint(int x, int y) noexcept : X{x}, Y{y} {}
 		auto operator<=>(const ComparablePoint& other) const = default;
 		bool operator==(const ComparablePoint& other) const = default;
+	};
+
+	opclass RefBox
+	{
+	public:
+		int& LRef;
+		int&& RRef;
+
+		RefBox(int& l, int&& r) : LRef(l), RRef(std::move(r)) {}
 	};
 }

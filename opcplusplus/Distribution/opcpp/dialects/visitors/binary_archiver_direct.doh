@@ -42,6 +42,14 @@ code heading
 	#ifdef OPCPP_CXX11
 		#include <type_traits>
 	#endif
+	#ifdef OPCPP_CXX17
+		#include <cstddef>
+		#include <string_view>
+	#endif
+	#ifdef OPCPP_CXX20
+		#include <span>
+		#include <concepts>
+	#endif
 
 	namespace opcpp
 	{
@@ -68,6 +76,30 @@ code heading
 
 				std::vector<unsigned char>& raw_buffer() { return buf; }
 				const std::vector<unsigned char>& raw_buffer() const { return buf; }
+
+			#ifdef OPCPP_CXX17
+				std::string_view as_string_view() const
+				{
+					return std::string_view(reinterpret_cast<const char*>(data()), buf.size());
+				}
+			#endif
+
+			#ifdef OPCPP_CXX20
+				std::span<const unsigned char> as_span() const
+				{
+					return std::span<const unsigned char>(data(), buf.size());
+				}
+
+				std::span<unsigned char> as_writable_span()
+				{
+					return std::span<unsigned char>(data(), buf.size());
+				}
+
+				std::span<const std::byte> as_bytes() const
+				{
+					return std::span<const std::byte>(reinterpret_cast<const std::byte*>(data()), buf.size());
+				}
+			#endif
 
 				std::streamsize sputn(const char* src, std::streamsize n)
 				{
@@ -121,12 +153,71 @@ code heading
 					failed(false)
 				{}
 
+			#ifdef OPCPP_CXX17
+				binary_buffer_reader(const std::byte* in_data, size_t in_size)
+					:
+					base(reinterpret_cast<const unsigned char*>(in_data)),
+					cur(reinterpret_cast<const unsigned char*>(in_data)),
+					end(in_data ? (reinterpret_cast<const unsigned char*>(in_data) + in_size) : NULL),
+					failed(false)
+				{}
+
+				explicit binary_buffer_reader(const std::vector<std::byte>& vec)
+					:
+					base(vec.empty() ? NULL : reinterpret_cast<const unsigned char*>(vec.data())),
+					cur(vec.empty() ? NULL : reinterpret_cast<const unsigned char*>(vec.data())),
+					end(vec.empty() ? NULL : (reinterpret_cast<const unsigned char*>(vec.data()) + vec.size())),
+					failed(false)
+				{}
+
+				explicit binary_buffer_reader(std::string_view view)
+					:
+					base(reinterpret_cast<const unsigned char*>(view.data())),
+					cur(reinterpret_cast<const unsigned char*>(view.data())),
+					end(view.data() ? (reinterpret_cast<const unsigned char*>(view.data()) + view.size()) : NULL),
+					failed(false)
+				{}
+			#endif
+
+			#ifdef OPCPP_CXX20
+				template<typename ByteT, size_t Extent>
+				requires (std::is_same_v<std::remove_const_t<ByteT>, unsigned char>
+				       || std::is_same_v<std::remove_const_t<ByteT>, std::byte>
+				       || std::is_same_v<std::remove_const_t<ByteT>, char>)
+				explicit binary_buffer_reader(std::span<ByteT, Extent> view)
+					:
+					base(reinterpret_cast<const unsigned char*>(view.data())),
+					cur(reinterpret_cast<const unsigned char*>(view.data())),
+					end(view.data() ? (reinterpret_cast<const unsigned char*>(view.data()) + view.size()) : NULL),
+					failed(false)
+				{}
+			#endif
+
 				const unsigned char* data() const { return base; }
 				const unsigned char* current_ptr() const { return cur; }
 				size_t size() const { return static_cast<size_t>(end - base); }
 				size_t position() const { return static_cast<size_t>(cur - base); }
 				size_t remaining() const { return static_cast<size_t>(end - cur); }
 				bool ok() const { return !failed; }
+
+			#ifdef OPCPP_CXX17
+				std::string_view remaining_string_view() const
+				{
+					return std::string_view(reinterpret_cast<const char*>(cur), remaining());
+				}
+			#endif
+
+			#ifdef OPCPP_CXX20
+				std::span<const unsigned char> remaining_span() const
+				{
+					return std::span<const unsigned char>(cur, remaining());
+				}
+
+				std::span<const std::byte> remaining_bytes() const
+				{
+					return std::span<const std::byte>(reinterpret_cast<const std::byte*>(cur), remaining());
+				}
+			#endif
 
 				void reset()
 				{
@@ -377,7 +468,17 @@ code heading
 					std_read_source(void* c, bool (*fn)(void*, void*, size_t))
 						: cur(NULL), end(NULL), ctx(c), read_fn(fn), failed(false) {}
 
+					bool is_flat() const { return cur != NULL; }
+					size_t flat_remaining() const { return cur ? static_cast<size_t>(end - cur) : 0u; }
 					bool ok() const { return !failed; }
+					bool read_bytes_view(size_t n, const unsigned char*& out_ptr)
+					{
+						if (n == 0u) { out_ptr = NULL; return !failed; }
+						if (failed || !cur || static_cast<size_t>(end - cur) < n) { out_ptr = NULL; failed = true; return false; }
+						out_ptr = cur;
+						cur += n;
+						return true;
+					}
 					bool read_bytes(void* dst, size_t n)
 					{
 						if (n == 0u) return !failed;
@@ -438,6 +539,55 @@ code heading
 					void visit(::opcpp::accessors::bytes_info& i)   { if (!skip(i)) sink.write_bytes(i.address(), i.type_size()); }
 					void visit(::opcpp::accessors::string_info& i)  { if (!skip(i)) sink.write_string(i.get_string()); }
 					void visit(::opcpp::accessors::wstring_info& i) { if (!skip(i)) sink.write_wstring(i.get_wstring()); }
+					void visit(::opcpp::accessors::string_view_info& i)
+					{
+						if (skip(i)) return;
+						const size_t n = i.length();
+						sink.write_pod(n);
+						if (n > 0u) sink.write_bytes(i.char_data(), n * i.char_size());
+					}
+					void visit(::opcpp::accessors::span_info& i)
+					{
+						if (skip(i) || !i.is_serializable()) return;
+						const size_t n = i.size();
+						sink.write_pod(n);
+						if (!n) return;
+						::opcpp::accessors::member_info* in = i.get_inner();
+						if (!in) return;
+						if (in->to< ::opcpp::accessors::bytes_info >() || in->to< ::opcpp::accessors::int_info >()
+							|| in->to< ::opcpp::accessors::float_info >() || in->to< ::opcpp::accessors::double_info >()
+							|| in->to< ::opcpp::accessors::bool_info >())
+						{
+							sink.write_bytes(i.element_data(), n * in->type_size());
+							return;
+						}
+					#ifdef OPCPP_COMPACT_DIALECT
+						if (::opcpp::accessors::struct_info* si = in->to< ::opcpp::accessors::struct_info >())
+						{
+							if (si->get_type().is_pod())
+							{
+								sink.write_bytes(i.element_data(), n * si->type_size());
+								return;
+							}
+						}
+					#endif
+						std_save_visitor dv(sink, ptrs, false);
+						for (bool ok = i.begin(); ok; ok = i.increment()) in->visit(dv);
+					}
+					void visit(::opcpp::accessors::unique_ptr_info& i)
+					{
+						if (skip(i)) return;
+						const bool has = !i.is_null();
+						sink.write_pod(has);
+						if (has && i.get_inner()) { std_save_visitor dv(sink, ptrs, false); i.get_inner()->visit(dv); }
+					}
+					void visit(::opcpp::accessors::shared_ptr_info& i)
+					{
+						if (skip(i)) return;
+						const bool has = !i.is_null();
+						sink.write_pod(has);
+						if (has && i.get_inner()) { std_save_visitor dv(sink, ptrs, false); i.get_inner()->visit(dv); }
+					}
 					void visit(::opcpp::accessors::enum_info& i)    { if (skip(i)) return; int v = 0; i.to_int(v); sink.write_pod(v); }
 					void visit(::opcpp::accessors::struct_info& i)  { if (skip(i)) return; std_save_visitor fv(sink, ptrs, true); i.visit_data_members(fv); }
 					void visit(::opcpp::accessors::class_info& i)   { if (skip(i)) return; std_save_visitor fv(sink, ptrs, true); i.visit_data_members(fv); }
@@ -578,6 +728,83 @@ code heading
 					void visit(::opcpp::accessors::bytes_info& i)   { if (!skip(i)) src.read_bytes(i.address(), i.type_size()); }
 					void visit(::opcpp::accessors::string_info& i)  { if (!skip(i)) src.read_string(i.get_string()); }
 					void visit(::opcpp::accessors::wstring_info& i) { if (!skip(i)) src.read_wstring(i.get_wstring()); }
+					void visit(::opcpp::accessors::string_view_info& i)
+					{
+						if (skip(i)) return;
+						size_t n = 0u;
+						if (!src.read_pod(n)) return;
+						if (n == 0u) { i.set_string("", 0u); return; }
+						const unsigned char* ptr = NULL;
+						if (!src.read_bytes_view(n, ptr)) return;
+						i.set_string(reinterpret_cast<const char*>(ptr), n);
+					}
+					void visit(::opcpp::accessors::span_info& i)
+					{
+						if (skip(i) || !i.is_serializable()) return;
+						size_t n = 0u;
+						if (!src.read_pod(n)) return;
+						::opcpp::accessors::member_info* in = i.get_inner();
+						if (!in) return;
+						bool is_pod_elem = (in->to< ::opcpp::accessors::bytes_info >() || in->to< ::opcpp::accessors::int_info >()
+							|| in->to< ::opcpp::accessors::float_info >() || in->to< ::opcpp::accessors::double_info >()
+							|| in->to< ::opcpp::accessors::bool_info >());
+					#ifdef OPCPP_COMPACT_DIALECT
+						if (!is_pod_elem)
+						{
+							if (::opcpp::accessors::struct_info* si = in->to< ::opcpp::accessors::struct_info >())
+								is_pod_elem = si->get_type().is_pod();
+						}
+					#endif
+						if (i.is_const_elements())
+						{
+							if (!i.is_dynamic_extent() || !is_pod_elem) { src.failed = true; return; }
+							if (n == 0u) { if (!i.rebind_const_view(NULL, 0u)) src.failed = true; return; }
+							const size_t es = in->type_size();
+							const size_t align = i.element_alignment();
+							if (!src.is_flat() || n > src.flat_remaining() / es || (align > 1u && (reinterpret_cast<size_t>(src.cur) % align) != 0u))
+							{
+								src.failed = true;
+								return;
+							}
+							const unsigned char* ptr = NULL;
+							if (!src.read_bytes_view(n * es, ptr) || !i.rebind_const_view(ptr, n))
+								src.failed = true;
+							return;
+						}
+						if (i.is_dynamic_extent())
+						{
+							if (n > i.size() || !i.shrink_dynamic_view(n)) { src.failed = true; return; }
+						}
+						else if (n != i.size())
+						{
+							src.failed = true;
+							return;
+						}
+						if (!n) return;
+						if (is_pod_elem)
+						{
+							src.read_bytes(i.element_data(), n * in->type_size());
+							return;
+						}
+						std_load_visitor dv(src, ptrs, false);
+						for (size_t k = 0u; k < n && src.ok(); ++k) { i.set_current(k); in->visit(dv); }
+					}
+					void visit(::opcpp::accessors::unique_ptr_info& i)
+					{
+						if (skip(i)) return;
+						bool has = false;
+						if (!src.read_pod(has)) return;
+						if (has) { if (i.allocate_default() && i.get_inner()) { std_load_visitor dv(src, ptrs, false); i.get_inner()->visit(dv); } }
+						else i.reset();
+					}
+					void visit(::opcpp::accessors::shared_ptr_info& i)
+					{
+						if (skip(i)) return;
+						bool has = false;
+						if (!src.read_pod(has)) return;
+						if (has) { if (i.allocate_default() && i.get_inner()) { std_load_visitor dv(src, ptrs, false); i.get_inner()->visit(dv); } }
+						else i.reset();
+					}
 					void visit(::opcpp::accessors::enum_info& i)    { if (skip(i)) return; int v = 0; if (src.read_pod(v)) i.from_int(v); }
 					void visit(::opcpp::accessors::struct_info& i)  { if (skip(i)) return; std_load_visitor fv(src, ptrs, true); i.visit_data_members(fv); }
 					void visit(::opcpp::accessors::class_info& i)   { if (skip(i)) return; std_load_visitor fv(src, ptrs, true); i.visit_data_members(fv); }
@@ -963,7 +1190,34 @@ code heading
 				std::vector<void*> loaded_ptrs;
 			#endif
 			};
+
+		#ifdef OPCPP_CXX17
+			template<class streamtype>
+			binary_save_archiver(streamtype&) -> binary_save_archiver<streamtype>;
+
+			template<class streamtype>
+			binary_load_archiver(streamtype&) -> binary_load_archiver<streamtype>;
+		#endif
 		}
+
+	#ifdef OPCPP_CXX20
+		namespace concepts
+		{
+			template<typename S>
+			concept binary_write_stream =
+				std::is_same_v<std::remove_cvref_t<S>, ::opcpp::visitors::binary_buffer_writer>
+				|| requires(S& s, const char* p, std::streamsize n) { s.sputn(p, n); }
+				|| requires(S& s, const char* p, std::streamsize n) { s.write(p, n); }
+				|| requires(S& s, const char* p, std::streamsize n) { s.rdbuf()->sputn(p, n); };
+
+			template<typename S>
+			concept binary_read_stream =
+				std::is_same_v<std::remove_cvref_t<S>, ::opcpp::visitors::binary_buffer_reader>
+				|| requires(S& s, char* p, std::streamsize n) { s.read(p, n); }
+				|| requires(S& s, char* p, std::streamsize n) { s.sgetn(p, n); }
+				|| requires(S& s, char* p, std::streamsize n) { s.rdbuf()->sgetn(p, n); };
+		}
+	#endif
 	}
 
 	#endif //OPCPP_BINARY_SERIALIZE_DOH

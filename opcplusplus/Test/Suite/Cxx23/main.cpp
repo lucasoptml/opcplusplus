@@ -38,6 +38,9 @@ public:
 	int sharedPtrCount = 0;
 	int optCount = 0;
 	int svCount = 0;
+	int byteTagCount = 0;
+	bool spanCastOk = false;
+	bool svCastOk = false;
 
 	void visit(vector_info& info) override
 	{
@@ -61,6 +64,7 @@ public:
 	{
 		++spanCount;
 		assert(info.size() == 3);
+		spanCastOk = (info.cast<std::span<int>>() != nullptr);
 		for (bool ok = info.begin(); ok; ok = info.increment())
 		{
 			int* v = info.get_inner()->cast<int>();
@@ -145,9 +149,22 @@ public:
 	void visit(string_view_info& info) override
 	{
 		++svCount;
+		svCastOk = (info.cast<std::string_view>() != nullptr);
 		assert(info.length() == 8);
 		assert(std::memcmp(info.char_data(), "hello_sv", 8) == 0);
 		info.set_string("updated", 7);
+	}
+
+	void visit(bytes_info& info) override
+	{
+		if (std::strcmp(info.member_name(), "ByteTag") == 0)
+		{
+			++byteTagCount;
+			assert(info.type_size() == sizeof(std::byte));
+			std::byte b{0};
+			std::memcpy(&b, info.address(), 1);
+			assert(b == std::byte{0xAB});
+		}
 	}
 };
 
@@ -214,6 +231,38 @@ int main()
 	assert(visitor.sharedPtrCount == 1 && w.SharedItem && w.SharedItem.use_count() == 1);
 	assert(visitor.optCount == 2 && w.OptEmpty.has_value() && *w.OptEmpty == 123);
 	assert(visitor.svCount == 1 && w.TagView == "updated");
+	assert(visitor.byteTagCount == 1 && visitor.spanCastOk && visitor.svCastOk);
+
+	// Verify lvalue and rvalue reference_info in Tier 1 Standard Dialect
+	{
+		int lv = 11;
+		int rv = 22;
+		RefBox rb(lv, std::move(rv));
+		struct RefCheckVisitor : public visitor_base
+		{
+			int lcount = 0;
+			int rcount = 0;
+			void visit(reference_info& info) override
+			{
+				int* p = info.get_inner()->cast<int>();
+				assert(p != nullptr);
+				if (info.is_rvalue())
+				{
+					++rcount;
+					assert(*p == 22);
+					*p = 220;
+				}
+				else
+				{
+					++lcount;
+					assert(*p == 11);
+					*p = 110;
+				}
+			}
+		} rcv;
+		rb.visit_data_members(rcv);
+		assert(rcv.lcount == 1 && rcv.rcount == 1 && lv == 110 && rv == 220);
+	}
 
 	std::cout << "opC++ C++23 and STL reflection test passed" << std::endl;
 	return 0;

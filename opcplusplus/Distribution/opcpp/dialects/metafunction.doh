@@ -203,6 +203,74 @@ namespace opcpp
 			}
 		};
 
+	#ifdef OPCPP_CXX11
+		// Rvalue reference members: a named T&& member expression (object->member) is an lvalue
+		// of type T in C++, so provide both lvalue and rvalue wrap overloads.
+		template<typename t>
+		struct wraptype<t&&>
+		{
+			typedef reference_wrapper<t> type;
+
+			static reference_wrapper<t> wrap(t& data)
+			{
+				return reference_wrapper<t>(data);
+			}
+
+			static reference_wrapper<t> wrap(t&& data)
+			{
+				return reference_wrapper<t>(data);
+			}
+		};
+
+		template<typename t>
+		struct wraptype<const t&&>
+		{
+			typedef reference_wrapper<t> type;
+
+			static reference_wrapper<t> wrap(const t& data)
+			{
+				return reference_wrapper<t>(data);
+			}
+
+			static reference_wrapper<t> wrap(const t&& data)
+			{
+				return reference_wrapper<t>(data);
+			}
+		};
+
+		template<typename t>
+		struct wraptype<volatile t&&>
+		{
+			typedef reference_wrapper<t> type;
+
+			static reference_wrapper<t> wrap(volatile t& data)
+			{
+				return reference_wrapper<t>(data);
+			}
+
+			static reference_wrapper<t> wrap(volatile t&& data)
+			{
+				return reference_wrapper<t>(data);
+			}
+		};
+
+		template<typename t>
+		struct wraptype<const volatile t&&>
+		{
+			typedef reference_wrapper<t> type;
+
+			static reference_wrapper<t> wrap(const volatile t& data)
+			{
+				return reference_wrapper<t>(data);
+			}
+
+			static reference_wrapper<t> wrap(const volatile t&& data)
+			{
+				return reference_wrapper<t>(data);
+			}
+		};
+	#endif
+
 		//Arrays - handles 1 and 2 dimensions
 		template<typename t, size_t n>
 		struct wraptype<t[n]>

@@ -35,6 +35,9 @@ struct CountingVisitor : public visitor_base
 	int enumVal = 0;
 	int ptrCount = 0;
 	int refVal = 0;
+	int rrefVal = 0;
+	int lrefCount = 0;
+	int rrefCount = 0;
 	int arrSum = 0;
 	int transientSeen = 0;
 
@@ -73,8 +76,18 @@ struct CountingVisitor : public visitor_base
 	{
 		int* p = info.get_inner()->cast<int>();
 		assert(p != nullptr);
-		refVal = *p;
-		*p += 1;
+		if (info.is_rvalue())
+		{
+			++rrefCount;
+			rrefVal = *p;
+			*p += 10;
+		}
+		else
+		{
+			++lrefCount;
+			refVal = *p;
+			*p += 1;
+		}
 	}
 
 	void visit(array_info& info) override
@@ -246,8 +259,9 @@ int main()
 	static_assert(sizeof(field_desc) == (sizeof(void*) == 8 ? 16 : 12), "field_desc must stay 16 bytes on x64 / 12 bytes on x86");
 #endif
 
-	// 2. Verify compile-time POD auto-detection and safety exclusions
+	// 2. Verify compile-time POD auto-detection, std::byte, C++20 concepts, and safety exclusions
 	static_assert(opcpp::metadata::is_pod_serializable<int>::value == 1, "int must be POD");
+	static_assert(opcpp::metadata::is_pod_serializable<std::byte>::value == 1, "std::byte must be POD");
 	static_assert(opcpp::metadata::is_pod_serializable<Point2D>::value == 1, "Point2D must be auto-detected POD");
 	static_assert(opcpp::metadata::is_pod_serializable<Point3D>::value == 1, "Point3D must be auto-detected POD");
 	static_assert(opcpp::metadata::is_pod_serializable<CustomMathVec>::value == 1, "CustomMathVec declared POD");
@@ -257,6 +271,20 @@ int main()
 	static_assert(opcpp::metadata::is_pod_serializable<NativeFieldStruct>::value == 0, "NativeFieldStruct must NOT be POD");
 	static_assert(opcpp::metadata::is_pod_serializable<Hero>::value == 0, "Hero class must NOT be POD");
 	static_assert(opcpp::metadata::is_pod_serializable<std::string>::value == 0, "std::string must NOT be POD");
+	static_assert(opcpp::concepts::pod_serializable<Point3D>, "concept pod_serializable<Point3D>");
+	static_assert(opcpp::concepts::pod_serializable<std::byte>, "concept pod_serializable<std::byte>");
+	static_assert(!opcpp::concepts::pod_serializable<PaddedStruct>, "!pod_serializable<PaddedStruct>");
+	static_assert(opcpp::concepts::opclass_type<Hero>, "concept opclass_type<Hero>");
+	static_assert(opcpp::concepts::opstruct_type<Point3D>, "concept opstruct_type<Point3D>");
+	static_assert(opcpp::concepts::openum_type<EColor>, "concept openum_type<EColor>");
+	static_assert(opcpp::concepts::binary_write_stream<binary_buffer_writer>, "binary_write_stream<binary_buffer_writer>");
+	static_assert(opcpp::concepts::binary_write_stream<std::ostream>, "binary_write_stream<std::ostream>");
+	static_assert(opcpp::concepts::binary_write_stream<MockEncryptedOut>, "binary_write_stream<MockEncryptedOut>");
+	static_assert(!opcpp::concepts::binary_write_stream<int>, "!binary_write_stream<int>");
+	static_assert(opcpp::concepts::binary_read_stream<binary_buffer_reader>, "binary_read_stream<binary_buffer_reader>");
+	static_assert(opcpp::concepts::binary_read_stream<std::istream>, "binary_read_stream<std::istream>");
+	static_assert(opcpp::concepts::binary_read_stream<MockEngineLoadStream>, "binary_read_stream<MockEngineLoadStream>");
+	static_assert(!opcpp::concepts::binary_read_stream<int>, "!binary_read_stream<int>");
 
 	// 3. Verify openum table-driven conversions & tracker
 	EColor c(EColor::Color_Green);
@@ -409,14 +437,32 @@ int main()
 	assert(mhExtra == &mh.Extra && *mhExtra == 88);
 #endif
 
-	// 6. Verify reference member & reflected static member
-	int ext = 500;
-	RefHolder rh(ext);
-	assert(rh.get_type().new_instance() == nullptr); // no default constructor
-	CountingVisitor rcv;
-	rh.visit_data_members(rcv);
-	assert(rcv.refVal == 500 && ext == 501);
-	assert(rcv.intSum == 999);
+	// 6. Verify lvalue/rvalue reference members & reflected static member
+	{
+		int ext = 500;
+		int rval = 70;
+		RefHolder rh(ext, std::move(rval));
+		assert(rh.get_type().new_instance() == nullptr); // no default constructor
+		CountingVisitor rcv;
+		rh.visit_data_members(rcv);
+		assert(rcv.lrefCount == 1 && rcv.refVal == 500 && ext == 501);
+		assert(rcv.rrefCount == 1 && rcv.rrefVal == 70 && rval == 80);
+		assert(rcv.intSum == 999);
+
+		// Binary round-trip of class containing both T& and T&&
+		binary_buffer_writer rw;
+		binary_save_archiver rsaver(rw); // CTAD!
+		rsaver << rh;
+
+		int dstExt = 0;
+		int dstRval = 0;
+		RefHolder dstRh(dstExt, std::move(dstRval));
+		binary_buffer_reader rr(rw.as_bytes());
+		binary_load_archiver rloader(rr); // CTAD!
+		rloader >> dstRh;
+		assert(rloader.ok() && rr.remaining_bytes().empty());
+		assert(dstExt == 501 && dstRval == 80);
+	}
 
 #ifdef OPCPP_DIRECT_DIALECT
 	// 7. Verify opcpp::direct::save_binary / load_binary + native/padded/transient struct safety
@@ -612,6 +658,176 @@ int main()
 		dst.visit_data_members(pbv);
 		assert(pbv.classSetCount == 1 && dst.Target == &h);
 		assert(pbv.structSetCount == 1 && dst.Waypoint == &boundWp);
+	}
+
+	// 11. Verify std::span, std::string_view, std::byte, CTAD, zero-copy flat-buffer loads,
+	//     wire interop (vector <-> span, string <-> string_view), and info_cast fixes
+	{
+		const unsigned char rawBytes[5] = { 0x10, 0x20, 0x30, 0x40, 0x50 };
+		int srcInts[3] = { 111, 222, 333 };
+
+		ViewHolder srcV;
+		srcV.RawByte = std::byte{0xC3};
+		srcV.BytePayload = { std::byte{0x01}, std::byte{0x02}, std::byte{0xFE}, std::byte{0xFF} };
+		srcV.NameView = "zero_copy_view";
+		srcV.ConstBytesSpan = std::span<const unsigned char>(rawBytes, 5);
+		srcV.MutableIntsSpan = std::span<int>(srcInts, 3);
+
+		// Verify info_cast / member_info::cast works for std::string_view and std::span
+		struct ViewCastCheck : public visitor_base
+		{
+			bool castSvOk = false;
+			bool castSpanOk = false;
+			bool castWrongFailed = false;
+			void visit(string_view_info& info) override
+			{
+				auto* p = info.cast<std::string_view>();
+				castSvOk = (p != nullptr && *p == "zero_copy_view");
+				castWrongFailed = (info.cast<std::string>() == nullptr);
+			}
+			void visit(span_info& info) override
+			{
+				if (!info.is_const_elements())
+				{
+					auto* p = info.cast<std::span<int>>();
+					castSpanOk = (p != nullptr && p->size() == 3 && (*p)[2] == 333);
+				}
+			}
+		} vcc;
+		srcV.visit_data_members(vcc);
+		assert(vcc.castSvOk && vcc.castSpanOk && vcc.castWrongFailed);
+
+		// 11a. Archiver CTAD + binary_buffer_writer::as_bytes()/as_span()/as_string_view()
+		{
+			binary_buffer_writer writer;
+			binary_save_archiver saver(writer);
+			saver << srcV;
+			assert(writer.as_bytes().size() == writer.size());
+			assert(writer.as_span().size() == writer.size());
+			assert(writer.as_string_view().size() == writer.size());
+
+			int dstBacking[5] = { -1, -1, -1, -1, -1 };
+			ViewHolder dstV;
+			dstV.RawByte = std::byte{0};
+			dstV.MutableIntsSpan = std::span<int>(dstBacking, 5);
+
+			binary_buffer_reader reader(writer.as_bytes());
+			binary_load_archiver loader(reader);
+			loader >> dstV;
+			assert(loader.ok() && reader.ok() && reader.remaining_span().empty());
+			assert(dstV.RawByte == std::byte{0xC3});
+			assert(dstV.BytePayload == srcV.BytePayload);
+			assert(dstV.NameView == "zero_copy_view");
+			// Zero-copy guarantee: NameView and ConstBytesSpan point directly inside writer's buffer!
+			const char* bufBegin = reinterpret_cast<const char*>(writer.data());
+			const char* bufEnd = bufBegin + writer.size();
+			assert(dstV.NameView.data() >= bufBegin && dstV.NameView.data() + dstV.NameView.size() <= bufEnd);
+			assert(dstV.ConstBytesSpan.size() == 5);
+			assert(dstV.ConstBytesSpan.data() >= writer.data() && dstV.ConstBytesSpan.data() + 5 <= writer.data() + writer.size());
+			for (size_t i = 0; i < 5; ++i)
+				assert(dstV.ConstBytesSpan[i] == rawBytes[i]);
+			// Mutable dynamic span shrank to loaded count and populated dstBacking in-place
+			assert(dstV.MutableIntsSpan.size() == 3 && dstV.MutableIntsSpan.data() == dstBacking);
+			assert(dstBacking[0] == 111 && dstBacking[1] == 222 && dstBacking[2] == 333 && dstBacking[3] == -1);
+
+			// Also verify binary_buffer_reader from std::string_view
+			int dstBacking2[3] = { 0, 0, 0 };
+			ViewHolder dstV2;
+			dstV2.MutableIntsSpan = std::span<int>(dstBacking2, 3);
+			binary_buffer_reader svReader(writer.as_string_view());
+			binary_load_archiver svLoader(svReader);
+			svLoader >> dstV2;
+			assert(svLoader.ok() && dstV2.NameView == "zero_copy_view" && dstBacking2[1] == 222);
+
+			// Safety: loading zero-copy views from non-flat std::stringstream must fail cleanly
+			std::stringstream ss(std::ios::in | std::ios::out | std::ios::binary);
+			ss.write(reinterpret_cast<const char*>(writer.data()), static_cast<std::streamsize>(writer.size()));
+			int dstBacking3[4] = { 0, 0, 0, 0 };
+			ViewHolder badStreamDst;
+			badStreamDst.MutableIntsSpan = std::span<int>(dstBacking3, 4);
+			binary_load_archiver streamLoader(ss);
+			streamLoader >> badStreamDst;
+			assert(!streamLoader.ok());
+
+			// Safety: undersized mutable span must fail cleanly
+			int smallBacking[2] = { 0, 0 };
+			ViewHolder badSizeDst;
+			badSizeDst.MutableIntsSpan = std::span<int>(smallBacking, 2);
+			binary_buffer_reader smallReader(writer.as_span());
+			binary_load_archiver smallLoader(smallReader);
+			smallLoader >> badSizeDst;
+			assert(!smallLoader.ok());
+		}
+
+		// 11b. Wire interop: std::string -> std::string_view, std::vector<T> -> std::span<const/mut T>
+		{
+			std::string ownedStr = "wire_interop_text";
+			std::vector<unsigned char> ownedBytes = { 9, 8, 7, 6 };
+			std::vector<int> ownedInts = { 10, 20, 30 };
+
+			binary_buffer_writer w;
+			binary_save_archiver saver(w);
+			saver << ownedStr << ownedBytes << ownedInts;
+
+			std::string_view loadedSv;
+			std::span<const unsigned char> loadedConstSpan;
+			int fixedBuf[3] = { 0, 0, 0 };
+			std::span<int, 3> loadedFixedSpan(fixedBuf);
+
+			binary_buffer_reader r(w.as_span());
+			binary_load_archiver loader(r);
+			loader >> loadedSv >> loadedConstSpan >> loadedFixedSpan;
+			assert(loader.ok() && r.remaining() == 0);
+			assert(loadedSv == ownedStr);
+			assert(loadedConstSpan.size() == 4 && loadedConstSpan[0] == 9 && loadedConstSpan[3] == 6);
+			assert(fixedBuf[0] == 10 && fixedBuf[1] == 20 && fixedBuf[2] == 30);
+
+			// Mismatched fixed-extent span must fail cleanly
+			std::vector<int> twoInts = { 1, 2 };
+			binary_buffer_writer w2;
+			binary_save_archiver s2(w2);
+			s2 << twoInts;
+			binary_buffer_reader r2(w2.as_bytes());
+			binary_load_archiver l2(r2);
+			l2 >> loadedFixedSpan;
+			assert(!l2.ok());
+		}
+
+#ifdef OPCPP_DIRECT_DIALECT
+		// 11c. Direct API with std::vector<std::byte> and std::span<const std::byte>,
+		//      plus aligned vs unaligned zero-copy std::span<const Point3D>
+		{
+			std::vector<std::byte> byteBuf;
+			save_binary(byteBuf, srcV);
+			assert(!byteBuf.empty());
+
+			int dstBacking[3] = { 0, 0, 0 };
+			ViewHolder dstV;
+			dstV.MutableIntsSpan = std::span<int>(dstBacking, 3);
+			assert(load_binary(std::span<const std::byte>(byteBuf), dstV));
+			assert(dstV.RawByte == std::byte{0xC3});
+			assert(dstV.BytePayload == srcV.BytePayload);
+			assert(dstV.NameView == "zero_copy_view");
+			assert(dstBacking[0] == 111 && dstBacking[2] == 333);
+
+			// Aligned zero-copy std::span<const Point3D> from std::vector<Point3D>
+			std::vector<Point3D> pts = { Point3D(1, 2, 3), Point3D(4, 5, 6) };
+			std::vector<std::byte> ptsBuf;
+			save_binary(ptsBuf, pts);
+			std::span<const Point3D> ptsView;
+			// size_t header is 8 bytes on x64 / 4 bytes on x86, so payload is naturally 4-byte aligned for Point3D!
+			assert(load_binary(ptsBuf, ptsView));
+			assert(ptsView.size() == 2 && ptsView[0].X == 1 && ptsView[1].Z == 6);
+			assert(reinterpret_cast<const std::byte*>(ptsView.data()) >= ptsBuf.data()
+				&& reinterpret_cast<const std::byte*>(ptsView.data()) < ptsBuf.data() + ptsBuf.size());
+
+			// Unaligned offset (shift by 1 byte) MUST safely reject zero-copy Point3D span
+			std::vector<std::byte> shifted(ptsBuf.size() + 1u);
+			std::memcpy(shifted.data() + 1u, ptsBuf.data(), ptsBuf.size());
+			std::span<const Point3D> badAlignedView;
+			assert(!load_binary(std::span<const std::byte>(shifted).subspan(1u), badAlignedView));
+		}
+#endif
 	}
 
 #ifdef OPCPP_DIRECT_DIALECT

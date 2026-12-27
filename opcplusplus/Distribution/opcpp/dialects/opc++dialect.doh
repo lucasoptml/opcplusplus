@@ -29,6 +29,7 @@ code heading
 	#endif
 	#if (defined(_MSVC_LANG) && _MSVC_LANG >= 201703L) || __cplusplus >= 201703L
 		#define OPCPP_CXX17 1
+		#include <cstddef>
 	#endif
 	#if (defined(_MSVC_LANG) && _MSVC_LANG >= 202002L) || __cplusplus >= 202002L
 		#define OPCPP_CXX20 1

@@ -1,10 +1,14 @@
 #include <string>
+#include <string_view>
 #include <vector>
 #include <list>
 #include <set>
 #include <unordered_map>
 #include <optional>
 #include <array>
+#include <span>
+#include <cstddef>
+#include <concepts>
 #include <utility>
 
 namespace suite::compact
@@ -148,8 +152,21 @@ namespace suite::compact
 	{
 	public:
 		int& ExternalRef;
+		int&& RValueRef;
 		static int SharedCounter;
 
-		explicit RefHolder(int& r) : ExternalRef(r) {}
+		RefHolder(int& r, int&& rr) : ExternalRef(r), RValueRef(std::move(rr)) {}
+	};
+
+	opclass ViewHolder
+	{
+	public:
+		std::byte RawByte{0x5A};
+		std::vector<std::byte> BytePayload;
+		std::string_view NameView;
+		std::span<const unsigned char> ConstBytesSpan;
+		std::span<int> MutableIntsSpan;
+
+		ViewHolder() = default;
 	};
 }

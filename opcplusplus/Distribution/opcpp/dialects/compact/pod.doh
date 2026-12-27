@@ -127,6 +127,9 @@ code heading
 			template<> struct is_pod_serializable<unsigned long long, void> { enum { value = 1 }; };
 			template<> struct is_pod_serializable<float, void>              { enum { value = 1 }; };
 			template<> struct is_pod_serializable<double, void>             { enum { value = 1 }; };
+		#ifdef OPCPP_CXX17
+			template<> struct is_pod_serializable<std::byte, void>          { enum { value = 1 }; };
+		#endif
 
 			// Fixed C-arrays of POD elements
 			template<typename T, size_t N>
@@ -144,6 +147,23 @@ code heading
 			};
 		#endif
 		}
+
+	#ifdef OPCPP_CXX20
+		namespace concepts
+		{
+			template<typename T>
+			concept pod_serializable = (::opcpp::metadata::is_pod_serializable<T>::value != 0);
+
+			template<typename T>
+			concept opclass_type = (::opcpp::metadata::is_opclass< std::remove_cvref_t<T> >::value != 0);
+
+			template<typename T>
+			concept opstruct_type = (::opcpp::metadata::is_opstruct< std::remove_cvref_t<T> >::value != 0);
+
+			template<typename T>
+			concept openum_type = (::opcpp::metadata::is_openum< std::remove_cvref_t<T> >::value != 0);
+		}
+	#endif
 	}
 
 	// Opt-in macro for custom non-opstruct POD math/data types (e.g. glm::vec3)

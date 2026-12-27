@@ -3680,6 +3680,13 @@ namespace opcpp
 				visitor.visit(*this);
 			}
 
+			virtual void* element_data() { return NULL; }
+			virtual bool is_const_elements() const { return false; }
+			virtual bool is_dynamic_extent() const { return false; }
+			virtual size_t element_alignment() const { return 1u; }
+			virtual bool rebind_const_view(const void* ptr, size_t count) { (void)ptr; (void)count; return false; }
+			virtual bool shrink_dynamic_view(size_t count) { (void)count; return false; }
+
 			template<typename type>
 			type* cast()
 			{
@@ -4042,11 +4049,19 @@ namespace opcpp
 			{
 				return get_pointer() == NULL;
 			}
+
+			///
+			/// \brief Is this an rvalue reference (T&&) rather than an lvalue reference (T&)?
+			///
+			virtual bool is_rvalue()
+			{
+				return false;
+			}
 		};
 
 		namespace detail
 		{
-			template< class basetype >
+			template< class basetype, bool IsRValue = false >
 			struct reference_info_type : reference_info
 			{
 				typedef reference_info super;
@@ -4074,7 +4089,12 @@ namespace opcpp
 
 				member_info* new_copy()
 				{
-					return new reference_info_type<basetype>(*this);
+					return new reference_info_type<basetype, IsRValue>(*this);
+				}
+
+				virtual bool is_rvalue()
+				{
+					return IsRValue;
 				}
 
 				void* address()
@@ -4397,6 +4417,33 @@ namespace opcpp
 			{
 				typedef reference_info_type<t> type;
 			};
+
+		#ifdef OPCPP_CXX11
+			//rvalue references (T&&)
+			template<typename t>
+			struct selector<t&&>
+			{
+				typedef reference_info_type<t, true> type;
+			};
+
+			template<typename t>
+			struct selector<const t&&>
+			{
+				typedef reference_info_type<t, true> type;
+			};
+
+			template<typename t>
+			struct selector<volatile t&&>
+			{
+				typedef reference_info_type<t, true> type;
+			};
+
+			template<typename t>
+			struct selector<const volatile t&&>
+			{
+				typedef reference_info_type<t, true> type;
+			};
+		#endif
 
 			template<typename t, size_t n>
 			struct selector<t[n]>

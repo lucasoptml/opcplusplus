@@ -28,6 +28,13 @@ code heading
 	#ifdef OPCPP_CXX11
 		#include <array>
 	#endif
+	#ifdef OPCPP_CXX17
+		#include <cstddef>
+		#include <string_view>
+	#endif
+	#ifdef OPCPP_CXX20
+		#include <span>
+	#endif
 
 	#ifndef OPCPP_NOINLINE
 		#if defined(_MSC_VER)
@@ -602,6 +609,24 @@ code heading
 					if (len > 0u)
 						write_bytes(s.data(), len * sizeof(std::wstring::value_type));
 				}
+
+			#ifdef OPCPP_CXX17
+				OPCPP_NOINLINE void write_string_view(std::string_view s)
+				{
+					const size_t len = s.size();
+					write_pod(len);
+					if (len > 0u)
+						write_bytes(s.data(), len);
+				}
+
+				OPCPP_NOINLINE void write_wstring_view(std::wstring_view s)
+				{
+					const size_t len = s.size();
+					write_pod(len);
+					if (len > 0u)
+						write_bytes(s.data(), len * sizeof(std::wstring_view::value_type));
+				}
+			#endif
 			};
 
 			/// Type-erased high-speed input source with inline flat-buffer cursor fast path.
@@ -698,6 +723,24 @@ code heading
 					return true;
 				}
 
+				inline bool read_bytes_view(size_t n, const unsigned char*& out_ptr)
+				{
+					if (n == 0u)
+					{
+						out_ptr = NULL;
+						return !failed;
+					}
+					if (failed || !cur || static_cast<size_t>(end - cur) < n)
+					{
+						out_ptr = NULL;
+						failed = true;
+						return false;
+					}
+					out_ptr = cur;
+					cur += n;
+					return true;
+				}
+
 				OPCPP_NOINLINE bool read_wstring(std::wstring& s)
 				{
 					size_t len = 0u;
@@ -714,6 +757,52 @@ code heading
 						return read_bytes(&s[0], len * elem_sz);
 					return true;
 				}
+
+			#ifdef OPCPP_CXX17
+				OPCPP_NOINLINE bool read_string_view(std::string_view& s)
+				{
+					size_t len = 0u;
+					if (!read_pod(len))
+						return false;
+					if (len == 0u)
+					{
+						s = std::string_view();
+						return true;
+					}
+					const unsigned char* ptr = NULL;
+					if (!read_bytes_view(len, ptr))
+						return false;
+					s = std::string_view(reinterpret_cast<const char*>(ptr), len);
+					return true;
+				}
+
+				OPCPP_NOINLINE bool read_wstring_view(std::wstring_view& s)
+				{
+					size_t len = 0u;
+					if (!read_pod(len))
+						return false;
+					if (len == 0u)
+					{
+						s = std::wstring_view();
+						return true;
+					}
+					const size_t elem_sz = sizeof(std::wstring_view::value_type);
+					if (!cur || len > static_cast<size_t>(end - cur) / elem_sz)
+					{
+						failed = true;
+						return false;
+					}
+					if ((reinterpret_cast<size_t>(cur) % alignof(std::wstring_view::value_type)) != 0u)
+					{
+						failed = true;
+						return false;
+					}
+					const unsigned char* ptr = cur;
+					cur += len * elem_sz;
+					s = std::wstring_view(reinterpret_cast<const std::wstring_view::value_type*>(ptr), len);
+					return true;
+				}
+			#endif
 			};
 
 			/// Write archive session state (stream sink + pointer-graph deduplication + fallback visitor).
@@ -1102,6 +1191,69 @@ code heading
 					if (!skip(info)) ctx.sink.write_wstring(info.get_wstring());
 				}
 
+				void visit(::opcpp::accessors::string_view_info& info)
+				{
+					if (skip(info)) return;
+					const size_t n = info.length();
+					ctx.sink.write_pod(n);
+					if (n > 0u)
+						ctx.sink.write_bytes(info.char_data(), n * info.char_size());
+				}
+
+				void visit(::opcpp::accessors::span_info& info)
+				{
+					if (skip(info) || !info.is_serializable()) return;
+					const size_t n = info.size();
+					ctx.sink.write_pod(n);
+					if (n == 0u) return;
+					::opcpp::accessors::member_info* inner = info.get_inner();
+					if (!inner) return;
+					if (inner->to< ::opcpp::accessors::bytes_info >()
+						|| inner->to< ::opcpp::accessors::int_info >()
+						|| inner->to< ::opcpp::accessors::float_info >()
+						|| inner->to< ::opcpp::accessors::double_info >()
+						|| inner->to< ::opcpp::accessors::bool_info >())
+					{
+						ctx.sink.write_bytes(info.element_data(), n * inner->type_size());
+						return;
+					}
+					if (::opcpp::accessors::struct_info* si = inner->to< ::opcpp::accessors::struct_info >())
+					{
+						if (si->get_type().is_pod())
+						{
+							ctx.sink.write_bytes(info.element_data(), n * si->type_size());
+							return;
+						}
+					}
+					fallback_save_visitor dv(ctx, false);
+					for (bool ok = info.begin(); ok; ok = info.increment())
+						inner->visit(dv);
+				}
+
+				void visit(::opcpp::accessors::unique_ptr_info& info)
+				{
+					if (skip(info)) return;
+					const bool has = !info.is_null();
+					ctx.sink.write_pod(has);
+					if (has && info.get_inner())
+					{
+						fallback_save_visitor dv(ctx, false);
+						info.get_inner()->visit(dv);
+					}
+				}
+
+				void visit(::opcpp::accessors::shared_ptr_info& info)
+				{
+					if (skip(info)) return;
+					const bool has = !info.is_null();
+					ctx.sink.write_pod(has);
+					if (has && info.get_inner())
+					{
+						fallback_save_visitor dv(ctx, false);
+						info.get_inner()->visit(dv);
+					}
+				}
+
 				void visit(::opcpp::accessors::enum_info& info)
 				{
 					if (skip(info)) return;
@@ -1365,6 +1517,129 @@ code heading
 				void visit(::opcpp::accessors::wstring_info& info)
 				{
 					if (!skip(info)) ctx.source.read_wstring(info.get_wstring());
+				}
+
+				void visit(::opcpp::accessors::string_view_info& info)
+				{
+					if (skip(info)) return;
+					size_t n = 0u;
+					if (!ctx.source.read_pod(n))
+						return;
+					if (n == 0u)
+					{
+						info.set_string("", 0u);
+						return;
+					}
+					const unsigned char* ptr = NULL;
+					if (!ctx.source.read_bytes_view(n, ptr))
+						return;
+					info.set_string(reinterpret_cast<const char*>(ptr), n);
+				}
+
+				void visit(::opcpp::accessors::span_info& info)
+				{
+					if (skip(info) || !info.is_serializable()) return;
+					size_t n = 0u;
+					if (!ctx.source.read_pod(n))
+						return;
+					::opcpp::accessors::member_info* inner = info.get_inner();
+					if (!inner) return;
+					bool is_pod_elem = (inner->to< ::opcpp::accessors::bytes_info >()
+						|| inner->to< ::opcpp::accessors::int_info >()
+						|| inner->to< ::opcpp::accessors::float_info >()
+						|| inner->to< ::opcpp::accessors::double_info >()
+						|| inner->to< ::opcpp::accessors::bool_info >());
+					if (!is_pod_elem)
+					{
+						if (::opcpp::accessors::struct_info* si = inner->to< ::opcpp::accessors::struct_info >())
+							is_pod_elem = si->get_type().is_pod();
+					}
+					if (info.is_const_elements())
+					{
+						if (!info.is_dynamic_extent() || !is_pod_elem)
+						{
+							ctx.source.failed = true;
+							return;
+						}
+						if (n == 0u)
+						{
+							if (!info.rebind_const_view(NULL, 0u))
+								ctx.source.failed = true;
+							return;
+						}
+						const size_t es = inner->type_size();
+						const size_t align = info.element_alignment();
+						if (!ctx.source.is_flat()
+							|| n > ctx.source.flat_remaining() / es
+							|| (align > 1u && (reinterpret_cast<size_t>(ctx.source.cur) % align) != 0u))
+						{
+							ctx.source.failed = true;
+							return;
+						}
+						const unsigned char* ptr = NULL;
+						if (!ctx.source.read_bytes_view(n * es, ptr) || !info.rebind_const_view(ptr, n))
+							ctx.source.failed = true;
+						return;
+					}
+					if (info.is_dynamic_extent())
+					{
+						if (n > info.size() || !info.shrink_dynamic_view(n))
+						{
+							ctx.source.failed = true;
+							return;
+						}
+					}
+					else if (n != info.size())
+					{
+						ctx.source.failed = true;
+						return;
+					}
+					if (n == 0u) return;
+					if (is_pod_elem)
+					{
+						ctx.source.read_bytes(info.element_data(), n * inner->type_size());
+						return;
+					}
+					fallback_load_visitor dv(ctx, false);
+					for (size_t k = 0u; k < n && ctx.source.ok(); ++k)
+					{
+						info.set_current(k);
+						inner->visit(dv);
+					}
+				}
+
+				void visit(::opcpp::accessors::unique_ptr_info& info)
+				{
+					if (skip(info)) return;
+					bool has = false;
+					if (!ctx.source.read_pod(has)) return;
+					if (has)
+					{
+						if (info.allocate_default() && info.get_inner())
+						{
+							fallback_load_visitor dv(ctx, false);
+							info.get_inner()->visit(dv);
+						}
+					}
+					else
+						info.reset();
+				}
+
+				void visit(::opcpp::accessors::shared_ptr_info& info)
+				{
+					if (skip(info)) return;
+					bool has = false;
+					if (!ctx.source.read_pod(has)) return;
+					if (has)
+					{
+						if (info.allocate_default() && info.get_inner())
+						{
+							fallback_load_visitor dv(ctx, false);
+							info.get_inner()->visit(dv);
+						}
+					}
+					else
+						info.reset();
 				}
 
 				void visit(::opcpp::accessors::enum_info& info)
@@ -1828,6 +2103,52 @@ code footer
 					static OPCPP_CONSTEXPR ::opcpp::registration::enum_type* (*get_enum_type_fn())() { return NULL; }
 					template<bool Active> static OPCPP_CONSTEXPR const field_codec* get_codec() { return NULL; }
 				};
+
+			#ifdef OPCPP_CXX17
+				// std::string_view (wire-compatible with std::string; zero-copy load from flat buffers)
+				template<>
+				struct direct_traits<std::string_view, void>
+				{
+					enum { is_pod = 0, kind = FK_Codec, extra_flags = 0, needs_codec = 1 };
+					static OPCPP_CONSTEXPR const type_desc* (*get_sub_type_fn())() { return NULL; }
+					static OPCPP_CONSTEXPR ::opcpp::registration::enum_type* (*get_enum_type_fn())() { return NULL; }
+					template<bool Active>
+					static OPCPP_CONSTEXPR const field_codec* get_codec()
+					{
+						return select_codec<std::string_view, Active>::get();
+					}
+				};
+
+				// std::wstring_view (wire-compatible with std::wstring; zero-copy aligned load from flat buffers)
+				template<>
+				struct direct_traits<std::wstring_view, void>
+				{
+					enum { is_pod = 0, kind = FK_Codec, extra_flags = 0, needs_codec = 1 };
+					static OPCPP_CONSTEXPR const type_desc* (*get_sub_type_fn())() { return NULL; }
+					static OPCPP_CONSTEXPR ::opcpp::registration::enum_type* (*get_enum_type_fn())() { return NULL; }
+					template<bool Active>
+					static OPCPP_CONSTEXPR const field_codec* get_codec()
+					{
+						return select_codec<std::wstring_view, Active>::get();
+					}
+				};
+			#endif
+
+			#ifdef OPCPP_CXX20
+				// std::span<T, Extent> (wire-compatible with std::vector<remove_const_t<T>>)
+				template<typename T, size_t Extent>
+				struct direct_traits<std::span<T, Extent>, void>
+				{
+					enum { is_pod = 0, kind = FK_Codec, extra_flags = 0, needs_codec = 1 };
+					static OPCPP_CONSTEXPR const type_desc* (*get_sub_type_fn())() { return NULL; }
+					static OPCPP_CONSTEXPR ::opcpp::registration::enum_type* (*get_enum_type_fn())() { return NULL; }
+					template<bool Active>
+					static OPCPP_CONSTEXPR const field_codec* get_codec()
+					{
+						return select_codec<std::span<T, Extent>, Active>::get();
+					}
+				};
+			#endif
 
 				// Raw pointers T* (direct pointer-graph codec for opclass*/opstruct*)
 				template<typename U>
@@ -2595,6 +2916,20 @@ code footer
 							ctx.source.failed = true;
 							return false;
 						}
+					#ifdef OPCPP_CXX17
+						if constexpr (sizeof(T) == 1u)
+						{
+							if (ctx.source.is_flat())
+							{
+								const unsigned char* src_ptr = NULL;
+								if (!ctx.source.read_bytes_view(n, src_ptr))
+									return false;
+								const T* typed_ptr = reinterpret_cast<const T*>(src_ptr);
+								v.assign(typed_ptr, typed_ptr + n);
+								return true;
+							}
+						}
+					#endif
 						v.resize(n);
 						return ctx.source.read_bytes(&v[0], n * sizeof(T));
 					}
@@ -3138,6 +3473,132 @@ code footer
 				struct codec_ops< std::flat_map<K, V, C, KC, VC> > : map_container_codec< std::flat_map<K, V, C, KC, VC>, K, V, (can_default_construct<K>::value != 0 && can_default_construct<V>::value != 0) > {};
 			#endif
 
+			#ifdef OPCPP_CXX17
+				template<>
+				struct codec_ops<std::string_view>
+				{
+					static void save(archive_write_ctx& ctx, const void* p)
+					{
+						ctx.sink.write_string_view(*static_cast<const std::string_view*>(p));
+					}
+					static bool load(archive_read_ctx& ctx, void* p)
+					{
+						return ctx.source.read_string_view(*static_cast<std::string_view*>(p));
+					}
+				};
+
+				template<>
+				struct codec_ops<std::wstring_view>
+				{
+					static void save(archive_write_ctx& ctx, const void* p)
+					{
+						ctx.sink.write_wstring_view(*static_cast<const std::wstring_view*>(p));
+					}
+					static bool load(archive_read_ctx& ctx, void* p)
+					{
+						return ctx.source.read_wstring_view(*static_cast<std::wstring_view*>(p));
+					}
+				};
+			#endif
+
+			#ifdef OPCPP_CXX20
+				template<typename T, size_t Extent>
+				struct codec_ops< std::span<T, Extent> >
+				{
+					typedef std::remove_cv_t<T> clean_t;
+
+					static void save(archive_write_ctx& ctx, const void* p)
+					{
+						const std::span<T, Extent>& sp = *static_cast<const std::span<T, Extent>*>(p);
+						const size_t n = sp.size();
+						ctx.sink.write_pod(n);
+						if (n == 0u)
+							return;
+						if constexpr (::opcpp::metadata::is_pod_serializable<clean_t>::value != 0)
+						{
+							ctx.sink.write_bytes(sp.data(), n * sizeof(clean_t));
+						}
+						else
+						{
+							for (size_t i = 0u; i < n; ++i)
+								save_value<clean_t>(ctx, sp[i]);
+						}
+					}
+
+					static bool load(archive_read_ctx& ctx, void* p)
+					{
+						std::span<T, Extent>& sp = *static_cast<std::span<T, Extent>*>(p);
+						size_t n = 0u;
+						if (!ctx.source.read_pod(n))
+							return false;
+
+						if constexpr (std::is_const_v<T>)
+						{
+							if constexpr (Extent != std::dynamic_extent || ::opcpp::metadata::is_pod_serializable<clean_t>::value == 0)
+							{
+								ctx.source.failed = true;
+								return false;
+							}
+							else
+							{
+								if (n == 0u)
+								{
+									sp = std::span<T, Extent>();
+									return true;
+								}
+								if (!ctx.source.is_flat()
+									|| n > ctx.source.flat_remaining() / sizeof(clean_t)
+									|| (alignof(clean_t) > 1u && (reinterpret_cast<size_t>(ctx.source.cur) % alignof(clean_t)) != 0u))
+								{
+									ctx.source.failed = true;
+									return false;
+								}
+								const unsigned char* ptr = NULL;
+								if (!ctx.source.read_bytes_view(n * sizeof(clean_t), ptr))
+									return false;
+								sp = std::span<T, Extent>(reinterpret_cast<T*>(ptr), n);
+								return true;
+							}
+						}
+						else
+						{
+							if constexpr (Extent == std::dynamic_extent)
+							{
+								if (n > sp.size())
+								{
+									ctx.source.failed = true;
+									return false;
+								}
+								sp = sp.first(n);
+							}
+							else
+							{
+								if (n != Extent)
+								{
+									ctx.source.failed = true;
+									return false;
+								}
+							}
+							if (n == 0u)
+								return true;
+							if constexpr (::opcpp::metadata::is_pod_serializable<clean_t>::value != 0)
+							{
+								return ctx.source.read_bytes(sp.data(), n * sizeof(clean_t));
+							}
+							else
+							{
+								for (size_t i = 0u; i < n; ++i)
+								{
+									if (!load_value<clean_t>(ctx, sp[i]))
+										return false;
+								}
+								return true;
+							}
+						}
+					}
+				};
+			#endif
+
 			#ifdef OPCPP_STL_INPLACE_VECTOR
 				template<typename T, size_t N, bool IsPod, bool CanConstruct>
 				struct inplace_vector_codec_impl
@@ -3264,6 +3725,58 @@ code footer
 			{
 				return load_binary(in_buffer.empty() ? NULL : &in_buffer[0], in_buffer.size(), value);
 			}
+
+		#ifdef OPCPP_CXX17
+			namespace detail
+			{
+				inline void write_std_byte_vec_thunk(void* ctx, const void* src, size_t n)
+				{
+					std::vector<std::byte>* out = static_cast<std::vector<std::byte>*>(ctx);
+					const std::byte* p = static_cast<const std::byte*>(src);
+					out->insert(out->end(), p, p + n);
+				}
+			}
+
+			template<typename T>
+			inline void save_binary(std::vector<std::byte>& out_buffer, const T& value)
+			{
+				write_sink sink(static_cast<void*>(&out_buffer), &detail::write_std_byte_vec_thunk);
+				archive_write_ctx ctx(sink);
+				fallback_save_visitor fallback(ctx, true);
+				ctx.fallback_visitor = &fallback;
+				save_value(ctx, value);
+				sink.flush();
+			}
+
+			template<typename T>
+			inline bool load_binary(const std::byte* data, size_t size, T& value)
+			{
+				return load_binary(reinterpret_cast<const unsigned char*>(data), size, value);
+			}
+
+			template<typename T>
+			inline bool load_binary(const std::vector<std::byte>& in_buffer, T& value)
+			{
+				return load_binary(in_buffer.empty() ? NULL : in_buffer.data(), in_buffer.size(), value);
+			}
+
+			template<typename T>
+			inline bool load_binary(std::string_view in_buffer, T& value)
+			{
+				return load_binary(reinterpret_cast<const unsigned char*>(in_buffer.data()), in_buffer.size(), value);
+			}
+		#endif
+
+		#ifdef OPCPP_CXX20
+			template<typename ByteT, size_t Extent, typename T>
+			requires (std::is_same_v<std::remove_const_t<ByteT>, std::byte>
+			       || std::is_same_v<std::remove_const_t<ByteT>, unsigned char>
+			       || std::is_same_v<std::remove_const_t<ByteT>, char>)
+			inline bool load_binary(std::span<ByteT, Extent> in_buffer, T& value)
+			{
+				return load_binary(reinterpret_cast<const unsigned char*>(in_buffer.data()), in_buffer.size(), value);
+			}
+		#endif
 		}
 	}
 
