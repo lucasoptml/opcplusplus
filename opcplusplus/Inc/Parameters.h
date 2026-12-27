@@ -404,6 +404,7 @@ public:
 	opBoolOption    Highlighting; 
 	opBoolOption	Notations;
 	opBoolOption    PrintXml;
+	opBoolOption    SourceMap;
 	opIntOption		OPMacroExpansionDepth;	
 	opBoolOption    FixedSys;
 	opListOption	Depend;

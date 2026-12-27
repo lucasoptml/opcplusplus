@@ -170,6 +170,7 @@ public:
 
 	virtual void PrintNode(opFileStream& stream);
 	virtual void PrintXml(opXmlStream& stream);
+	void PrintSourceMap(ostream& stream);
 
 	void SetFiles(const opString& headerfile, const opString& sourcefile)
 	{

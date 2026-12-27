@@ -51,9 +51,10 @@ public:
 		
 		InputFile = NULL;
 		
-		ignoreredirects = false;
-		ignorenewlines  = false;
-		forcenewlines   = false;
+		ignoreredirects        = false;
+		ignorenewlines         = false;
+		forcenewlines          = false;
+		suppresslinedirectives = false;
 	}
 	
 	/**** utility ****/
@@ -163,6 +164,18 @@ public:
 		return ForceComments;
 	}
 
+	void SetSuppressLineDirectives(bool bsuppress)
+	{
+		suppresslinedirectives = bsuppress;
+	}
+
+	opString CaptureString() const
+	{
+		if (linestream.Size())
+			return o + IndentString + linestream;
+		return o;
+	}
+
 private:
 	//line overriding
 	void OverrideLine(opNode* node);
@@ -183,6 +196,7 @@ private:
 
 	bool ignoreredirects;
 	bool ignorenewlines;
+	bool suppresslinedirectives;
 	
 	/**** data ****/
 
@@ -293,6 +307,18 @@ public:
 		body.PrintComment(s);
 	}
 
+	void SetSuppressLineDirectives(bool bsuppress)
+	{
+		heading.SetSuppressLineDirectives(bsuppress);
+		body.SetSuppressLineDirectives(bsuppress);
+		footer.SetSuppressLineDirectives(bsuppress);
+	}
+
+	opString CaptureString() const
+	{
+		return heading.CaptureString() + body.CaptureString() + footer.CaptureString();
+	}
+
 private:
 	FileWriteStream& o;
 };
@@ -353,6 +379,18 @@ public:
 	void PrintComment(const opString& s)
 	{
 		body.PrintComment(s);
+	}
+
+	void SetSuppressLineDirectives(bool bsuppress)
+	{
+		heading.SetSuppressLineDirectives(bsuppress);
+		body.SetSuppressLineDirectives(bsuppress);
+		footer.SetSuppressLineDirectives(bsuppress);
+	}
+
+	opString CaptureString() const
+	{
+		return heading.CaptureString() + body.CaptureString() + footer.CaptureString();
 	}
 
 private:

@@ -241,6 +241,12 @@ PrintXml(
 "The compiler will generate an xml representation of your opC++ code."
 ),
 
+// SourceMap
+SourceMap(
+"sourcemap",
+"Generate a JSON source map (.oh.map.json) with callable identities, signatures, placements, and line spans."
+),
+
 // NoStandardIncludes
 NoStandardIncludes(
 "nostandardincludes",

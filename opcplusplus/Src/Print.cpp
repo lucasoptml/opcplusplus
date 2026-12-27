@@ -270,6 +270,329 @@ void OPFileNode::PrintXml(opXmlStream& stream)
 	PrintXmlChildren(stream);
 }
 
+namespace
+{
+	static std::string EscapeJsonString(const std::string& input)
+	{
+		std::string out;
+		out.reserve(input.size() + 8);
+		for (size_t i = 0; i < input.size(); ++i)
+		{
+			unsigned char c = static_cast<unsigned char>(input[i]);
+			switch (c)
+			{
+				case '"':  out += "\\\""; break;
+				case '\\': out += "\\\\"; break;
+				case '\b': out += "\\b"; break;
+				case '\f': out += "\\f"; break;
+				case '\n': out += "\\n"; break;
+				case '\r': out += "\\r"; break;
+				case '\t': out += "\\t"; break;
+				default:
+					if (c < 0x20)
+					{
+						char buf[8];
+						std::snprintf(buf, sizeof(buf), "\\u%04x", static_cast<unsigned int>(c));
+						out += buf;
+					}
+					else
+					{
+						out += static_cast<char>(c);
+					}
+					break;
+			}
+		}
+		return out;
+	}
+
+	static std::string TrimWhitespace(const std::string& s)
+	{
+		size_t start = 0;
+		while (start < s.size() && (s[start] == ' ' || s[start] == '\t' || s[start] == '\r' || s[start] == '\n'))
+			++start;
+		size_t end = s.size();
+		while (end > start && (s[end - 1] == ' ' || s[end - 1] == '\t' || s[end - 1] == '\r' || s[end - 1] == '\n'))
+			--end;
+		return s.substr(start, end - start);
+	}
+
+	static void ComputeNodeLineSpan(opNode* node, FileNode* ownerFile, int& minLine, int& maxLine)
+	{
+		if (!node)
+			return;
+		int ln = node->GetLine();
+		if (ln > 0 && (!ownerFile || node->GetFile() == ownerFile))
+		{
+			if (minLine == 0 || ln < minLine)
+				minLine = ln;
+			if (ln > maxLine)
+				maxLine = ln;
+		}
+		opNode::iterator it  = node->GetBegin();
+		opNode::iterator end = node->GetEnd();
+		while (it != end)
+		{
+			ComputeNodeLineSpan(*it, ownerFile, minLine, maxLine);
+			++it;
+		}
+	}
+
+	struct SourceMapEntry
+	{
+		std::string id;
+		std::string kind;
+		std::string name;
+		std::string classScope;
+		std::string signature;
+		int         overloadIndex;
+		std::string placement;
+		std::string namespaceStart;
+		std::string namespaceEnd;
+		std::string signaturePrefix;
+		bool        hasInitializers;
+		int         signatureStartLine;
+		int         initStartLine;
+		int         bodyStartLine;
+		int         bodyEndLine;
+	};
+
+	static void CaptureObjectNamespaces(OPObjectNode* object, std::string& outStart, std::string& outEnd)
+	{
+		if (!object)
+			return;
+		ValuedModifierNode* nsStart = node_cast<ValuedModifierNode>(object->GetContextArgument("namespace_start"));
+		ValuedModifierNode* nsEnd   = node_cast<ValuedModifierNode>(object->GetContextArgument("namespace_end"));
+		if (nsStart && nsEnd && nsStart->GetArguments() && nsEnd->GetArguments())
+		{
+			FileWriteStream dummy;
+			opSectionStream ssStart(dummy);
+			ssStart.SetSuppressLineDirectives(true);
+			nsStart->GetArguments()->PrintOriginal(ssStart);
+			outStart = TrimWhitespace(ssStart.CaptureString().GetString());
+
+			opSectionStream ssEnd(dummy);
+			ssEnd.SetSuppressLineDirectives(true);
+			nsEnd->GetArguments()->PrintOriginal(ssEnd);
+			outEnd = TrimWhitespace(ssEnd.CaptureString().GetString());
+		}
+	}
+
+	static void CollectSourceMapEntries(
+		opNode* node,
+		FileNode* ownerFile,
+		std::vector<SourceMapEntry>& entries,
+		std::map<std::string, int>& overloadCounts
+	)
+	{
+		if (!node)
+			return;
+
+		if (node->GetId() == G_OPINCLUDE || (node->GetId() == G_OPFILE && node != ownerFile))
+			return;
+
+		if (FunctionDefinitionStatementNode* fnStmt = node_cast<FunctionDefinitionStatementNode>(node))
+		{
+			OPObjectNode* object = fnStmt->FindParent<OPObjectNode>();
+			FunctionDefinitionNode* fnDef = fnStmt->GetFunctionDefinition();
+			if (object && fnDef && fnDef->GetFunction() && fnDef->GetBody() && fnStmt->GetFile() == ownerFile)
+			{
+				SourceMapEntry e;
+				e.kind = "function";
+				e.name = fnDef->GetFunction()->GetName() ? fnDef->GetFunction()->GetName()->GetStringValue().GetString() : "";
+				e.classScope = fnStmt->GetClassScope().GetString();
+				e.signature = fnStmt->GetSignatureString().GetString();
+				e.hasInitializers = false;
+				e.initStartLine = 0;
+
+				Token retId = fnDef->GetReturn()->GetId();
+				bool bDeducedAuto = (retId == G_DECLTYPE) || (retId == T_AUTO && !fnDef->GetFunction()->GetTrailingReturn());
+				bool bAbbrevTemplate = false;
+				if (FunctionArgumentListNode* argList = fnDef->GetFunction()->GetArguments())
+				{
+					int nargs = argList->GetNumArguments();
+					for (int i = 0; i < nargs; ++i)
+					{
+						DataStatementNode* ds = argList->GetArgument(i)->GetDefinition()->GetInnerStatement();
+						opNode* t = ds ? ds->GetType() : NULL;
+						while (t)
+						{
+							if (t->GetId() == T_AUTO) { bAbbrevTemplate = true; break; }
+							else if (ReferenceNode* rn = node_cast<ReferenceNode>(t)) t = rn->GetType();
+							else if (PointerNode* pn = node_cast<PointerNode>(t)) t = pn->GetType();
+							else break;
+						}
+						if (bAbbrevTemplate) break;
+					}
+				}
+				bool bInline = fnStmt->GetInlineMode() || bDeducedAuto;
+				e.placement = bAbbrevTemplate ? "ooh_body" : (bInline ? "ooh_footer" : "ocpp");
+
+				CaptureObjectNamespaces(object, e.namespaceStart, e.namespaceEnd);
+
+				FileWriteStream dummy;
+				opSectionStream sigStream(dummy);
+				sigStream.SetSuppressLineDirectives(true);
+				fnStmt->PrintScopedSignature(sigStream);
+				e.signaturePrefix = TrimWhitespace(sigStream.CaptureString().GetString());
+
+				int sigMin = 0, sigMax = 0;
+				ComputeNodeLineSpan(fnStmt, ownerFile, sigMin, sigMax);
+				e.signatureStartLine = sigMin;
+
+				int bodyMin = 0, bodyMax = 0;
+				ComputeNodeLineSpan(fnDef->GetBody(), ownerFile, bodyMin, bodyMax);
+				e.bodyStartLine = bodyMin;
+				e.bodyEndLine   = bodyMax;
+
+				std::string argsOnly = e.signature; size_t lp = argsOnly.find('('); if (lp != std::string::npos) argsOnly = argsOnly.substr(lp); std::string baseKey = e.classScope + "::" + e.name + argsOnly;
+				e.overloadIndex = overloadCounts[baseKey]++;
+				e.id = baseKey + "#" + std::to_string(e.overloadIndex);
+				entries.push_back(e);
+			}
+			return;
+		}
+
+		if (ConstructorDefinitionStatementNode* ctorStmt = node_cast<ConstructorDefinitionStatementNode>(node))
+		{
+			OPObjectNode* object = ctorStmt->FindParent<OPObjectNode>();
+			ConstructorDefinitionNode* ctorDef = ctorStmt->GetConstructorDefinition();
+			if (object && ctorDef && ctorDef->GetConstructor() && ctorDef->GetBody() && ctorStmt->GetFile() == ownerFile)
+			{
+				SourceMapEntry e;
+				e.kind = "constructor";
+				e.name = ctorDef->GetConstructor()->GetName() ? ctorDef->GetConstructor()->GetName()->GetStringValue().GetString() : "";
+				e.classScope = ctorStmt->GetClassScope().GetString();
+				opString sigStr;
+				if (ctorDef->GetConstructor()->GetFunction() && ctorDef->GetConstructor()->GetFunction()->GetArguments())
+					ctorDef->GetConstructor()->GetFunction()->GetArguments()->PrintString(sigStr);
+				e.signature = sigStr.GetString();
+				e.placement = ctorStmt->GetInlineMode() ? "ooh_footer" : "ocpp";
+				e.hasInitializers = (ctorDef->GetInitializers() != NULL);
+
+				CaptureObjectNamespaces(object, e.namespaceStart, e.namespaceEnd);
+
+				FileWriteStream dummy;
+				opSectionStream sigStream(dummy);
+				sigStream.SetSuppressLineDirectives(true);
+				ctorStmt->PrintScopedSignature(sigStream);
+				e.signaturePrefix = TrimWhitespace(sigStream.CaptureString().GetString());
+
+				int sigMin = 0, sigMax = 0;
+				ComputeNodeLineSpan(ctorStmt, ownerFile, sigMin, sigMax);
+				e.signatureStartLine = sigMin;
+
+				int initMin = 0, initMax = 0;
+				if (ctorDef->GetInitializers())
+					ComputeNodeLineSpan(ctorDef->GetInitializers(), ownerFile, initMin, initMax);
+				e.initStartLine = initMin;
+
+				int bodyMin = 0, bodyMax = 0;
+				ComputeNodeLineSpan(ctorDef->GetBody(), ownerFile, bodyMin, bodyMax);
+				e.bodyStartLine = bodyMin;
+				e.bodyEndLine   = bodyMax;
+
+				std::string baseKey = e.classScope + "::" + e.name + e.signature;
+				e.overloadIndex = overloadCounts[baseKey]++;
+				e.id = baseKey + "#" + std::to_string(e.overloadIndex);
+				entries.push_back(e);
+			}
+			return;
+		}
+
+		if (DestructorDefinitionStatementNode* dtorStmt = node_cast<DestructorDefinitionStatementNode>(node))
+		{
+			OPObjectNode* object = dtorStmt->FindParent<OPObjectNode>();
+			DestructorDefinitionNode* dtorDef = dtorStmt->GetDestructorDefinition();
+			if (object && dtorDef && dtorDef->GetDestructor() && dtorDef->GetBody() && dtorStmt->GetFile() == ownerFile)
+			{
+				SourceMapEntry e;
+				e.kind = "destructor";
+				e.name = "~" + (dtorDef->GetDestructor()->GetName() ? dtorDef->GetDestructor()->GetName()->GetStringValue().GetString() : std::string());
+				e.classScope = dtorStmt->GetClassScope().GetString();
+				e.signature = "()";
+				e.placement = dtorStmt->GetInlineMode() ? "ooh_footer" : "ocpp";
+				e.hasInitializers = false;
+				e.initStartLine = 0;
+
+				CaptureObjectNamespaces(object, e.namespaceStart, e.namespaceEnd);
+
+				FileWriteStream dummy;
+				opSectionStream sigStream(dummy);
+				sigStream.SetSuppressLineDirectives(true);
+				dtorStmt->PrintScopedSignature(sigStream);
+				e.signaturePrefix = TrimWhitespace(sigStream.CaptureString().GetString());
+
+				int sigMin = 0, sigMax = 0;
+				ComputeNodeLineSpan(dtorStmt, ownerFile, sigMin, sigMax);
+				e.signatureStartLine = sigMin;
+
+				int bodyMin = 0, bodyMax = 0;
+				ComputeNodeLineSpan(dtorDef->GetBody(), ownerFile, bodyMin, bodyMax);
+				e.bodyStartLine = bodyMin;
+				e.bodyEndLine   = bodyMax;
+
+				std::string baseKey = e.classScope + "::" + e.name + e.signature;
+				e.overloadIndex = overloadCounts[baseKey]++;
+				e.id = baseKey + "#" + std::to_string(e.overloadIndex);
+				entries.push_back(e);
+			}
+			return;
+		}
+
+		opNode::iterator it  = node->GetBegin();
+		opNode::iterator end = node->GetEnd();
+		while (it != end)
+		{
+			CollectSourceMapEntries(*it, ownerFile, entries, overloadCounts);
+			++it;
+		}
+	}
+}
+
+void OPFileNode::PrintSourceMap(ostream& stream)
+{
+	std::vector<SourceMapEntry> entries;
+	std::map<std::string, int> overloadCounts;
+	CollectSourceMapEntries(this, this, entries, overloadCounts);
+
+	std::string srcName = GetInputName().GetString();
+	std::replace(srcName.begin(), srcName.end(), '\\', '/');
+	std::string hdrName = HeaderFile.GetString();
+	std::replace(hdrName.begin(), hdrName.end(), '\\', '/');
+	std::string ocppName = SourceFile.GetString();
+	std::replace(ocppName.begin(), ocppName.end(), '\\', '/');
+
+	stream << "{\n";
+	stream << "  \"version\": 1,\n";
+	stream << "  \"source\": \"" << EscapeJsonString(srcName) << "\",\n";
+	stream << "  \"headerOutput\": \"" << EscapeJsonString(hdrName) << "\",\n";
+	stream << "  \"sourceOutput\": \"" << EscapeJsonString(ocppName) << "\",\n";
+	stream << "  \"methods\": [\n";
+	for (size_t i = 0; i < entries.size(); ++i)
+	{
+		const SourceMapEntry& e = entries[i];
+		stream << "    {\n";
+		stream << "      \"id\": \"" << EscapeJsonString(e.id) << "\",\n";
+		stream << "      \"kind\": \"" << EscapeJsonString(e.kind) << "\",\n";
+		stream << "      \"name\": \"" << EscapeJsonString(e.name) << "\",\n";
+		stream << "      \"classScope\": \"" << EscapeJsonString(e.classScope) << "\",\n";
+		stream << "      \"signature\": \"" << EscapeJsonString(e.signature) << "\",\n";
+		stream << "      \"overloadIndex\": " << e.overloadIndex << ",\n";
+		stream << "      \"placement\": \"" << EscapeJsonString(e.placement) << "\",\n";
+		stream << "      \"namespaceStart\": \"" << EscapeJsonString(e.namespaceStart) << "\",\n";
+		stream << "      \"namespaceEnd\": \"" << EscapeJsonString(e.namespaceEnd) << "\",\n";
+		stream << "      \"signaturePrefix\": \"" << EscapeJsonString(e.signaturePrefix) << "\",\n";
+		stream << "      \"hasInitializers\": " << (e.hasInitializers ? "true" : "false") << ",\n";
+		stream << "      \"signatureStartLine\": " << e.signatureStartLine << ",\n";
+		stream << "      \"initStartLine\": " << e.initStartLine << ",\n";
+		stream << "      \"bodyStartLine\": " << e.bodyStartLine << ",\n";
+		stream << "      \"bodyEndLine\": " << e.bodyEndLine << "\n";
+		stream << "    }" << (i + 1 < entries.size() ? "," : "") << "\n";
+	}
+	stream << "  ]\n";
+	stream << "}\n";
+}
+
 void DialectFileNode::PrintXml(opXmlStream& stream )
 {
 	//TODO: will need to add some special stuff here... (xslt), ?xml
@@ -2536,22 +2859,7 @@ void ConstructorDefinitionStatementNode::PrintScopedDefinition(opSectionStream& 
 
 	stream << endl;
 
-	//print prefix note
-	object->PrintNote(prefixnote,stream);
-
-	//print source modifiers (const only!)
-	if(modifiers)
-		modifiers->PrintBuiltInSource(stream);
-	
-	stream << scope;
-
-	object->PrintNote(postfixnote,stream);
-
-	stream << "::";
-
-	//print function signature (actually should be modified for default args)
-
-	ConstructorDefinition->GetConstructor()->PrintDefaultless(stream);
+	PrintScopedSignature(stream);
 	stream << endl;
 
 	//print function initializers
@@ -2564,6 +2872,27 @@ void ConstructorDefinitionStatementNode::PrintScopedDefinition(opSectionStream& 
 	//print body
 	ConstructorDefinition->GetBody()->PrintOriginalTrimmed(stream);
 	stream << endl << endl;
+}
+
+void ConstructorDefinitionStatementNode::PrintScopedSignature(opSectionStream& stream)
+{
+	OPObjectNode* object      = FindParent<OPObjectNode>();
+	DialectNote&  prefixnote  = object->GetCategorySettings()->GetPrefixNote();
+	DialectNote&  postfixnote = object->GetCategorySettings()->GetPostfixNote();
+	opString      scope       = GetClassScope();
+
+	object->PrintNote(prefixnote, stream);
+
+	if(modifiers)
+		modifiers->PrintBuiltInSource(stream);
+
+	stream << scope;
+
+	object->PrintNote(postfixnote, stream);
+
+	stream << "::";
+
+	ConstructorDefinition->GetConstructor()->PrintDefaultless(stream);
 }
 
 void ConstructorDefinitionStatementNode::PrintOriginal(opSectionStream& stream)
@@ -2724,27 +3053,33 @@ void DestructorDefinitionStatementNode::PrintScopedDefinition(opSectionStream& s
 	
 	stream << endl;
 	
-	//print prefix note
-	object->PrintNote(prefixnote,stream);
-	
-	//print source modifiers (const only!)
-	if(modifiers)
-		modifiers->PrintBuiltInSource(stream);
-	
-	stream << scope;
-	
-	object->PrintNote(postfixnote,stream);
-	
-	stream << "::~";
-	
-	//print function signature (actually should be modified for default args)
-	
-	DestructorDefinition->GetDestructor()->PrintDefaultless(stream);
+	PrintScopedSignature(stream);
 	stream << endl;
 	
 	//print body
 	DestructorDefinition->GetBody()->PrintOriginalTrimmed(stream);
 	stream << endl << endl;
+}
+
+void DestructorDefinitionStatementNode::PrintScopedSignature(opSectionStream& stream)
+{
+	OPObjectNode* object      = FindParent<OPObjectNode>();
+	DialectNote&  prefixnote  = object->GetCategorySettings()->GetPrefixNote();
+	DialectNote&  postfixnote = object->GetCategorySettings()->GetPostfixNote();
+	opString      scope       = GetClassScope();
+
+	object->PrintNote(prefixnote, stream);
+
+	if(modifiers)
+		modifiers->PrintBuiltInSource(stream);
+
+	stream << scope;
+
+	object->PrintNote(postfixnote, stream);
+
+	stream << "::~";
+
+	DestructorDefinition->GetDestructor()->PrintDefaultless(stream);
 }
 
 void DestructorDefinitionStatementNode::PrintOriginal(opSectionStream& stream)
@@ -2923,6 +3258,36 @@ void FunctionDefinitionStatementNode::PrintPrototype(opSectionStream& stream)
 	FunctionDefinition->GetFunction()->PrintOriginal(stream);
 }
 
+void FunctionDefinitionStatementNode::PrintScopedSignature(opSectionStream& stream)
+{
+	OPObjectNode* object      = FindParent<OPObjectNode>();
+	DialectNote&  prefixnote  = object->GetCategorySettings()->GetPrefixNote();
+	DialectNote&  postfixnote = object->GetCategorySettings()->GetPostfixNote();
+	opString      scope       = GetClassScope();
+
+	object->PrintNote(prefixnote, stream);
+
+	Token retId = FunctionDefinition->GetReturn()->GetId();
+	bool bDeducedAuto = (retId == G_DECLTYPE) || (retId == T_AUTO && !FunctionDefinition->GetFunction()->GetTrailingReturn());
+	if (bDeducedAuto && !opParameters::Get().InlineAll
+	&&  !(modifiers && (modifiers->HasModifier(T_INLINE) || modifiers->HasModifier(T_CONSTEXPR) || modifiers->HasModifier(T_CONSTEVAL))))
+	{
+		stream << "inline ";
+	}
+
+	if(modifiers)
+		modifiers->PrintBuiltInSource(stream);
+
+	FunctionDefinition->GetReturn()->PrintOriginal(stream);
+	stream << ' ' << scope;
+
+	object->PrintNote(postfixnote, stream);
+
+	stream << "::";
+
+	FunctionDefinition->GetFunction()->PrintDefaultless(stream);
+}
+
 void FunctionDefinitionStatementNode::PrintScopedDefinition(opSectionStream& stream)
 {
 	OPObjectNode*		object		= FindParent<OPObjectNode>();
@@ -2941,34 +3306,7 @@ void FunctionDefinitionStatementNode::PrintScopedDefinition(opSectionStream& str
 
 	stream << endl;
 
-	//print prefix note
-	object->PrintNote(prefixnote,stream);
-
-	// If deduced auto/decltype(auto) forced header inlining without explicit inline/constexpr/consteval, emit inline to preserve ODR.
-	Token retId = FunctionDefinition->GetReturn()->GetId();
-	bool bDeducedAuto = (retId == G_DECLTYPE) || (retId == T_AUTO && !FunctionDefinition->GetFunction()->GetTrailingReturn());
-	if (bDeducedAuto && !opParameters::Get().InlineAll
-	&&  !(modifiers && (modifiers->HasModifier(T_INLINE) || modifiers->HasModifier(T_CONSTEXPR) || modifiers->HasModifier(T_CONSTEVAL))))
-	{
-		stream << "inline ";
-	}
-
-	//print source modifiers
-	if(modifiers)
-		modifiers->PrintBuiltInSource(stream);
-
-	//print return type
-	FunctionDefinition->GetReturn()->PrintOriginal(stream);
-	stream << ' ' << scope;
-
-	//print postfix note
-	object->PrintNote(postfixnote,stream);
-
-	stream << "::";
-
-	//print function signature (actually should be modified for default args)
-	
-	FunctionDefinition->GetFunction()->PrintDefaultless(stream);
+	PrintScopedSignature(stream);
 	stream << endl;
 
 	//print body

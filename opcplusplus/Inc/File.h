@@ -57,6 +57,10 @@ private:
 class FileWriteStream
 {
 public:
+	FileWriteStream() : file(NULL)
+	{
+	}
+
 	FileWriteStream(const opString& filename) : name(filename)
 	{
 		file = fopen(filename.GetCString(),"wb");

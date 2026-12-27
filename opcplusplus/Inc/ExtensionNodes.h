@@ -180,6 +180,7 @@ private:
 
 
 	//argument fetch
+public:
 	opNode* GetContextArgument(const opString& argumentname);
 	opNode* GetElementArgument(const opString& argumentname, OPEnumElementNode* element);
 
@@ -538,6 +539,7 @@ private:
 							 int map_count);
 
 	/**** argument fetch functions ****/
+public:
 	opNode* GetContextArgument(const opString& argumentname);
 	opNode* GetStatementArgument(const opString& argumentname, StatementBase* statement, stackedgroup& tempmodifiers);
 	

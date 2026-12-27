@@ -706,6 +706,31 @@ bool opDriver::NormalModeFile(const opParameters& p, const path& filename)
 			//??? ever
 		}
 	}
+
+	//print source map!
+	if(p.SourceMap)
+	{
+		try
+		{
+			path mappath = (sfile + ".map.json").GetString();
+
+			std::ofstream mfile(mappath);
+
+			if(mfile.is_open())
+			{
+				filenode->PrintSourceMap(mfile);
+			}
+			else
+			{
+				Log("Could not open output sourcemap file!");
+				return false;
+			}
+		}
+		catch(opException::opCPP_Exception&)
+		{
+			//??? ever
+		}
+	}
 	
 	//any errors left?
 	//shouldn't be really
@@ -1143,6 +1168,10 @@ bool opDriver::CleanMode(const opParameters& p)
 
 		if (exists(dependpath))
 			remove(dependpath);
+
+		path mappath = filename + ".map.json";
+		if (exists(mappath))
+			remove(mappath);
 	}
 
 	/*=== remove .doh generated code ===*/

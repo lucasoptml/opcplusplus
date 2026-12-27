@@ -670,6 +670,7 @@ public:
 	void PrintArguments(opSectionStream& stream);
 
 	void PrintStatementString(opString& s);
+	void PrintScopedSignature(opSectionStream& stream);
 
 	opString GetSignatureString();
 
@@ -1634,6 +1635,11 @@ public:
 	{
 		ConstructorDefinition = node;
 	}
+
+	ConstructorDefinitionNode* GetConstructorDefinition()
+	{
+		return ConstructorDefinition;
+	}
 	
 	void PrintNode(opFileStream& file);
 	void PrintOriginal(opSectionStream& stream);
@@ -1650,6 +1656,7 @@ public:
 	opString ErrorName();
 
 	void PrintStatementString(opString& s);
+	void PrintScopedSignature(opSectionStream& stream);
 
 private:
 	void PrintPrototype(opSectionStream& stream);
@@ -1748,6 +1755,11 @@ public:
 		DestructorDefinition = node;
 	}
 
+	DestructorDefinitionNode* GetDestructorDefinition()
+	{
+		return DestructorDefinition;
+	}
+
 	virtual DestructorNode* GetDestructor()
 	{
 		return DestructorDefinition->GetDestructor();
@@ -1757,6 +1769,7 @@ public:
 	void PrintOriginal(opSectionStream& stream);
 
 	void PrintStatementString(opString& s);
+	void PrintScopedSignature(opSectionStream& stream);
 
 	virtual void RegisterAutoModifiers();
 

@@ -35,7 +35,7 @@ void opStringStream::EndLine()
 		}
 	}
 
-	if(linenumbers.size() || overrideline)
+	if(!suppresslinedirectives && (linenumbers.size() || overrideline))
 	{
 		int nextlinenumber = overrideline?overrideline:linenumbers.back();
 		FileNode* file = overrideline?overridefile:InputFile;
