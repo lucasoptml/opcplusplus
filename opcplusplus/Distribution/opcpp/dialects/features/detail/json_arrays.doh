@@ -17,7 +17,8 @@ code heading
         #endif
         >>
         {
-            static void write(write_ctx& ctx, const std::vector<T, Alloc>& values)
+            template<class Container>
+            static void write(write_ctx& ctx, const Container& values)
             {
                 if (values.empty()) { ctx.write_literal("[]"); return; }
                 // Keep the exact scalar wire format. Flush in blocks instead
