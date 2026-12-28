@@ -28,6 +28,9 @@ dialects, SoA rows and columns, migration from TinyXML 1 and a runnable benchmar
 The [COLLADA benchmark](opcplusplus/Test/Collada/README.md) compares real DAE,
 JSON and Direct binary round trips. Its [mapped cache prototype](opcplusplus/Test/Collada/MAPPED.md)
 includes a standalone C++20 read-only consumer for Windows and POSIX.
+[Combining dialect files](opcplusplus/Test/Collada/FAST_FIELDS.md) shows how to
+add batched JSON output to any reflection tier or generated field access to Direct,
+with whole-file timing and code size measurements.
 
 ## Reflection for existing C++ projects
 

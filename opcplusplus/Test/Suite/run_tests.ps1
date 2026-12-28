@@ -1282,23 +1282,35 @@ int main()
     }
 
     # The JSON tables and TinyXML-2 visitor must coexist in every dialect.
-    Invoke-TestCase "JSON and TinyXML-2 round trips (Standard, Compact, Direct)" {
+    Invoke-TestCase "JSON and TinyXML-2 round trips (Standard, Compact, Direct, with and without optional layers)" {
         $archiveDir = Join-Path $WorkRoot "Archives"
         Copy-Item -LiteralPath (Join-Path $SuiteDir "Archives") -Destination $archiveDir -Recurse
         $headers = Join-Path $RepoRoot "opcplusplus/Distribution/opcpp/headers"
         Push-Location $archiveDir
         try {
-            foreach ($entry in "opc++dialect.doh", "opc++compactdialect.doh", "opc++directdialect.doh") {
-                $generated = "Generated/$entry"
+            foreach ($variant in "opc++dialect.doh", "opc++compactdialect.doh", "opc++directdialect.doh",
+                                  "fast-opc++dialect.doh", "fast-opc++compactdialect.doh", "fast-opc++directdialect.doh") {
+                $entry = $variant -replace '^fast-', ''
+                $generated = "Generated/$variant"
+                $roots = "Project.doh"
+                $defines = @("OPCPP_SIMDJSON_SOURCE")
+                if ($variant.StartsWith("fast-")) {
+                    $roots += ",visitors/fast_json_arrays.doh"
+                    $defines += "OPCPP_VERIFY_ARRAYS"
+                    if ($entry -eq "opc++directdialect.doh") {
+                        $roots += ",direct/fast_fields.doh"
+                        $defines += "OPCPP_VERIFY_FAST"
+                    }
+                }
                 $dialect = "opinclude `"$entry`"`nopinclude `"visitors/json_archiver.doh`"`nopinclude `"visitors/xml_archiver.doh`"`nopinclude `"Adapters.doh`"`n"
                 [IO.File]::WriteAllText((Join-Path $archiveDir "Project.doh"), $dialect)
-                $log = & $ExePath -d $DialectDir -doh Project.doh -oh Example.oh -force -globmode -gd $generated 2>&1
-                Assert-True ($LASTEXITCODE -eq 0) "Archive generation failed for $entry`n$($log -join "`n")"
+                $log = & $ExePath -d $DialectDir -doh $roots -oh Example.oh -force -globmode -gd $generated 2>&1
+                Assert-True ($LASTEXITCODE -eq 0) "Archive generation failed for $variant`n$($log -join "`n")"
                 if ($CppCompiler) {
                     Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "main.cpp" `
-                        -OutExe (Join-Path $archiveDir ("archive-" + $entry + $ExeExt)) `
+                        -OutExe (Join-Path $archiveDir ("archive-" + $variant + $ExeExt)) `
                         -IncludeDirs @(".", $generated, $headers) -Standard "c++20" `
-                        -Defines @("OPCPP_SIMDJSON_SOURCE") -ExpectedOutput "Archive round trip OK"
+                        -Defines $defines -ExpectedOutput "Archive round trip OK"
                 }
             }
         }
