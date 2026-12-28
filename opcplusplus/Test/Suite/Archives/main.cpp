@@ -5,7 +5,9 @@
 #include <cmath>
 #include <cstring>
 #include <chrono>
+#include "Mesh.hpp"
 #include "Generated.oohindex"
+#include "Mesh.reflect.hpp"
 #define OPCPP_TINYXML_SOURCE
 #include "Generated.ocppindex"
 
@@ -17,6 +19,21 @@ using namespace sample;
 
 int main(int argc, char** argv)
 {
+    // A sidecar can reflect an unmodified, non-standard-layout C++ class.
+    engine::Mesh mesh(41), copy_mesh(42);
+    mesh.name = "wing";
+    mesh.indices = {10, 7, 9};
+    mesh.cache_slot = 8;
+    copy_mesh.cache_slot = 33;
+    CHECK(get_json_type_desc<engine::Mesh>()->field_count == 3);
+    const auto mesh_json = save_json(mesh);
+    CHECK(mesh_json == R"({"label":"wing","indices":[10,7,9]})");
+    CHECK(load_json(mesh_json, copy_mesh) && copy_mesh.indices == mesh.indices);
+    CHECK(copy_mesh.name == "wing" && copy_mesh.owner() == 42 && copy_mesh.cache_slot == 33);
+    CHECK(load_json(R"({"indices":[12],"cache_slot":4,"label":"new"})", copy_mesh));
+    CHECK(copy_mesh.indices.size() == 1 && copy_mesh.indices[0] == 12 && copy_mesh.name == "new");
+    CHECK(copy_mesh.cache_slot == 33 && copy_mesh.owner() == 42);
+
     int scalar = 0;
     CHECK(load_json("42", scalar) && scalar == 42);
     CHECK(!load_json("42 2", scalar));
