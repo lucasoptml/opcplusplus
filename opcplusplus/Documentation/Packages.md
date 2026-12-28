@@ -1,4 +1,4 @@
-# Editable packages for the Direct dialect
+# Editable and read-only packages for the Direct dialect
 
 The package SDK includes the opC++ dialects, matching C++ headers and the EA licenses.
 A binary SDK also has the matching compiler in `bin/`. Start with the example in
@@ -48,43 +48,98 @@ instance.positions.push_back(4.0f);
 ```
 
 Ordinary construction, XML, JSON and sequential binary loading still work.
-Use `load_package` to get attached arrays. A non-empty attached vector has
-`v.attached() == true`. Re-saving captures edits in either mode.
+Use `load_package` to get editable attached arrays. A non-empty attached vector has
+`v.attached() == true`. Re-saving captures edits to attached and detached arrays.
 
-## Instantiation and read-only access
+## Choose how to load a level
 
-Construct the root normally and pass it to `load_package(image, instance)`.
-The call populates that root and constructs its nested values through Direct.
-There is no root factory or engine-specific post-load callback here. Use a fresh
-root for each instance. A const reference to one of these instances still incurs
-the numeric copy and object construction.
+The same package bytes support three operations. No additional modifiers are needed.
 
-The separate COLLADA element-tree cache (`.opdae`) offers a read-only mapped
-view. It reads a different format. This package reader cannot borrow an image's
-arrays read-only, and no read-only reflected root is generated yet.
+| Operation | Numeric arrays | Other reflected fields |
+| --- | --- | --- |
+| `load_package(image, scene)` | One private, editable payload copy | Rebuilt by Direct |
+| `load_package_readonly<Scene>(std::move(image))` | Borrow the transferred buffer | Rebuilt by Direct |
+| `map_package_readonly<Scene>(path)` | Borrow a read-only Windows or POSIX file mapping | Rebuilt by Direct |
 
-## What happens on load
+For example, open a level once and create an editable scene when needed.
 
-1. The writer uses Direct reflection to walk the object. It emits a 16-byte
-   native format header, an aligned numeric payload, then Direct metadata.
-   Nonempty package vectors have count and offset records in that metadata.
-2. The loader copies the numeric payload once into private writable storage.
-   Direct still constructs strings, child objects, object vectors and other
-   fields. It binds each eligible vector to a checked slice of that copy.
-   Loading the same image twice gives independent instances. You can release
-   the input image immediately after loading.
-3. Element edits stay in the block. Capacity starts at the saved size.
-   Growth beyond capacity allocates owned storage for that vector. Other
-   vectors stay attached. Copying a vector gives an independent owned copy.
-   Moving transfers its storage. Each attached allocator holds a shared
-   reference, so even one remaining slice keeps the entire block alive.
+```cpp
+// After the generated headers
+#include <opcpp/package_file.hpp>
+#include <opcpp/package_sha256.hpp>
 
-This first format targets trusted, same-schema and same-ABI data. The header
-checks a version and basic platform properties. It has no schema hash or
-migration support. A failed load can leave a partially filled object. Discard
-that object. The metadata traversal checks offsets in writer order. There is
-no raw C++ object dump, arbitrary graph relocation, read-only mmap mode or
-engine post-load initialization in this prototype.
+// expected is a 32-byte opcpp::package_digest from your trusted manifest.
+auto level = opcpp::map_package_readonly<Scene>(path, opcpp::require_sha256(expected));
+if (!level) throw std::runtime_error("invalid level");
+render(*level); // const Scene&
+
+Scene instance;
+if (!level.instantiate(instance)) throw std::runtime_error("cannot instantiate level");
+```
+
+You can also pass a `std::shared_ptr<const std::vector<unsigned char>>` to
+`load_package_readonly`. The handle owns the image and exposes a const root.
+Keep the handle alive while using its references. Keep the underlying bytes
+immutable. Do not write through another alias or modify or truncate a mapped
+file. On POSIX, publish updates by replacing the file atomically. The handle
+provides ordinary C++ const access for value trees. Pointers, mutable fields
+and user methods can bypass that contract. Do not use them to write through
+a read-only view.
+
+`instantiate` uses the verified original bytes without hashing them again.
+Each call rebuilds metadata and makes an independent writable numeric copy.
+Use a fresh root for each instance. The view can go away once the call returns.
+Edits within capacity stay in that instance's block. Growth beyond capacity
+allocates owned storage for the affected vector. Other arrays stay attached.
+Copying a vector gives an owned copy. Moving transfers its storage. Each
+attached vector retains its backing allocation until it releases its slice.
+
+## Select integrity checks per level
+
+Each load API accepts an optional final argument of type `opcpp::package_check`.
+The loader chooses this policy, so changing the file cannot turn a required
+check off. The check covers the entire image, including the header and metadata,
+before the decoder constructs any fields.
+
+- Omit the check for trusted local data. Structural checks still run.
+- Pass `opcpp::require_crc32c(expected_crc)` for accidental corruption. Compute
+  the reference with `opcpp::package_crc32c(image)` when publishing. x64 uses
+  SSE4.2 when available, with a portable fallback.
+- Pass `opcpp::require_sha256(expected_digest)` for tamper detection. Compute
+  `opcpp::package_sha256(image)` in the trusted asset pipeline. Bind each
+  level ID, version and digest in a signed manifest or ship the expected
+  digest with trusted application code. A digest supplied alongside replaceable
+  bytes gives no authenticity on its own.
+- A custom verifier can accept a `std::span<const unsigned char>` and return
+  `bool`, for example to check a detached signature with an existing engine API.
+
+Both full checks read every byte, giving up lazy page access at open time.
+Use a verified immutable source for repeated instantiation. A verifier failure
+returns false or an empty handle. File mapping errors and hash provider errors
+throw exceptions. Treat all failures as load failures.
+
+SHA-256 is an optional include. It uses Windows CNG (MSVC auto-links bcrypt,
+MinGW needs `-lbcrypt`), CommonCrypto on Apple platforms or OpenSSL EVP
+elsewhere (install OpenSSL development headers and link `-lcrypto`).
+The default package path and CRC32C have no crypto library dependency.
+
+## Format and trust boundary
+
+The writer emits a 24-byte native version 2 header with ABI tags, payload length
+and total image size, followed by aligned numeric data and Direct metadata.
+Version 1 packages with the original 16-byte header remain readable. For
+both versions the loader checks the ABI tags, payload bounds, vector offsets,
+alignment, counts, canonical packing and full metadata consumption. Version 2
+also rejects any total length mismatch before decoding.
+
+Use the same schema and ABI on both ends. Mapped numeric access relies on
+the host's native representation and aligned typed access to mapped storage. These checks do not make arbitrary
+untrusted Direct metadata safe to parse. Require a trusted digest or signature
+for downloaded or user-replaceable assets. The reader assumes valid object
+types and allocation sizes in the trusted schema. There is no schema migration,
+raw object dump, general graph relocation or engine post-load initialization.
+A decode failure can leave a partially populated editable root. Discard it.
+The older COLLADA element-tree cache (`.opdae`) is a different format.
 
 ## Which declarations change
 

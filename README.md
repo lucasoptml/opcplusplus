@@ -33,11 +33,11 @@ includes a standalone C++20 read-only consumer for Windows and POSIX.
 add batched JSON output to any reflection tier or generated field access to Direct,
 with whole-file timing and code size measurements.
 
-## Editable packages
+## Editable and read-only packages
 
 [Package SDK and member type policies](opcplusplus/Documentation/Packages.md)
-shows how to enable writable, package-backed numeric arrays with one include
-in the Direct dialect. The [example](opcplusplus/Test/Package/) uses ordinary
+covers writable instances, typed read-only file mappings and per-level integrity
+checks. Enable package-backed numeric arrays with one include in the Direct dialect. The [example](opcplusplus/Test/Package/) uses ordinary
 C++ vector declarations. Only the package SDK needs the two optional EA submodules.
 
 ## Reflection for existing C++ projects
