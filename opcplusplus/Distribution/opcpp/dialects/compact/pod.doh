@@ -233,6 +233,8 @@ opmacro add_compact_opstruct_pod()
 	note opstruct::body::pod_eligible_fields::start()
 	{
 	public:
+		// Defer nested member probes until the outermost object is complete.
+		template<class OPCPP_SELF = ThisType>
 		static OPCPP_CONSTEXPR bool opcpp_pod_fields_ok()
 		+{}
 			return ::opcpp::metadata::detail::parent_pod_helper< Super >::ok()
@@ -240,7 +242,7 @@ opmacro add_compact_opstruct_pod()
 
 	note opstruct::body::pod_eligible_fields::mapping(member_name)
 	{
-				OPCPP_POD_CHECK_MEMBER(ThisType, member_name)
+				OPCPP_POD_CHECK_MEMBER(OPCPP_SELF, member_name)
 	}
 
 	note opstruct::body::pod_eligible_fields::end(map_count)

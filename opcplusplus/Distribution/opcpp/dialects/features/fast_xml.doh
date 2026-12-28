@@ -5,3 +5,4 @@ code heading
 }
 opinclude "visitors/xml_archiver.doh"
 opinclude "detail/xml_fields.doh"
+opinclude "detail/xml_schema.doh"

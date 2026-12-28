@@ -53,7 +53,7 @@ opmacro add_accessors(category_name)
 
 		namespace alt_class_name
 		+{}
-		using scope::class_name;
+		typedef scope::class_name class_name;
 	}
 
 	note category_name::sourceheading::accessors::mapping(member_name,data_full_type)

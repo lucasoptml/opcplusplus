@@ -1,0 +1,25 @@
+// Independent of any interchange format. Nested types and repeated names
+// exercise generated source scopes as well as the document bindings.
+namespace fixture {
+opclass Document {
+public:
+    opstruct Row {
+        xml_body xml_count(count) std::vector<float> values;
+        xml_attribute unsigned int count = 0;
+    };
+    opstruct Caption {
+        xml_attribute std::optional<std::string> lang;
+        std::string xml_text;
+    };
+    xml_attribute opreflect("version") std::string revision;
+    std::vector<Row> row;
+    xml_list std::vector<int> offsets;
+    std::optional<Caption> caption;
+    transient int scratch = 4;
+};
+
+opstruct Other {
+    opstruct Row { int value = 0; };
+    std::vector<Row> rows;
+};
+}
