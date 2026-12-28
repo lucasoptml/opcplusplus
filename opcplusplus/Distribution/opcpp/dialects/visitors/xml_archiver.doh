@@ -3,7 +3,7 @@
 //
 // Authors: Kevin Depue & Lucas Ellis
 //
-// File: textserialize.doh
+// File: xml_archiver.doh
 // Date: 10/30/2007
 //
 // Description:
@@ -11,11 +11,11 @@
 // Xml Load/Save Visitors for opC++
 //****************************************************************
 
-//Requires: opC++ Standard Dialect
+//Requires: opC++ Standard, Compact or Direct dialect
 //			opinclude "opc++dialect.doh" first!
 //			
 //			Before the source index is included:
-//			#define OPCPP_TINYXML_SOURCE
+//			#define OPCPP_TINYXML2_SOURCE  // OPCPP_TINYXML_SOURCE still works
 //
 //Usage:
 //		Dialect:
@@ -39,46 +39,39 @@ code heading
 	#include <string>
 	#include <sstream>
 	#include <limits>
+	#include <iterator>
+	#include <cstring>
+	#include <locale>
+	#include <iomanip>
+	#include <vector>
+	#ifdef OPCPP_CXX17
+		#include <charconv>
+	#endif
 }
 
-//
-// These code blocks include the TinyXML parser into your headers/source
-//
-
-// These code blocks import the tinyxml headers verbatim.
-// Included verbatim in order to comply with the zlib license, which requires 
-// notices be displayed.
+// By default the generated files are self-contained, as in the original
+// visitor. Define OPCPP_TINYXML2_EXTERNAL to use a separately linked library.
 verbatim code heading
 {
-	//place this code in the dialect header glob.
-	#ifndef OPCPP_TINYXML_HEADER
-	#define OPCPP_TINYXML_HEADER
-
-	#define TIXML_USE_STL
-	opinclude "../headers/tinyxml/tinyxml.h"
-
+	#ifdef OPCPP_TINYXML2_EXTERNAL
+		#include <tinyxml2.h>
+	#else
+		opinclude "../../headers/tinyxml2/tinyxml2.h"
 	#endif
-	//end of tinyxml headers
 };
 
-//place this code in the dialect source glob.
 verbatim code source
 {
-	#ifdef OPCPP_TINYXML_SOURCE
-	
-	opinclude "../headers/tinyxml/tinyxml.cpp"
-	opinclude "../headers/tinyxml/tinyxmlparser.cpp"
-	opinclude "../headers/tinyxml/tinyxmlerror.cpp"
-	
+	#if (defined(OPCPP_TINYXML_SOURCE) || defined(OPCPP_TINYXML2_SOURCE)) && !defined(OPCPP_TINYXML2_EXTERNAL)
+		opinclude "../../headers/tinyxml2/tinyxml2.cpp"
 	#endif
-	//end of tinyxml source
 };
 
 //=========================================================================================
 // XML notes:
 // Save - here we need to pass around an indention value (or store actually) and an ostream
 //        should create tags and values using objects
-// Load - here we utilize tinyxml to look for tags within nodes
+// Load - use TinyXML-2 to look for tags within nodes
 //
 // All  - theres no such thing as an unnamed type here,
 //        we need to restructure it in a way that applies
@@ -105,17 +98,122 @@ namespace opcpp
 		using std::istream;
 		using namespace opcpp::accessors;
 		using opcpp::base::visitor_base;
-		using std::endl;
 		using std::map;
 
-		// tiny xml stuff..
-		using opcpp::xml::TiXmlElement;
-		using opcpp::xml::TiXmlDocument;
-		using opcpp::xml::TiXmlNode;
-		using opcpp::xml::TiXmlText;
+		using TiXmlElement = ::tinyxml2::XMLElement;
+		using TiXmlDocument = ::tinyxml2::XMLDocument;
+		using opcpp::base::class_base;
+		using opcpp::base::struct_base;
+		using opcpp::registration::class_type;
 
+		class xml_load_archiver;
 		namespace detail
 		{
+			inline void xml_invalid(xml_load_archiver& root, TiXmlElement* element);
+
+			template<class T>
+			inline void xml_write_number(ostream& out, T value)
+			{
+			#ifdef OPCPP_CXX17
+				char buffer[96];
+				const auto result = std::to_chars(buffer, buffer + sizeof(buffer), value);
+				if (result.ec == std::errc()) out.write(buffer, result.ptr - buffer);
+				else out.setstate(std::ios::failbit);
+			#else
+				std::ostringstream formatted;
+				formatted.imbue(std::locale::classic());
+				formatted << std::setprecision(std::numeric_limits<T>::max_digits10) << value;
+				out << formatted.str();
+			#endif
+			}
+
+			inline void xml_write_text(ostream& out, const string& text)
+			{
+				size_t start = 0;
+				for (size_t i = 0; i < text.size(); ++i)
+				{
+					const char* entity = nullptr;
+					switch (text[i])
+					{
+					case '&': entity = "&amp;"; break;
+					case '<': entity = "&lt;"; break;
+					case '>': entity = "&gt;"; break;
+					case '"': entity = "&quot;"; break;
+					case '\'': entity = "&apos;"; break;
+					case '\r': entity = "&#13;"; break;
+					default:
+						if (static_cast<unsigned char>(text[i]) < 32 && text[i] != '\n' && text[i] != '\t')
+						{
+							out.setstate(std::ios::failbit);
+							return;
+						}
+						continue;
+					}
+					out.write(text.data() + start, i - start);
+					out << entity;
+					start = i + 1;
+				}
+				out.write(text.data() + start, text.size() - start);
+			}
+
+			inline bool xml_read(const char* text, string& out)
+			{
+				out = text ? text : "";
+				return true;
+			}
+
+			template<class T>
+			inline bool xml_read(const char* text, T& out)
+			{
+				if (!text) return false;
+				T value{};
+			#ifdef OPCPP_CXX17
+				const char* end = text + std::strlen(text);
+				while (text < end && std::strchr(" \n\r\t", *text)) ++text;
+				while (text < end && std::strchr(" \n\r\t", end[-1])) --end;
+				if (text < end && *text == '+')
+				{
+					++text;
+					if (text == end || *text == '-') return false;
+				}
+				auto r = std::from_chars(text, end, value);
+				if (r.ec != std::errc() || r.ptr != end) return false;
+			#else
+				std::istringstream input(text);
+				input.imbue(std::locale::classic());
+				if (!(input >> value) || !(input >> std::ws).eof()) return false;
+			#endif
+				out = value;
+				return true;
+			}
+
+			inline bool xml_read(const char* text, bool& out)
+			{
+				if (!text) return false;
+				if (std::strcmp(text, "true") == 0) { out = true; return true; }
+				if (std::strcmp(text, "false") == 0) { out = false; return true; }
+				int value{};
+				if (!xml_read(text, value) || (value != 0 && value != 1)) return false;
+				out = value != 0;
+				return true;
+			}
+
+			inline void xml_read_bytes(xml_load_archiver& root, TiXmlElement* node,
+				const string& text, unsigned char* bytes, size_t size)
+			{
+				std::istringstream input(text);
+				input.imbue(std::locale::classic());
+				std::vector<unsigned char> tmp(size);
+				for (size_t i = 0; i < size; ++i)
+				{
+					unsigned int n;
+					if (!(input >> n) || n > 255) { xml_invalid(root, node); return; }
+					tmp[i] = static_cast<unsigned char>(n);
+				}
+				if (!(input >> std::ws).eof()) { xml_invalid(root, node); return; }
+				if (size) std::memcpy(bytes, tmp.data(), size);
+			}
+
 			//we have multiple values in this tag
 			struct xml_save_tag
 			{
@@ -150,12 +248,12 @@ namespace opcpp
 				template<class T>
 				void serialize_value(const T& value)
 				{
-					file << value;
+					xml_write_number(file, value);
 				}
 
 				void serialize_string(const string& value)
 				{
-					file << value;
+					xml_write_text(file, value);
 				}
 
 				void visit(bool_info& info)
@@ -194,23 +292,17 @@ namespace opcpp
 					
 					unsigned char* current = (unsigned char*)info.address();
 
-					std::stringstream ss;
-
-					for(size_t i = 0; i < num; i++)
+					for (size_t i = 0; i < num; ++i)
 					{
-						unsigned short val = *current;
-						ss << val;
-						ss << ' ';
-						++current;
+						xml_write_number(file, static_cast<unsigned int>(current[i]));
+						file.put(' ');
 					}
-
-					serialize_string(ss.str());
 				}
 
 				//enum
 				void visit(enum_info& info)
 				{
-					int value;
+					int value{};
 					info.to_int(value);
 
 					serialize_value(value);
@@ -576,10 +668,10 @@ namespace opcpp
 
 				{
 					//write the xml header
-					stream << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" << endl << endl;
+					stream << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" << '\n' << '\n';
 				}
 				
-				stream << '<' << root << '>' << endl;
+				stream << '<' << root << '>' << '\n';
 				indent();
 			}
 			
@@ -589,7 +681,7 @@ namespace opcpp
 			~xml_save_archiver()
 			{
 				deindent();
-				file << "</" << root << '>' << endl << endl;
+				file << "</" << root << '>' << '\n' << '\n';
 			}
 			
 			///
@@ -610,9 +702,6 @@ namespace opcpp
 			/// 
 			void save(opcpp::base::class_base* object)
 			{
-				std::streamsize size = file.precision();
-				file.precision( std::numeric_limits<double>::digits10 + 2 );
-				
 				object->visit_data_members(fieldvisitor);
 			}
 			
@@ -624,13 +713,9 @@ namespace opcpp
 			template<class T>
 			void save(T& value, const char* tag)
 			{
-				std::streamsize size = file.precision();
-				file.precision( std::numeric_limits<double>::digits10 + 2 );
-				
 				opcpp::fields::temp_field field(tag);
 				opcpp::accessors::build_accessor(value,field).visit(fieldvisitor);
 				
-				file.precision(size);
 			}
 			
 		private:
@@ -668,13 +753,13 @@ namespace opcpp
 					file << "\t";
 			}
 			
-			friend struct xml_save_tag;
-			friend struct xml_save_value;
+			friend struct detail::xml_save_tag;
+			friend struct detail::xml_save_value;
 			
-			friend class xml_save_data_visitor;
-			friend class xml_save_field_visitor;
-			friend class xml_save_container_visitor;
-			friend class xml_save_pointer_visitor;
+			friend class detail::xml_save_data_visitor;
+			friend class detail::xml_save_field_visitor;
+			friend class detail::xml_save_container_visitor;
+			friend class detail::xml_save_pointer_visitor;
 			
 			xml_save_data_visitor	datavisitor;
 			xml_save_field_visitor	fieldvisitor;
@@ -713,7 +798,7 @@ namespace opcpp
 
 		inline xml_save_value::~xml_save_value()
 		{
-			visitor.file << "</" << tag << '>' << endl;
+			visitor.file << "</" << tag << '>' << '\n';
 		}
 
 		inline xml_save_tag::xml_save_tag(xml_save_archiver& v, member_info& info) : visitor(v)
@@ -722,14 +807,14 @@ namespace opcpp
 			tag = tag ? tag : "Value";
 
 			visitor.printindent();
-			visitor.file << '<' << tag << '>' << endl;
+			visitor.file << '<' << tag << '>' << '\n';
 			visitor.indent();
 		}
 
 		inline xml_save_tag::xml_save_tag(xml_save_archiver& v, const char* t) : tag(t), visitor(v)
 		{
 			visitor.printindent();
-			visitor.file << '<' << tag << '>' << endl;
+			visitor.file << '<' << tag << '>' << '\n';
 			visitor.indent();
 
 		}
@@ -738,7 +823,7 @@ namespace opcpp
 		{
 			visitor.deindent();
 			visitor.printindent();
-			visitor.file << "</" << tag << '>' << endl;
+			visitor.file << "</" << tag << '>' << '\n';
 		}
 
 		//struct
@@ -908,7 +993,7 @@ namespace opcpp
 			if(ptr == NULL)
 			{
 				xml_save_value xmltag(root,"Id");
-				file << -1;
+				detail::xml_write_number(file, -1);
 			}
 			else
 			{
@@ -925,7 +1010,7 @@ namespace opcpp
 				
 				{
 					xml_save_value xmltag(root,"Id");
-					file << index;	
+					detail::xml_write_number(file, index);
 				}
 				
 				if(!bIndexed)
@@ -949,7 +1034,7 @@ namespace opcpp
 			if(ptr == NULL)
 			{
 				xml_save_value xmltag(root,"Id");
-				file << -1;
+				detail::xml_write_number(file, -1);
 			}
 			else
 			{
@@ -958,7 +1043,7 @@ namespace opcpp
 				{
 					xml_save_value xmltag(root,"Id");
 					
-					file << -1;
+					detail::xml_write_number(file, -1);
 					return;
 				}
 				
@@ -975,7 +1060,7 @@ namespace opcpp
 
 				{
 					xml_save_value xmltag(root,"Id");
-					file << index;	
+					detail::xml_write_number(file, index);
 				}
 	
 				if(!bIndexed)
@@ -986,7 +1071,7 @@ namespace opcpp
 						xml_save_value xmltag(root,"Class");
 
 						const char* classname = info.get_class()->get_type().get_name();
-						file << classname;
+						detail::xml_write_text(file, classname);
 					}
 
 					xml_save_tag xmltag(root,"Data");
@@ -1040,24 +1125,9 @@ namespace opcpp
 				}
 
 				template<class T>
-				void string_to(const char* source, T& dest)
-				{
-					std::stringstream ss;
-					ss << source;
-					ss >> dest;
-				}
-
-				//deserialize a given element
-				template<class T>
 				void deserialize(TiXmlElement* element, T& value)
 				{
-					if(TiXmlNode* textnode = element->FirstChild())
-					{
-						if(TiXmlText* text = textnode->ToText())
-						{
-							string_to<T>(text->Value(),value);
-						}
-					}
+					if (!xml_read(element->GetText(), value)) xml_invalid(*root, element);
 				}
 
 				//deserialize a basic type.
@@ -1079,26 +1149,10 @@ namespace opcpp
 				template<class T>
 				void deserialize_value(const char* tag, T& value)
 				{
-					//attempt to grab the value as text from a child element
-					if(TiXmlElement* element = node->FirstChildElement(tag))
+					if (auto* element = node->FirstChildElement(tag)) deserialize(element, value);
+					else if (const char* text = node->Attribute(tag))
 					{
-						if(TiXmlNode* textnode = element->FirstChild())
-						{
-							if(TiXmlText* text = textnode->ToText())
-							{
-								string_to<T>(text->Value(),value);
-							}
-						}
-					}
-					//if we dont have a tag check the attributes
-					else
-					{
-						const char* strvalue = node->Attribute(tag);
-
-						if(strvalue)
-						{
-							string_to(strvalue,value);
-						}
+						if (!xml_read(text, value)) xml_invalid(*root, node);
 					}
 				}
 
@@ -1176,19 +1230,11 @@ namespace opcpp
 					unsigned char* current = (unsigned char*)info.address();
 					size_t size = info.type_size();
 					
+					if (!get_element(info)) return;
 					string bytestring;
 					deserialize(info,bytestring);
 
-					std::stringstream ss;
-					ss << bytestring;
-
-					for(size_t i = 0; i < size; i++)
-					{
-						unsigned short val;
-						ss >> val;
-						*current = (unsigned char)val;
-						++current;
-					}
+					xml_read_bytes(*root, node, bytestring, current, size);
 				}
 
 				//string
@@ -1201,7 +1247,8 @@ namespace opcpp
 				//enum
 				void visit(enum_info& info)
 				{
-					int value;
+					int value{};
+					info.to_int(value);
 					deserialize(info,value);
 					info.from_int(value);
 				}
@@ -1262,7 +1309,7 @@ namespace opcpp
 				void visit(multiset_info& info);
 
 			protected:
-				friend class xml_load_archiver;
+				friend class opcpp::visitors::xml_load_archiver;
 				
 				xml_load_archiver*	root;
 				TiXmlElement*	node;
@@ -1282,14 +1329,7 @@ namespace opcpp
 				template<class T>
 				void deserialize(T& value)
 				{
-					//attempt to grab the value as text from a child element
-					if(TiXmlNode* textnode = node->FirstChild())
-					{
-						if(TiXmlText* text = textnode->ToText())
-						{
-							string_to<T>(text->Value(),value);
-						}
-					}
+					xml_load_data_visitor::deserialize(node, value);
 				}
 
 				//bool
@@ -1326,16 +1366,7 @@ namespace opcpp
 					string bytestring;
 					deserialize(bytestring);
 
-					std::stringstream ss;
-					ss << bytestring;
-
-					for(size_t i = 0; i < size; i++)
-					{
-						unsigned short val;
-						ss >> val;
-						*valptr = (unsigned char)val;
-						++valptr;
-					}
+					xml_read_bytes(*root, node, bytestring, valptr, size);
 				}
 
 				//string
@@ -1347,7 +1378,7 @@ namespace opcpp
 				//enum
 				void visit(enum_info& info)
 				{
-					int value;
+					int value{};
 					deserialize(value);
 					info.from_int(value);
 				}
@@ -1367,12 +1398,6 @@ namespace opcpp
 				//??? containers?
 			};
 
-
-			template<>
-			inline void xml_load_data_visitor::string_to<string>(const char* source, string& dest)
-			{
-				dest = source;
-			}
 
 			//Xml Save Field Visitor - applied to serialize named fields
 			class xml_load_field_visitor : public xml_load_data_visitor
@@ -1531,15 +1556,7 @@ namespace opcpp
 				template<class T>
 				void deserialize(TiXmlElement* element, T& value)
 				{
-					if(TiXmlNode* textnode = element->FirstChild())
-					{
-						if(TiXmlText* text = textnode->ToText())
-						{
-							std::stringstream ss;
-							ss << text->Value();
-							ss >> value;
-						}
-					}
+					if (!xml_read(element->GetText(), value)) xml_invalid(root, element);
 				}
 
 				//pointer to struct
@@ -1574,7 +1591,7 @@ namespace opcpp
 
 					while(current)
 					{
-						bool value;
+						bool value{};
 						deserialize(current,value);
 						container.push_back(value);	
 										
@@ -1589,7 +1606,7 @@ namespace opcpp
 
 					while(current)
 					{
-						int value;
+						int value{};
 						deserialize(current,value);
 						container.push_back(value);	
 
@@ -1619,7 +1636,7 @@ namespace opcpp
 
 					while(current)
 					{
-						float value;
+						float value{};
 						deserialize(current,value);
 						container.push_back(value);	
 
@@ -1634,7 +1651,7 @@ namespace opcpp
 
 					while(current)
 					{
-						double value;
+						double value{};
 						deserialize(current,value);
 						container.push_back(value);	
 
@@ -1658,16 +1675,7 @@ namespace opcpp
 						string bytestring;
 						deserialize(current,bytestring);
 						
-						std::stringstream ss;
-						ss << bytestring;
-						
-						for(size_t i = 0; i < size; i++)
-						{
-							unsigned short val;
-							ss >> val;
-							*valptr = (unsigned char)val;
-							++valptr;
-						}
+						xml_read_bytes(*root, node, bytestring, valptr, size);
 						
 						current = get_next(current,container);
 					}
@@ -1682,7 +1690,7 @@ namespace opcpp
 					{
 						container.push_back_default();	
 
-						int value;
+						int value{};
 						deserialize(current,value);
 						info.from_int(value);
 
@@ -1752,7 +1760,7 @@ namespace opcpp
 		/// It will read in attributes as well as tags, as long
 		/// as the names match.
 		/// 
-		/// This archiver uses TinyXml internally to load xml.
+		/// This archiver uses TinyXML-2 internally. All load() overloads return true on success.
 		/// 
 		class xml_load_archiver
 		{
@@ -1764,59 +1772,29 @@ namespace opcpp
 			/// This tag name should coorespond to the root tag in the loaded xml file.
 			/// 
 			xml_load_archiver(istream& stream, const char* root_tag)
-				: 
-				indexcount(0),
-				rootelement(0),
-				root(root_tag)
+				: rootelement(nullptr), doc(true, ::tinyxml2::PEDANTIC_WHITESPACE)
 			{
-				doc.SetCondenseWhiteSpace(false);
-
-				stream >> doc;
-			
-				if(Error())
-					return;
-
-				TiXmlElement* element = doc.RootElement();
-
-				if(element->ValueStr() == root)
-					rootelement = element;
+				const string source((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
+				if (stream.bad()) { problem = "Cannot read XML stream"; return; }
+				parse(source.data(), source.size(), root_tag);
 			}
 
-			///
-			/// \brief May call anytime after construction, returns true if there were errors.
-			/// 
-			bool Error()
+			xml_load_archiver(const char* data, size_t size, const char* root_tag)
+				: rootelement(nullptr), doc(true, ::tinyxml2::PEDANTIC_WHITESPACE)
 			{
-				if(doc.Error())
-					return true;
-				return false;
+				parse(data, size, root_tag);
 			}
 
-			/// 
-			/// \brief If there was an error, gives you the file row.
-			/// 
-			int ErrorRow()
+			bool Error() const { return problem != nullptr || doc.Error(); }
+			int ErrorRow() const { return doc.Error() ? doc.ErrorLineNum() : line; }
+			// TinyXML-2 reports a line number only. Zero means unknown.
+			int ErrorCol() const { return 0; }
+			const char* ErrorDescription() const
 			{
-				return doc.ErrorRow();
+				if (doc.Error()) return doc.ErrorStr();
+				return problem ? problem : "";
 			}
 
-			/// 
-			/// \brief If there was an error, gives you the file column.
-			/// 
-			int ErrorCol()
-			{
-				return doc.ErrorCol();
-			}
-
-			/// 
-			/// \brief If there was an error, gives you the error string description.
-			/// 
-			const char* ErrorDescription()
-			{
-				return doc.ErrorDesc();
-			}
-
-			/// 
 			/// \brief Load an object's contents, from directly within the root node.
 			/// 
 			bool load(opcpp::base::class_base& object)
@@ -1837,7 +1815,7 @@ namespace opcpp
 				xml_load_field_visitor visitor(rootelement,*this);
 				object->visit_data_members(visitor);
 
-				return Error();
+				return !Error();
 			}
 			
 			/// 
@@ -1863,14 +1841,31 @@ namespace opcpp
 				opcpp::fields::temp_field field(tag);
 				opcpp::accessors::build_accessor(value,field).visit(visitor);
 
-				return Error();
+				return !Error();
 			}
 
 		private:
 			TiXmlElement* rootelement;
-			const char* root;
+			const char* problem = nullptr;
+			int line = 0;
+			friend void detail::xml_invalid(xml_load_archiver&, TiXmlElement*);
 
-			bool bSuccess;
+			void parse(const char* data, size_t size, const char* root_tag)
+			{
+				if (!data || size == 0 || std::memchr(data, 0, size))
+				{
+					problem = "Empty XML or embedded NUL";
+					return;
+				}
+				if (doc.Parse(data, size) != ::tinyxml2::XML_SUCCESS) return;
+				rootelement = doc.RootElement();
+				if (!rootelement || !root_tag || std::strcmp(rootelement->Name(), root_tag) != 0
+					|| rootelement->NextSiblingElement())
+				{
+					problem = "Missing, unexpected or multiple XML roots";
+					if (rootelement) line = rootelement->GetLineNum();
+				}
+			}
 
 			typedef map<int,void*>	indexmaptype;
 
@@ -1885,21 +1880,25 @@ namespace opcpp
 					return true;
 				}
 
-				index = indexcount;
-				iterator = indexmap.insert( indexmaptype::value_type(indexcount,NULL) ).first;
-				++indexcount;
+				iterator = indexmap.insert(indexmaptype::value_type(index, nullptr)).first;
 
 				return false;
 			}
 
-			friend class xml_load_pointer_visitor;
+			friend class detail::xml_load_pointer_visitor;
 
 			//pointer to index map.
 			indexmaptype			indexmap;
-			int						indexcount;
 		
 			TiXmlDocument doc;
 		};
+
+		inline void detail::xml_invalid(xml_load_archiver& root, TiXmlElement* element)
+		{
+			if (root.Error()) return;
+			root.problem = "Invalid XML field value";
+			root.line = element->GetLineNum();
+		}
 		
 		//struct
 		inline void xml_load_data_visitor::visit(struct_info& info)
