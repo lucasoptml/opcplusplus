@@ -1045,10 +1045,63 @@ int main()
         }
     }
 
-    # Test 13: [[opcpp::...]] dialect & informational attribute pass-through and -noattributes flag
+    # Test 13: [[opcpp::...]] dialect & informational attribute pass-through and -noattributes flag (including .doh-written [[...]])
     Invoke-TestCase "Dialect and informational [[opcpp::...]] attributes pass-through and -noattributes flag" {
         $attrDir = Join-Path $WorkRoot "AttrTest"
         New-Item -ItemType Directory -Path $attrDir | Out-Null
+
+        [System.IO.File]::WriteAllText((Join-Path $attrDir "custom_attr.doh"), @'
+opinclude "opc++directdialect.doh"
+
+code heading
+{
+	#if defined(OPCPP_CXX20) && !defined(OPCPP_NO_ATTRIBUTES)
+		#define ATTR_TEST_UNLIKELY [[unlikely]]
+	#else
+		#define ATTR_TEST_UNLIKELY
+	#endif
+
+	struct [[opcpp::generated]] DohCodeHelper
+	{
+		[[nodiscard]] static int ok(int i)
+		{
+			static const int table[2] = { 10, 20 };
+			if (i < 0 || i > 1) ATTR_TEST_UNLIKELY
+				return -1;
+			return table[i];
+		}
+	};
+}
+
+opdefine ATTR_TEST_OPDEFINE_ND
+{
+	[[nodiscard]]
+}
+
+namespace attr_ns
+{
+	struct [[opcpp::generated]] DohNsHelper
+	{
+		[[nodiscard]] static int val([[maybe_unused]] int unused) { return 42; }
+	};
+}
+
+category opstruct
+{
+	location post
+	{
+		note custom_tag;
+	}
+};
+
+note opstruct::post::custom_tag(scope, class_name)
+{
+	struct [[opcpp::generated, opcpp::tagged_type(scope::class_name)]] class_name@_Tag
+	{
+		[[nodiscard]] static int id() { return 7; }
+	};
+}
+'@, (New-Object System.Text.UTF8Encoding($false)))
 
         [System.IO.File]::WriteAllText((Join-Path $attrDir "Attrs.oh"), @'
 openum Color { Red, Green, Blue };
@@ -1083,6 +1136,9 @@ int main()
     AttrParticle::SoA ps;
     ps.emplace_back(5.0f, 1.0f);
     assert(ps.size() == 1 && ps[0].x == 5.0f);
+    assert(DohCodeHelper::ok(1) == 20 && DohCodeHelper::ok(9) == -1);
+    assert(attr_ns::DohNsHelper::val(0) == 42);
+    assert(AttrParticle_Tag::id() == 7);
     AttrEntity e;
     assert(e.GetHp() == 100 && AttrEntity::count == 0);
     std::cout << "opC++ attributes test passed" << std::endl;
@@ -1092,18 +1148,25 @@ int main()
 
         Push-Location $WorkRoot
         try {
-            # 1) Default mode: emits [[opcpp::...]] dialect & informational attributes + warning pragma
+            # 1) Default mode: emits [[opcpp::...]] & .doh-written [[...]] attributes + warning pragma
             $genRel = "Generated/AttrOut"
             $genAbs = Join-Path $WorkRoot $genRel
             if (Test-Path $genAbs) { Remove-Item $genAbs -Recurse -Force }
 
-            $out1 = & $ExePath -ohd "AttrTest" -gd $genRel -d "." -d $DialectDir -doh "opc++directdialect.doh" -force 2>&1
+            $out1 = & $ExePath -ohd "AttrTest" -gd $genRel -d "." -d $DialectDir -doh "AttrTest/custom_attr.doh" -force 2>&1
             Assert-True ($LASTEXITCODE -eq 0) "AttrTest default compile failed:`n$($out1 -join "`n")"
-            $out2 = & $ExePath -globmode -gd $genRel -d "." -d $DialectDir -doh "opc++directdialect.doh" -force 2>&1
+            $out2 = & $ExePath -globmode -gd $genRel -d "." -d $DialectDir -doh "AttrTest/custom_attr.doh" -force 2>&1
             Assert-True ($LASTEXITCODE -eq 0) "AttrTest default globmode failed:`n$($out2 -join "`n")"
 
             $ooh = Get-Content (Join-Path $genAbs "AttrTest/Attrs.oh.ooh") -Raw
-            Assert-True ($ooh.Contains("OPCPP_ATTRIBUTES_PRAGMA")) "Missing OPCPP_ATTRIBUTES_PRAGMA in default mode"
+            $dohOoh = Get-Content (Join-Path $genAbs "AttrTest/custom_attr.doh.ooh") -Raw
+            Assert-True ($ooh.Contains("OPCPP_ATTRIBUTES_PRAGMA")) "Missing OPCPP_ATTRIBUTES_PRAGMA in .oh.ooh default mode"
+            Assert-True ($dohOoh.Contains("OPCPP_ATTRIBUTES_PRAGMA")) "Missing OPCPP_ATTRIBUTES_PRAGMA in .doh.ooh default mode"
+            Assert-True ($dohOoh.Contains("[[opcpp::generated]]")) "Missing [[opcpp::generated]] in .doh.ooh default mode"
+            Assert-True ($dohOoh.Contains("[[nodiscard]]")) "Missing [[nodiscard]] in .doh.ooh default mode"
+            Assert-True ($dohOoh.Contains("[[maybe_unused]]")) "Missing [[maybe_unused]] in .doh.ooh default mode"
+            Assert-True ($dohOoh.Contains("[[unlikely]]")) "Missing [[unlikely]] in .doh.ooh default mode"
+            Assert-True ($ooh.Contains("[[opcpp::generated, opcpp::tagged_type(::AttrParticle)]]")) "Missing expanded .doh note [[opcpp::tagged_type(::AttrParticle)]]"
             Assert-True ($ooh.Contains("[[opcpp::openum]]")) "Missing [[opcpp::openum]]"
             Assert-True ($ooh.Contains("[[opcpp::opstruct, opcpp::SoA]]")) "Missing [[opcpp::opstruct, opcpp::SoA]]"
             Assert-True ($ooh.Contains('[[opcpp::editor_group("Particles")]]')) "Missing informational [[opcpp::editor_group]]"
@@ -1124,17 +1187,27 @@ int main()
                     -ExpectedOutput "opC++ attributes test passed"
             }
 
-            # 2) -noattributes mode: suppresses ALL [[opcpp::...]] attributes & pragma for C++98 compatibility
+            # 2) -noattributes mode: suppresses ALL [[...]] attributes & pragma in .oh AND .doh outputs for C++98 compatibility
             Remove-Item $genAbs -Recurse -Force
-            $out3 = & $ExePath -noattributes -ohd "AttrTest" -gd $genRel -d "." -d $DialectDir -doh "opc++directdialect.doh" -force 2>&1
+            $out3 = & $ExePath -noattributes -ohd "AttrTest" -gd $genRel -d "." -d $DialectDir -doh "AttrTest/custom_attr.doh" -force 2>&1
             Assert-True ($LASTEXITCODE -eq 0) "AttrTest -noattributes compile failed:`n$($out3 -join "`n")"
-            $out4 = & $ExePath -noattributes -globmode -gd $genRel -d "." -d $DialectDir -doh "opc++directdialect.doh" -force 2>&1
+            $out4 = & $ExePath -noattributes -globmode -gd $genRel -d "." -d $DialectDir -doh "AttrTest/custom_attr.doh" -force 2>&1
             Assert-True ($LASTEXITCODE -eq 0) "AttrTest -noattributes globmode failed:`n$($out4 -join "`n")"
 
             $oohNoAttr = Get-Content (Join-Path $genAbs "AttrTest/Attrs.oh.ooh") -Raw
-            Assert-True (!$oohNoAttr.Contains("OPCPP_ATTRIBUTES_PRAGMA")) "OPCPP_ATTRIBUTES_PRAGMA must not appear under -noattributes"
-            Assert-True (!$oohNoAttr.Contains("[[opcpp::")) "No [[opcpp::...]] attributes may appear under -noattributes"
-            Assert-True ($oohNoAttr -match "struct AttrParticle::SoA") "[[opcpp::SoA]] input must still activate SoA under -noattributes"
+            $ocppNoAttr = Get-Content (Join-Path $genAbs "AttrTest/Attrs.oh.ocpp") -Raw
+            $dohOohNoAttr = Get-Content (Join-Path $genAbs "AttrTest/custom_attr.doh.ooh") -Raw
+            $dohOcppNoAttr = Get-Content (Join-Path $genAbs "AttrTest/custom_attr.doh.ocpp") -Raw
+            Assert-True (!$oohNoAttr.Contains("OPCPP_ATTRIBUTES_PRAGMA")) "OPCPP_ATTRIBUTES_PRAGMA must not appear in .oh.ooh under -noattributes"
+            Assert-True (!$dohOohNoAttr.Contains("OPCPP_ATTRIBUTES_PRAGMA")) "OPCPP_ATTRIBUTES_PRAGMA must not appear in .doh.ooh under -noattributes"
+            Assert-True ($oohNoAttr.Contains("OPCPP_NO_ATTRIBUTES")) "OPCPP_NO_ATTRIBUTES must be defined in .oh.ooh under -noattributes"
+            Assert-True ($dohOohNoAttr.Contains("OPCPP_NO_ATTRIBUTES")) "OPCPP_NO_ATTRIBUTES must be defined in .doh.ooh under -noattributes"
+            Assert-True (!$oohNoAttr.Contains("[[")) "No [[...]] attributes may appear in .oh.ooh under -noattributes"
+            Assert-True (!$ocppNoAttr.Contains("[[")) "No [[...]] attributes may appear in .oh.ocpp under -noattributes"
+            Assert-True (!$dohOohNoAttr.Contains("[[")) "No [[...]] attributes may appear in .doh.ooh under -noattributes"
+            Assert-True (!$dohOcppNoAttr.Contains("[[")) "No [[...]] attributes may appear in .doh.ocpp under -noattributes"
+            Assert-True ($oohNoAttr -match "struct\s+AttrParticle::SoA") "[[opcpp::SoA]] input must still activate SoA under -noattributes"
+            Assert-True ($dohOohNoAttr.Contains("table[i]")) "Normal array subscript table[i] must remain intact under -noattributes"
 
             if ($CppCompiler -or $RequireCppCompile) {
                 $exe2 = Join-Path $WorkRoot ("attr_noattr" + $ExeExt)

@@ -2892,6 +2892,8 @@ public:
 	void PrintTransformed(opSectionStream& stream) { PrintOriginal(stream); }
 	void PrintOriginal(opSectionStream& stream)
 	{
+		if (opParameters::Get().NoAttributes)
+			return;
 		stream << "[";
 		if (Inner)
 			Inner->PrintOriginal(stream);
@@ -2903,6 +2905,17 @@ public:
 		if (Inner)
 			Inner->PrintString(s);
 		s += "]";
+	}
+	void MacroPrint(opSectionStream& stream, int& charnum)
+	{
+		if (opParameters::Get().NoAttributes)
+			return;
+		stream << '[';
+		charnum += 1;
+		if (Inner)
+			Inner->MacroPrint(stream, charnum);
+		stream << ']';
+		charnum += 1;
 	}
 
 	void CloneNode(CXXAttributeNode* node)
@@ -2965,7 +2978,11 @@ public:
 				continue;
 			++nonWs;
 			if (nonWs == 1)
+			{
 				inner = node_cast<BracketBlockNode>(*it);
+				if (!inner)
+					return NULL;
+			}
 			else
 				return NULL;
 		}

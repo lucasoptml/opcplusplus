@@ -202,19 +202,11 @@ void FillSectionStreams(opSectionStream& section, const opString& type, const op
 		section.footerstring += opString("\t// == ") + smallname + " section end == //\n";
 };
 
-void OPFileNode::PrintNode(opFileStream& stream )
+static void PrintAttributesPrologue(stringstream& out)
 {
-	// generate comments at top of driver
-	stringstream headerheading;
-	stringstream sourceheading;
-	stringstream sourcefooter;
-	stringstream headerfooter;
-	opString hmacro = WriteFileHeader(headerheading,HeaderFile);
-	opString smacro = WriteFileHeader(sourceheading,SourceFile);
-
 	if (!opParameters::Get().NoAttributes)
 	{
-		headerheading
+		out
 			<< "#ifndef OPCPP_ATTRIBUTES_PRAGMA" << endl
 			<< "#define OPCPP_ATTRIBUTES_PRAGMA" << endl
 			<< "#if defined(_MSC_VER)" << endl
@@ -226,6 +218,27 @@ void OPFileNode::PrintNode(opFileStream& stream )
 			<< "#endif" << endl
 			<< "#endif" << endl << endl;
 	}
+	else
+	{
+		out
+			<< "#ifndef OPCPP_NO_ATTRIBUTES" << endl
+			<< "#define OPCPP_NO_ATTRIBUTES 1" << endl
+			<< "#endif" << endl << endl;
+	}
+}
+
+void OPFileNode::PrintNode(opFileStream& stream )
+{
+	// generate comments at top of driver
+	stringstream headerheading;
+	stringstream sourceheading;
+	stringstream sourcefooter;
+	stringstream headerfooter;
+	opString hmacro = WriteFileHeader(headerheading,HeaderFile);
+	opString smacro = WriteFileHeader(sourceheading,SourceFile);
+
+	PrintAttributesPrologue(headerheading);
+	PrintAttributesPrologue(sourceheading);
 
 	//special source header
 	sourceheading << "\t#ifdef OPCOMPILE_SOURCE" << endl << endl;
@@ -656,6 +669,9 @@ void DialectFileNode::PrintDialectNode(opDialectStream& stream)
 	opString hmacro = WriteFileHeader(headerheading,HeaderFile);
 	opString smacro = WriteFileHeader(sourceheading,SourceFile);
 
+	PrintAttributesPrologue(headerheading);
+	PrintAttributesPrologue(sourceheading);
+
 	//special source header
 	//sourceheading << "\t#ifdef OPCOMPILE_SOURCE" << endl << endl;
 
@@ -1001,6 +1017,8 @@ void ParenBlockNode::MacroPrint(opSectionStream& stream, int& charnum)
 
 void BracketBlockNode::PrintTransformed( opSectionStream& stream )
 {
+	if (opParameters::Get().NoAttributes && CXXAttributeNode::ExtractSoleInnerBracket(this) != NULL)
+		return;
 	stream << '[';
 	PrintTransformedChildren(stream);
 	stream << ']';
@@ -1008,6 +1026,8 @@ void BracketBlockNode::PrintTransformed( opSectionStream& stream )
 
 void BracketBlockNode::PrintOriginal( opSectionStream& stream )
 {
+	if (opParameters::Get().NoAttributes && CXXAttributeNode::ExtractSoleInnerBracket(this) != NULL)
+		return;
 	stream << '[';
 	PrintOriginalUnspacedChildren(stream);
 	stream << ']';
@@ -1022,6 +1042,8 @@ void BracketBlockNode::PrintString(opString& s)
 
 void BracketBlockNode::MacroPrint(opSectionStream& stream, int& charnum)
 {
+	if (opParameters::Get().NoAttributes && CXXAttributeNode::ExtractSoleInnerBracket(this) != NULL)
+		return;
 	stream << '[';
 	charnum += 1;	
 	MacroPrintChildren(stream,charnum);
@@ -1673,14 +1695,8 @@ void OPObjectNode::PrintNode( opFileStream& stream )
 		bool bNoAttrs = opParameters::Get().NoAttributes;
 		for (opNode::iterator it = ClassAttributes->GetBegin(); it != ClassAttributes->GetEnd(); ++it)
 		{
-			if (bNoAttrs)
-			{
-				if (CXXAttributeNode* a = node_cast<CXXAttributeNode>(*it))
-				{
-					if (a->IsOpCppAttribute())
-						continue;
-				}
-			}
+			if (bNoAttrs && it->GetId() == G_CXX_ATTRIBUTE)
+				continue;
 			stream.header.body << ' ';
 			it->PrintOriginal(stream.header.body);
 			stream.header.body << ' ';
@@ -2546,7 +2562,59 @@ void PreprocessorNode::PrintOriginal(opSectionStream& stream )
 	stream << '#';
 	stream << DirectiveName;
 
-	PrintOriginalUnspacedChildren(stream);
+	if (opParameters::Get().NoAttributes && GetId() == G_POUND_DEFINE)
+	{
+		iterator i   = GetBegin();
+		iterator end = GetEnd();
+		while (i != end)
+		{
+			if (i->GetId() == T_LEFT_BRACKET)
+			{
+				iterator next = i;
+				++next;
+				if (next != end && next->GetId() == T_LEFT_BRACKET)
+				{
+					iterator scan = next;
+					++scan;
+					int depth = 2;
+					bool matched = false;
+					while (scan != end)
+					{
+						Token tid = scan->GetId();
+						if (tid == T_LEFT_BRACKET)
+						{
+							++depth;
+						}
+						else if (tid == T_RIGHT_BRACKET)
+						{
+							--depth;
+							if (depth == 1)
+							{
+								iterator close2 = scan;
+								++close2;
+								if (close2 != end && close2->GetId() == T_RIGHT_BRACKET)
+								{
+									i = close2;
+									++i;
+									matched = true;
+								}
+								break;
+							}
+						}
+						++scan;
+					}
+					if (matched)
+						continue;
+				}
+			}
+			i->PrintOriginal(stream);
+			++i;
+		}
+	}
+	else
+	{
+		PrintOriginalUnspacedChildren(stream);
+	}
 
 	{
 		ForceNewlines forceNewlines(stream.body);
@@ -2754,8 +2822,7 @@ void ModifiersNode::PrintBuiltIn(opSectionStream& stream)
 			Token token = i->GetId();
 			if (token == G_CXX_ATTRIBUTE)
 			{
-				CXXAttributeNode* attr = node_cast<CXXAttributeNode>(*i);
-				if (bNoAttrs && attr && attr->IsOpCppAttribute())
+				if (bNoAttrs)
 					continue;
 				i->PrintOriginal(stream);
 				stream << ' ';
