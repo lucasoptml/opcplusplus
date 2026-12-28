@@ -1,0 +1,23 @@
+#include <vector>
+#include <string>
+opstruct Payload
+{
+    std::vector<float> positions;
+    std::vector<unsigned int> indices;
+    std::vector<std::string> tags;
+    std::vector<bool> flags;
+    std::vector<unsigned char> bytes;
+    std::vector<double> weights;
+    transient std::vector<int> scratch;
+    native std::vector<int> cache;
+    int count = 7;
+    void append(std::vector<float> values) { positions.push_back(values[0]); }
+};
+
+opclass Asset
+{
+public:
+    std::vector<int> ids;
+    Payload payload;
+    std::vector<Payload> children;
+};
