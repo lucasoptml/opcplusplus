@@ -232,7 +232,8 @@ int main(int argc, char** argv) {
     try {
         if (argc < 2 || argc > 4) throw std::runtime_error("usage: archives ASSET.dae [runs [NEW.opdae]]");
         int runs = argc >= 3 ? std::stoi(argv[2]) : 5;
-        if (runs < 1 || runs > 100) throw std::runtime_error("runs must be 1 through 100");
+        // The Python runner requests one extra tree sample for warm-up.
+        if (runs < 1 || runs > 101) throw std::runtime_error("runs must be 1 through 101");
         if (argc == 4) mapped_benchmark(argv[1], runs, argv[3]);
         else benchmark(argv[1], runs);
     } catch (const std::exception& e) {

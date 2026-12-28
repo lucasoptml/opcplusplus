@@ -29,7 +29,24 @@ void totals(const Scene& scene) {
     check(scene.version == "1.4.1" && scene.xmlns == "http://www.collada.org/2005/11/COLLADASchema",
           "expected a COLLADA 1.4.1 document");
     size_t triangles = 0, groups = 0, floats = 0, indices = 0, nodes = 0;
-    for (auto& geo : scene.library_geometries.geometry) {
+    size_t channels = 0, skins = 0, influences = 0, polygons = 0;
+    auto count_tuples = [](const auto& inputs, const auto& sizes, const auto& indices) {
+        size_t width = 0, tuples = 0;
+        for (const auto& i : inputs) width = std::max(width, size_t(i.offset) + 1);
+        check(width > 0, "missing tuple inputs");
+        for (auto n : sizes) {
+            check(n >= 0 && size_t(n) <= indices.size() / width - tuples, "invalid tuple count");
+            tuples += size_t(n);
+        }
+        check(tuples * width == indices.size(), "tuple data length mismatch");
+        return tuples;
+    };
+    if (scene.library_geometries) for (auto& geo : scene.library_geometries->geometry) {
+        for (auto& p : geo.mesh.polylist) {
+            count_tuples(p.input, p.vcount, p.p);
+            polygons += p.count;
+            indices += p.p.size();
+        }
         for (auto& s : geo.mesh.source)
             if (s.float_array) floats += s.float_array->data.size();
         for (auto& t : geo.mesh.triangles) {
@@ -42,8 +59,25 @@ void totals(const Scene& scene) {
             indices += t.p.size();
         }
     }
-    for (auto& s : scene.library_visual_scenes.visual_scene) nodes += s.node.size();
-    std::cout << "geometries=" << scene.library_geometries.geometry.size() << " groups=" << groups
+    if (scene.library_controllers) for (const auto& c : scene.library_controllers->controller) {
+        const auto& skin = c.skin;
+        check(!skin.bind_shape_matrix || skin.bind_shape_matrix->size() == 16, "invalid bind matrix");
+        const auto& weights = skin.vertex_weights;
+        influences += count_tuples(weights.input, weights.vcount, weights.v);
+        ++skins;
+    }
+    auto animation = [&](auto&& self, const auto& a) -> void {
+        channels += a.channel.size();
+        for (const auto& nested : a.animation) self(self, nested);
+    };
+    if (scene.library_animations)
+        for (const auto& a : scene.library_animations->animation) animation(animation, a);
+    if (scene.library_visual_scenes)
+        for (const auto& s : scene.library_visual_scenes->visual_scene) nodes += s.node.size();
+    std::cout << "geometries=" << (scene.library_geometries ? scene.library_geometries->geometry.size() : 0)
+              << " groups=" << groups << " polygons=" << polygons
+              << " channels=" << channels << " skins=" << skins << " influences=" << influences
+              << " clips=" << (scene.library_animation_clips ? scene.library_animation_clips->animation_clip.size() : 0)
               << " triangles=" << triangles << " floats=" << floats << " indices=" << indices
               << " nodes=" << nodes << " cameras=" << (scene.library_cameras ? scene.library_cameras->camera.size() : 0)
               << '\n';
@@ -102,9 +136,12 @@ void run(const std::string& input, int iteration, const char* export_path) {
         check_copy(copy, xml);
     }
     {
-        binary_buffer_writer buf;
+        // Use the same reserve hint and include allocation in both harnesses.
+        const auto start = Clock::now();
+        binary_buffer_writer buf(input.size());
         binary_save_archiver<binary_buffer_writer> writer(buf);
-        bin_save = timed([&] { writer.save(scene); });
+        writer.save(scene);
+        bin_save = std::chrono::duration<double,std::milli>(Clock::now() - start).count();
         bin_bytes = buf.size();
         Scene copy;
         binary_buffer_reader reader(buf.data(), buf.size());

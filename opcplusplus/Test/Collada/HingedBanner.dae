@@ -1,0 +1,207 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+  <asset>
+    <contributor><authoring_tool>opC++ archive tests</authoring_tool></contributor>
+    <created>2026-12-28T00:00:00Z</created>
+    <modified>2026-12-28T00:00:00Z</modified>
+    <title>Hinged banner &amp; stand</title>
+    <unit name="meter" meter="1"/>
+    <up_axis>Y_UP</up_axis>
+  </asset>
+  <library_images>
+    <image id="checks" width="2" height="2" format="PNG">
+      <init_from>data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP4P1dPtaKZAYiBLAApwAXVgQl7UAAAAABJRU5ErkJggg==</init_from>
+    </image>
+  </library_images>
+  <library_effects>
+    <effect id="cloth-fx">
+      <profile_COMMON>
+        <newparam sid="surface"><surface type="2D"><init_from>checks</init_from></surface></newparam>
+        <newparam sid="sampler"><sampler2D><source>surface</source></sampler2D></newparam>
+        <technique sid="common">
+          <phong>
+            <diffuse><texture texture="sampler" texcoord="UV"/></diffuse>
+            <specular><color sid="highlight">0.1 0.1 0.1 1</color></specular>
+            <shininess><float sid="gloss">12</float></shininess>
+          </phong>
+        </technique>
+      </profile_COMMON>
+    </effect>
+    <effect id="stand-fx">
+      <profile_COMMON>
+        <technique sid="common"><lambert><diffuse><color>0.2 0.25 0.4 1</color></diffuse></lambert></technique>
+      </profile_COMMON>
+    </effect>
+  </library_effects>
+  <library_materials>
+    <material id="cloth"><instance_effect url="#cloth-fx"/></material>
+    <material id="paint"><instance_effect url="#stand-fx"/></material>
+  </library_materials>
+  <library_geometries>
+    <geometry id="banner" name="Banner">
+      <mesh>
+        <source id="positions">
+          <float_array id="positions-data" count="18">-0.6 0 0  0.6 0 0  -0.6 1 0  0.6 1 0  -0.6 2 0  0.6 2 0</float_array>
+          <technique_common><accessor source="#positions-data" count="6" stride="3">
+            <param name="X" type="float"/><param name="Y" type="float"/><param name="Z" type="float"/>
+          </accessor></technique_common>
+        </source>
+        <source id="normals">
+          <float_array id="normals-data" count="3">0 0 1</float_array>
+          <technique_common><accessor source="#normals-data" count="1" stride="3">
+            <param name="X" type="float"/><param name="Y" type="float"/><param name="Z" type="float"/>
+          </accessor></technique_common>
+        </source>
+        <source id="coords">
+          <float_array id="coords-data" count="12">0 0 1 0 0 0.5 1 0.5 0 1 1 1</float_array>
+          <technique_common><accessor source="#coords-data" count="6" stride="2">
+            <param name="S" type="float"/><param name="T" type="float"/>
+          </accessor></technique_common>
+        </source>
+        <vertices id="verts"><input semantic="POSITION" source="#positions"/></vertices>
+        <triangles count="4" material="fabric">
+          <input semantic="VERTEX" source="#verts" offset="0"/>
+          <input semantic="NORMAL" source="#normals" offset="1"/>
+          <input semantic="TEXCOORD" source="#coords" offset="2" set="0"/>
+          <p>0 0 0  1 0 1  2 0 2  2 0 2  1 0 1  3 0 3  2 0 2  3 0 3  4 0 4  4 0 4  3 0 3  5 0 5</p>
+        </triangles>
+      </mesh>
+    </geometry>
+    <geometry id="stand">
+      <mesh>
+        <source id="stand-positions">
+          <float_array id="stand-data" count="12">-0.8 -0.15 0  0.8 -0.15 0  0.8 0 0  -0.8 0 0</float_array>
+          <technique_common><accessor source="#stand-data" count="4" stride="3">
+            <param name="X" type="float"/><param name="Y" type="float"/><param name="Z" type="float"/>
+          </accessor></technique_common>
+        </source>
+        <vertices id="stand-verts"><input semantic="POSITION" source="#stand-positions"/></vertices>
+        <polylist count="1" material="metal">
+          <input semantic="VERTEX" source="#stand-verts" offset="0"/>
+          <vcount>4</vcount><p>0 1 2 3</p>
+        </polylist>
+      </mesh>
+    </geometry>
+  </library_geometries>
+  <library_controllers>
+    <controller id="rig">
+      <skin source="#banner">
+        <bind_shape_matrix>1 0 0 0  0 1 0 0  0 0 1 0  0 0 0 1</bind_shape_matrix>
+        <source id="joints">
+          <IDREF_array id="joint-ids" count="2">base hinge</IDREF_array>
+          <technique_common><accessor source="#joint-ids" count="2" stride="1">
+            <param name="JOINT" type="IDREF"/>
+          </accessor></technique_common>
+        </source>
+        <source id="poses">
+          <float_array id="poses-data" count="32">
+            1 0 0 0  0 1 0 0  0 0 1 0  0 0 0 1
+            1 0 0 0  0 1 0 -1  0 0 1 0  0 0 0 1
+          </float_array>
+          <technique_common><accessor source="#poses-data" count="2" stride="16">
+            <param name="TRANSFORM" type="float4x4"/>
+          </accessor></technique_common>
+        </source>
+        <source id="weights">
+          <float_array id="weights-data" count="2">1 0.5</float_array>
+          <technique_common><accessor source="#weights-data" count="2">
+            <param name="WEIGHT" type="float"/>
+          </accessor></technique_common>
+        </source>
+        <joints>
+          <input semantic="JOINT" source="#joints"/>
+          <input semantic="INV_BIND_MATRIX" source="#poses"/>
+        </joints>
+        <vertex_weights count="6">
+          <input semantic="JOINT" source="#joints" offset="0"/>
+          <input semantic="WEIGHT" source="#weights" offset="1"/>
+          <vcount>1 1 2 2 1 1</vcount>
+          <v>0 0  0 0  0 1 1 1  0 1 1 1  1 0  1 0</v>
+        </vertex_weights>
+      </skin>
+    </controller>
+  </library_controllers>
+  <library_animations>
+    <animation id="fold">
+      <animation id="bend">
+        <source id="times">
+          <float_array id="times-data" count="3">0 0.5 1</float_array>
+          <technique_common><accessor source="#times-data" count="3">
+            <param name="TIME" type="float"/>
+          </accessor></technique_common>
+        </source>
+        <source id="angles">
+          <float_array id="angles-data" count="3">0 60 0</float_array>
+          <technique_common><accessor source="#angles-data" count="3">
+            <param name="ANGLE" type="float"/>
+          </accessor></technique_common>
+        </source>
+        <source id="interpolation">
+          <Name_array id="methods" count="3">LINEAR LINEAR LINEAR</Name_array>
+          <technique_common><accessor source="#methods" count="3">
+            <param name="INTERPOLATION" type="Name"/>
+          </accessor></technique_common>
+        </source>
+        <sampler id="keys">
+          <input semantic="INPUT" source="#times"/>
+          <input semantic="OUTPUT" source="#angles"/>
+          <input semantic="INTERPOLATION" source="#interpolation"/>
+        </sampler>
+        <channel source="#keys" target="hinge/bendX.ANGLE"/>
+      </animation>
+    </animation>
+  </library_animations>
+  <library_animation_clips>
+    <animation_clip id="wave" start="0" end="1"><instance_animation url="#fold"/></animation_clip>
+  </library_animation_clips>
+  <library_cameras>
+    <camera id="camera">
+      <optics><technique_common><perspective>
+        <yfov>40</yfov><aspect_ratio>1.5</aspect_ratio><znear>0.1</znear><zfar>100</zfar>
+      </perspective></technique_common></optics>
+    </camera>
+  </library_cameras>
+  <library_lights>
+    <light id="sun"><technique_common><directional><color>1 0.95 0.9</color></directional></technique_common></light>
+  </library_lights>
+  <library_visual_scenes>
+    <visual_scene id="stage" name="Stage">
+      <node id="base" sid="base" type="JOINT">
+        <matrix sid="rest">1 0 0 0  0 1 0 0  0 0 1 0  0 0 0 1</matrix>
+        <node id="hinge" sid="hinge" type="JOINT">
+          <translate sid="jointPos">0 1 0</translate>
+          <rotate sid="bendX">1 0 0 0</rotate>
+          <scale>1 1 1</scale>
+        </node>
+      </node>
+      <node id="flag">
+        <instance_controller url="#rig">
+          <skeleton>#base</skeleton>
+          <bind_material><technique_common>
+            <instance_material symbol="fabric" target="#cloth">
+              <bind_vertex_input semantic="UV" input_semantic="TEXCOORD" input_set="0"/>
+            </instance_material>
+          </technique_common></bind_material>
+        </instance_controller>
+      </node>
+      <node id="foot">
+        <instance_geometry url="#stand">
+          <bind_material><technique_common>
+            <instance_material symbol="metal" target="#paint"/>
+          </technique_common></bind_material>
+        </instance_geometry>
+      </node>
+      <node id="eye">
+        <translate>0 1 0</translate>
+        <rotate>0 1 0 15</rotate>
+        <translate>0 0 4</translate>
+        <instance_camera url="#camera"/>
+      </node>
+      <node id="keyLight">
+        <rotate>1 0 0 -20</rotate>
+        <instance_light url="#sun"/>
+      </node>
+    </visual_scene>
+  </library_visual_scenes>
+  <scene><instance_visual_scene url="#stage"/></scene>
+</COLLADA>

@@ -4,7 +4,7 @@ The default [runner](benchmark.py) compiles [Oh/Collada.oh](../../Oh/Collada.oh)
 [Collada.doh](Collada.doh). The C++20 sample binds the document to the nested
 `ColladaFile1_4_1` declarations. Both the field bindings and the fast numeric
 list path are part of [the shared XML feature](../../Documentation/Archives.md#bind-an-xml-document-to-a-reflected-type).
-[The benchmark](reflected.cpp) supplies a root name, checks the mesh counts and
+[The benchmark](reflected.cpp) supplies a root name, checks geometry and skinning and
 uses the same object for XML, JSON and sequential Direct binary.
 
 ```cpp
@@ -15,10 +15,14 @@ opcpp::xml::save_xml(output, "COLLADA", scene);
 ```
 
 From the repository root in an x64 MSVC developer shell, use a current compiler
-build with the nested-type fixes. Supply a trusted local asset and Python 3.9+.
+build with the nested-type fixes and Python 3.9+. Omit the asset to run the
+bundled scene. Use `--compare` to build both implementations, then measure
+the typed model, the handwritten tree and its mapped cache on the same inputs.
 
 ```powershell
-python opcplusplus/Test/Collada/benchmark.py --opcpp opcplusplus/Distribution/bin/win32/Release/opcplusplus.exe --runs 6 C:/assets/painting-4.dae
+$opcpp = "opcplusplus/Distribution/bin/win32/Release/opcplusplus.exe"
+python opcplusplus/Test/Collada/benchmark.py --opcpp $opcpp
+python opcplusplus/Test/Collada/benchmark.py --opcpp $opcpp --compare --runs 5 C:/assets/animation.dae C:/assets/painting-4.dae
 ```
 
 On Linux use `python3`, `--opcpp build/opcplusplus` and your local input path.
@@ -27,33 +31,52 @@ export are kept in a temporary directory.
 
 ## Model and validation
 
-The modernized sample keeps the nested geometry, source, accessor, vertices,
-polylist and visual scene structure. It adds repeated triangle groups, images,
-effects, materials, cameras and bindings used by the painting. The original
-engine-specific [source and conversion helpers](../../Oh/Legacy/Collada.oh.in)
-are preserved for reference. [HugeCollada.oh](../../Oh/HugeCollada.oh) remains
-the compiler stress input. It repeats the original declarations 29 times.
+[Collada.oh](../../Oh/Collada.oh) is the portable COLLADA 1.4.1 example. The same
+source, array and accessor declarations describe geometry, skinning and animation.
+The original [engine-specific conversion helpers](../../Oh/Legacy/Collada.oh.in)
+remain available for reference. [HugeCollada.oh](../../Oh/HugeCollada.oh) is
+a separate compiler stress input repeating the legacy declarations 29 times.
 
-This is a **1.4.1 example schema for the painting**. It does not cover arbitrary
-COLLADA content, including the legacy animation and skinning libraries. Unknown
-fields are rejected. The sample does not perform full XSD validation, resolve
-scene references, or load external textures.
+[HingedBanner.dae](HingedBanner.dae) is an original, self-contained test scene.
+A two-joint skeleton bends the upper half of a textured mesh by 60 degrees
+and returns it to its rest pose over one second. A second mesh forms a stand.
+The 182 elements include a triangle list, a quad polylist, UVs, normals, materials,
+an embedded 2×2 PNG data URI, a directional light, a camera, nested animation,
+a clip, joint IDs, inverse bind matrices and eight influences for six vertices.
+The camera has a translate/rotate/translate stack so grouping identical tags
+would change its position. The input and the generated XML export were checked
+against the [Khronos 1.4.1 XSD](https://www.khronos.org/files/collada_schema_1_4_1.xsd).
+The benchmark itself needs no network access or XSD dependency.
 
-Each process warms up once, then alternates which numeric reader loads the
-original DAE first. Both create a fresh DOM and typed object. The standard
-mode uses `std::from_chars` for every list number. The fast mode handles
-short integers and exactly representable decimal operands directly and falls
-back to the same standard routine for the other tokens. File I/O, comparisons
-and scene checks are outside the timings. Each XML, JSON and binary round trip
-has to reproduce the same canonical XML bytes. The binary reader must also
-consume the entire buffer.
+Two generic bindings matter here. `xml_name("source")` maps the skin's source
+children separately from its source attribute, keeping JSON keys distinct.
+`xml_order` preserves the order of transforms, mesh children and root libraries
+through all three archives. If editing those groups, update the order vector to
+match, or clear it to emit declaration order.
 
-[An independent Python check](verify_xml.py) parses the input and exported
-files with ElementTree and compares the ordered elements, attributes and
-content. It allows whitespace between tokens and equivalent integer and
-binary32 spellings. Comments and processing instructions are outside the model.
+This example covers a subset of 1.4.1. For example, physics, morph controllers,
+vendor extensions and arbitrary shader profiles are outside the model. Unknown
+fields are rejected. The example handles archival data only. It does not resolve
+URLs, apply poses, render the scene or implement general XSD validation.
 
-## Whole painting
+The typed runner warms up once and alternates the order of its two XML readers.
+Both create a fresh DOM and typed object. The standard mode uses `std::from_chars`
+for every list number. The fast mode handles short integers and exactly
+representable decimal operands directly, with the same standard fallback.
+Input file I/O, comparisons and scene checks are outside the timers. The harness
+checks triangle indices, polygon and weight tuple counts, and bind matrix length.
+It checks the expected scene counts for the bundled asset. Each XML, JSON and
+binary round trip has to reproduce the same canonical XML bytes. The binary
+reader must consume the entire buffer.
+
+[An independent Python check](verify_xml.py) compares the input and exported
+XML trees in order. It accepts whitespace between tokens and equivalent integer
+and binary32 spellings, including the clip start and end times. Other attributes
+must match exactly. Comments and processing instructions are outside the model.
+
+## Previous whole-painting measurements
+
+These measurements used the earlier, reduced model at `053feae`.
 
 The 138,621,876-byte file has 6,462 elements, 449 cameras, 450 top-level scene
 nodes and 18 triangle groups. The geometry contains 1,753,529 triangles,
