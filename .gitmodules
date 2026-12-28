@@ -1,0 +1,6 @@
+[submodule "third_party/EASTL"]
+	path = third_party/EASTL
+	url = https://github.com/electronicarts/EASTL.git
+[submodule "third_party/EABase"]
+	path = third_party/EABase
+	url = https://github.com/electronicarts/EABase.git

@@ -46,7 +46,7 @@ def run_asset(exe, asset, runs, cache=None, exported=None):
 
 
 def build(args, here, work, tree):
-    dist = here.parents[1] / "Distribution"
+    sdk = (args.package_sdk or here.parents[1] / "Distribution/opcpp").resolve()
     work.mkdir()
     if tree:
         print("Handwritten element-tree comparison")
@@ -59,12 +59,15 @@ def build(args, here, work, tree):
         shutil.copyfile(here.parents[1] / "Oh/Collada.oh", work / "Collada.oh")
         shutil.copyfile(here / "Collada.doh", work / "Collada.doh")
         shutil.copyfile(here / "reflected.cpp", work / "main.cpp")
+        if args.package_sdk:
+            with (work / "Collada.doh").open("a", encoding="utf-8") as dialect:
+                dialect.write('\nopinclude "features/package.doh"\n')
         model = "Collada"
     start = time.perf_counter()
-    subprocess.run([str(args.opcpp.resolve()), "-d", str(dist / "opcpp/dialects"), "-doh", model + ".doh",
+    subprocess.run([str(args.opcpp.resolve()), "-d", str(sdk / "dialects"), "-doh", model + ".doh",
                     "-oh", model + ".oh", "-gd", "Generated", "-force", "-globmode"], cwd=work, check=True)
     print(f"opC++ generation {time.perf_counter() - start:.3f} s")
-    headers = dist / "opcpp/headers"
+    headers = sdk / "headers"
     exe = work / ("archives.exe" if os.name == "nt" else "archives")
     sources = ["main.cpp", str(headers / "simdjson/simdjson.cpp")]
     if Path(args.cxx).stem.lower() in ("cl", "clang-cl"):
@@ -87,11 +90,14 @@ def main():
     parser.add_argument("--tree", action="store_true", help="use the handwritten element-tree comparison")
     parser.add_argument("--mapped", action="store_true", help="measure mapped and sequential file access")
     parser.add_argument("--save-cache", type=Path, help="keep a new .opdae and .opdae.direct pair for one asset")
+    parser.add_argument("--package-sdk", type=Path, help="use a staged SDK and benchmark editable packages")
     parser.add_argument("--opcpp", type=Path, required=True)
     parser.add_argument("--cxx", default=os.getenv("CXX", "cl" if os.name == "nt" else "c++"))
     args = parser.parse_args()
     if not 1 <= args.runs <= 100:
         parser.error("--runs must be in [1, 100]")
+    if args.package_sdk and (args.mapped or args.tree or args.save_cache):
+        parser.error("--package-sdk requires the reflected model")
     if args.compare and (args.tree or args.mapped or args.save_cache):
         parser.error("--compare already includes the tree and mapped runs and uses temporary caches")
     if args.save_cache:

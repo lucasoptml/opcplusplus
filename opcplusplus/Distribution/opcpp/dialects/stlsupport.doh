@@ -233,10 +233,10 @@ code footer
 
 				expand guard_start(VECTOR)
 
-				template<typename t, typename a>
-				struct vector_info_type : single_container_info< std::vector<t,a>, vector_info>
+				template<typename t, typename a, typename Container = std::vector<t,a>>
+				struct vector_info_type : single_container_info< Container, vector_info>
 				{
-					typedef single_container_info< std::vector<t,a>, vector_info> super;
+					typedef single_container_info< Container, vector_info> super;
 
 					using super::data;
 					using super::current;
@@ -245,19 +245,19 @@ code footer
 					vector_info_type()
 					{}
 
-					vector_info_type(std::vector<t,a>& indata)
+					vector_info_type(Container& indata)
 						:
 						super(invalid_field::get_instance(),indata)
 					{}
 
-					vector_info_type(const data_field& f, std::vector<t,a>& indata)
+					vector_info_type(const data_field& f, Container& indata)
 						: 
 						super(f,indata)
 					{}
 
 					virtual member_info* new_copy()
 					{
-						return new vector_info_type<t,a>(*this);
+						return new vector_info_type<t,a,Container>(*this);
 					}
 
 					//implement vector_info virtuals

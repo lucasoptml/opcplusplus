@@ -19,10 +19,15 @@
 //     bitfields, references, and reflected static members
 //****************************************************************
 
+extension direct_archive_includes;
+extension direct_write_members;
+extension direct_read_members;
+
 code heading
 {
 	#ifndef OPCPP_DIRECT_TABLES_DOH
 	#define OPCPP_DIRECT_TABLES_DOH
+	extensionpoint direct_archive_includes;
 
 	#include <utility>
 	#ifdef OPCPP_CXX11
@@ -813,6 +818,8 @@ code heading
 				detail::write_ptr_table     ptrs;
 				::opcpp::base::visitor_base* fallback_visitor;
 
+				extensionpoint direct_write_members;
+
 				explicit archive_write_ctx(write_sink& in_sink, ::opcpp::base::visitor_base* in_fallback = NULL)
 					:
 					sink(in_sink),
@@ -831,6 +838,8 @@ code heading
 				read_source&                source;
 				std::vector<void*>          loaded_ptrs;
 				::opcpp::base::visitor_base* fallback_visitor;
+
+				extensionpoint direct_read_members;
 
 				explicit archive_read_ctx(read_source& in_source, ::opcpp::base::visitor_base* in_fallback = NULL)
 					:
@@ -2890,12 +2899,12 @@ code footer
 					}
 				};
 
-				template<typename T, typename A>
-				struct vector_codec_impl<T, A, true, true>
+				template<typename T, typename Container>
+				struct pod_vector_codec
 				{
 					static void save(archive_write_ctx& ctx, const void* p)
 					{
-						const std::vector<T, A>& v = *static_cast<const std::vector<T, A>*>(p);
+						const Container& v = *static_cast<const Container*>(p);
 						const size_t n = v.size();
 						ctx.sink.write_pod(n);
 						if (n > 0u)
@@ -2903,7 +2912,7 @@ code footer
 					}
 					static bool load(archive_read_ctx& ctx, void* p)
 					{
-						std::vector<T, A>& v = *static_cast<std::vector<T, A>*>(p);
+						Container& v = *static_cast<Container*>(p);
 						size_t n = 0u;
 						if (!ctx.source.read_pod(n))
 							return false;
@@ -2935,6 +2944,9 @@ code footer
 						return ctx.source.read_bytes(&v[0], n * sizeof(T));
 					}
 				};
+
+				template<typename T, typename A>
+				struct vector_codec_impl<T, A, true, true> : pod_vector_codec<T, std::vector<T, A> > {};
 
 				template<typename T, typename A>
 				struct vector_codec_impl<T, A, false, true>

@@ -1359,6 +1359,8 @@ public:
 		Type = type;
 	}
 
+	void PrintDeclarator(opSectionStream& stream);
+
 	void SetBits(DataBitsNode* bits)
 	{
 		Bits = bits;

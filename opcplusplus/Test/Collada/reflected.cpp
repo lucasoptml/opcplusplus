@@ -151,11 +151,42 @@ void run(const std::string& input, int iteration, const char* export_path) {
         });
         check_copy(copy, xml);
     }
+#ifdef OPCPP_PACKAGE_ADAPTERS
+    double package_save, package_load, direct_save, direct_load;
+    size_t package_bytes;
+    {
+        std::vector<unsigned char> buffer;
+        direct_save = timed([&] { buffer.reserve(input.size()); opcpp::direct::save_binary(buffer, scene); });
+        Scene copy;
+        direct_load = timed([&] { check(opcpp::direct::load_binary(buffer, copy), "Direct load failed"); });
+        check_copy(copy, xml);
+    }
+    {
+        std::vector<unsigned char> buffer;
+        package_save = timed([&] { buffer.reserve(input.size()); opcpp::save_package(buffer, scene); });
+        package_bytes = buffer.size();
+        Scene copy;
+        package_load = timed([&] { check(opcpp::load_package(buffer, copy), "package load failed"); });
+        check_copy(copy, xml);
+        if (copy.library_geometries) for (const auto& geo : copy.library_geometries->geometry) {
+            for (const auto& s : geo.mesh.source)
+                if (s.float_array && !s.float_array->data.empty())
+                    check(s.float_array->data.attached(), "detached float data");
+            for (const auto& t : geo.mesh.triangles)
+                if (!t.p.empty()) check(t.p.attached(), "detached indices");
+        }
+    }
+#endif
     std::cout << "run=" << iteration << " reference_in_ms=" << reference_in << " xml_in_ms=" << load_xml << " parse_ms=" << parse
               << " bind_ms=" << bind << " xml_out_ms=" << save_xml << " xml_reload_ms=" << reload
               << " json_out_ms=" << js_save << " json_in_ms=" << js_load
               << " binary_out_ms=" << bin_save << " binary_in_ms=" << bin_load
               << " xml_bytes=" << xml.size() << " json_bytes=" << js_bytes
+#ifdef OPCPP_PACKAGE_ADAPTERS
+              << " direct_out_ms=" << direct_save << " direct_in_ms=" << direct_load
+              << " package_out_ms=" << package_save << " package_in_ms=" << package_load
+              << " package_bytes=" << package_bytes
+#endif
               << " binary_bytes=" << bin_bytes << " verified=yes" << std::endl;
 }
 }

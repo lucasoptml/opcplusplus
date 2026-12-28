@@ -1361,7 +1361,8 @@ code heading
 				template<typename T, typename Alloc, class Enable = void>
 				struct vector_writer
 				{
-					static void write(write_ctx& ctx, const std::vector<T, Alloc>& vec)
+					template<class Container>
+					static void write(write_ctx& ctx, const Container& vec)
 					{
 						ctx.write_char('[');
 						const size_t n = vec.size();
@@ -1380,8 +1381,8 @@ code heading
 				template<typename T, typename Alloc>
 				struct json_codec_ops<std::vector<T, Alloc>, void> : vector_writer<T, Alloc>
 				{
-					template<class Input>
-					static bool read(read_ctx& ctx, Input& val, std::vector<T, Alloc>& vec)
+					template<class Input, class Container>
+					static bool read(read_ctx& ctx, Input& val, Container& vec)
 					{
 						::simdjson::ondemand::array jarr;
 						if (val.get_array().get(jarr)) OPCPP_UNLIKELY

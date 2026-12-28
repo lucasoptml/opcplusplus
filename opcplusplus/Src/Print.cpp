@@ -2708,7 +2708,45 @@ void DataStatementNode::PrintTransformed(opSectionStream& stream)
 	if(modifiers)
  		modifiers->PrintBuiltIn(stream);	
 	
-	Declaration->PrintTransformed(stream);
+	// A category can select a storage type without changing the source AST.
+	// Leave static definitions, bit fields and function signatures untouched.
+	OPObjectNode* object = FindParent<OPObjectNode>();
+	NoteDefinitionNode* note = object ? object->GetCategorySettings()->GetMemberTypeNote().GetNoteDefinition() : NULL;
+	if(note && !note->IsBodyEmpty() && !Declaration->GetBits() && !Declaration->IsVariadic()
+		&& !HasModifier(T_STATIC) && !HasModifier("opstatic")
+		&& !FindParent<FunctionArgumentNode>())
+	{
+		stacked<BraceBlockNode> body = note->GetBody()->Clone();
+		stacked<ExpandableNode> expanded = opNode::Transform<ExpandableNode>(body);
+		vector<opString> names;
+		note->GetArguments(names);
+		bool useType = false;
+		for(const opString& name : names)
+		{
+			if(name == "data_type")
+			{
+				useType = true;
+				continue;
+			}
+			stacked<ExpandableArgumentNode> argument = NEWNODE(ExpandableArgumentNode);
+			if(object->GetCategorySettings()->FindDataModifier(name))
+				argument->AppendTerminalNode(HasModifier(name) ? "true" : "false", T_ID);
+			else if(ValuedModifierNode* value = modifiers ? modifiers->GetValuedModifier(name) : NULL)
+			{
+				expanded->ReplaceNodes(name, value->GetArguments());
+				continue;
+			}
+			// An absent valued modifier is an empty argument pack.
+			expanded->ReplaceNodes(name, *argument);
+		}
+		// The built-in cv modifiers were already printed above.
+		if(useType)
+			expanded->ReplaceNodes("data_type", Declaration->GetType());
+		expanded->PrintOriginal(stream);
+		Declaration->PrintDeclarator(stream);
+	}
+	else
+		Declaration->PrintTransformed(stream);
 
 	// Print member initialization for static/non-static members (except opstatic, which moves init to .ocpp)
 	if(Initialization)
@@ -2770,6 +2808,11 @@ void DataStatementNode::PrintStatementString(opString& s)
 void DataDeclarationNode::PrintOriginal(opSectionStream& stream )
 {
 	Type->PrintOriginal(stream);
+	PrintDeclarator(stream);
+}
+
+void DataDeclarationNode::PrintDeclarator(opSectionStream& stream)
+{
 	if (bVariadic)
 		stream << "...";
 	if (Name)
