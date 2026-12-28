@@ -25,8 +25,14 @@ def stage(output, compiler):
     copy2(ROOT / "opcplusplus/Documentation/Packages.md", output / "README.md")
     example = output / "example"
     example.mkdir()
+    tests = ROOT / "opcplusplus/Test/Package"
     for name in ("Example.oh", "Project.doh", "main.cpp", "Readonly.doh", "readonly.cpp"):
-        copy2(ROOT / "opcplusplus/Test/Package" / name, example)
+        copy2(tests / name, example)
+    graph = example / "GameGraph"
+    graph.mkdir()
+    copy2(tests / "Project.doh", graph)
+    for name in ("GameLevel.oh", "main.cpp"):
+        copy2(tests / "GameGraph" / name, graph)
     for name, include in (("EASTL", "include"), ("EABase", "include/Common")):
         source = EA / name
         dest = output / "headers" / name

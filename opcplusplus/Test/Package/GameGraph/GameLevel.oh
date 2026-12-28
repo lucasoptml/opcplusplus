@@ -1,0 +1,89 @@
+// One level owns all its actors and assets. Every other pointer is a link.
+#include <string>
+#include <vector>
+
+namespace game
+{
+    opstruct Texture
+    {
+        unsigned int id = 0;
+        unsigned int width = 0;
+        unsigned int height = 0;
+        std::vector<unsigned char> rgba;
+    };
+
+    opstruct Material
+    {
+        unsigned int id = 0;
+        std::string name;
+        float roughness = 0;
+        game::Texture* albedo = nullptr;
+    };
+
+    opstruct Mesh
+    {
+        unsigned int id = 0;
+        std::vector<float> positions;
+        std::vector<unsigned int> indices;
+        game::Material* material = nullptr;
+    };
+
+    opstruct Position
+    {
+        float x = 0;
+        float y = 0;
+        float z = 0;
+    };
+
+    opclass Actor
+    {
+    public:
+        unsigned int id = 0;
+        std::string name;
+        game::Position position;
+        game::Mesh* mesh = nullptr;
+        game::Actor* parent = nullptr;
+        std::vector<game::Actor*> children;
+        game::Actor* target = nullptr;
+        transient int renderHandle = -1;
+        virtual ~Actor() = default;
+    };
+
+    opclass Tower : public Actor
+    {
+    public:
+        unsigned int ammo = 0;
+        game::Mesh* damagedMesh = nullptr;
+    };
+
+    opclass Drone : public Actor
+    {
+    public:
+        float battery = 0;
+        std::vector<float> patrol;
+    };
+
+    opstruct Level
+    {
+        std::string name;
+        // These four lists own each allocation exactly once. All other
+        // links, including the parent and target cycles, are non-owning.
+        std::vector<game::Actor*> actors;
+        std::vector<game::Mesh*> meshes;
+        std::vector<game::Material*> materials;
+        std::vector<game::Texture*> textures;
+        game::Actor* root = nullptr;
+        game::Drone* player = nullptr;
+
+        Level() = default;
+        Level(const Level&) = delete;
+        Level& operator=(const Level&) = delete;
+        ~Level()
+        {
+            for (auto* actor : actors) delete actor;
+            for (auto* mesh : meshes) delete mesh;
+            for (auto* material : materials) delete material;
+            for (auto* texture : textures) delete texture;
+        }
+    };
+}
