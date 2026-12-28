@@ -73,6 +73,7 @@ function Compile-And-Run-Cpp {
     )
     if ($Compiler.Kind -eq "msvc") {
         $args = @("/nologo", "/EHsc", "/W3")
+        if ($Defines -contains "OPCPP_SIMDJSON_SOURCE") { $args += "/bigobj" }
         if ($Standard -eq "c++14") { $args += "/std:c++14" }
         elseif ($Standard -eq "c++17") { $args += "/std:c++17" }
         elseif ($Standard -eq "c++20") { $args += "/std:c++20" }
@@ -1238,6 +1239,30 @@ int main()
         finally {
             Pop-Location
         }
+    }
+
+    # Test 14: The JSON tables and TinyXML-2 visitor must coexist in every dialect.
+    Invoke-TestCase "JSON and TinyXML-2 round trips (Standard, Compact, Direct)" {
+        $archiveDir = Join-Path $WorkRoot "Archives"
+        Copy-Item -LiteralPath (Join-Path $SuiteDir "Archives") -Destination $archiveDir -Recurse
+        $headers = Join-Path $RepoRoot "opcplusplus/Distribution/opcpp/headers"
+        Push-Location $archiveDir
+        try {
+            foreach ($entry in "opc++dialect.doh", "opc++compactdialect.doh", "opc++directdialect.doh") {
+                $generated = "Generated/$entry"
+                $dialect = "opinclude `"$entry`"`nopinclude `"visitors/json_archiver.doh`"`nopinclude `"visitors/xml_archiver.doh`"`nopinclude `"Adapters.doh`"`n"
+                [IO.File]::WriteAllText((Join-Path $archiveDir "Project.doh"), $dialect)
+                $log = & $ExePath -d $DialectDir -doh Project.doh -oh Example.oh -force -globmode -gd $generated 2>&1
+                Assert-True ($LASTEXITCODE -eq 0) "Archive generation failed for $entry`n$($log -join "`n")"
+                if ($CppCompiler) {
+                    Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "main.cpp" `
+                        -OutExe (Join-Path $archiveDir ("archive-" + $entry + $ExeExt)) `
+                        -IncludeDirs @(".", $generated, $headers) -Standard "c++20" `
+                        -Defines @("OPCPP_SIMDJSON_SOURCE") -ExpectedOutput "Archive round trip OK"
+                }
+            }
+        }
+        finally { Pop-Location }
     }
 }
 finally {

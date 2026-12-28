@@ -19,6 +19,12 @@ supports reflection of stl data structures.
 [reflection dialect definition](opcplusplus/Distribution/opcpp/dialects/opc++dialect.doh)
 
 
+## JSON and XML archives
+
+[Save and load reflected data](opcplusplus/Documentation/Archives.md) with
+simdjson and TinyXML-2. The guide covers the Standard, Compact and Direct
+dialects, SoA rows and columns, migration from TinyXML 1 and a runnable benchmark.
+
 ## manual pdf
 
 [manual](opcplusplus/Documentation/Manual/Manual.pdf)
