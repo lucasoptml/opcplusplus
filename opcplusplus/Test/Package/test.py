@@ -32,6 +32,13 @@ def test(sdk, cxx):
         subprocess.run([cxx, *flags, "main.cpp"], cwd=work, check=True)
         subprocess.run([exe, work / "mapped.opk"], cwd=work, check=True)
 
+        # The standalone read-only feature preserves the source field types.
+        shutil.copy2(here / "Readonly.doh", work / "Project.doh")
+        shutil.copy2(here / "readonly.cpp", work / "readonly.cpp")
+        generate()
+        subprocess.run([cxx, *flags, "readonly.cpp"], cwd=work, check=True)
+        subprocess.run([exe, work / "mapped.opr"], cwd=work, check=True)
+
         # Verify the generic membertype note independently from the package policy.
         (work / "Project.doh").write_text('''opinclude "opc++directdialect.doh"
 category opstruct { datamodifier embedded; datamodifier limit(); }

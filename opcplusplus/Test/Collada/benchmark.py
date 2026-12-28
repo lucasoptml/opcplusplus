@@ -41,7 +41,7 @@ def run_asset(exe, asset, runs, cache=None, exported=None):
     for key in rows[0]:
         if key.endswith("_bytes") and len({r[key] for r in rows}) != 1:
             raise RuntimeError(f"unstable {key}")
-    print("median", " ".join(f"{key}={statistics.median(float(r[key]) for r in rows):.4f}"
+    print("median", " ".join(f"{key}={statistics.median(float(r[key]) for r in rows):.6f}"
                              for key in rows[0] if key.endswith("_ms")))
 
 
@@ -62,6 +62,9 @@ def build(args, here, work, tree):
         if args.package_sdk:
             with (work / "Collada.doh").open("a", encoding="utf-8") as dialect:
                 dialect.write('\nopinclude "features/package.doh"\n')
+        if args.readonly:
+            with (work / "Collada.doh").open("a", encoding="utf-8") as dialect:
+                dialect.write('\nopinclude "features/readonly.doh"\n')
         model = "Collada"
     start = time.perf_counter()
     subprocess.run([str(args.opcpp.resolve()), "-d", str(sdk / "dialects"), "-doh", model + ".doh",
@@ -90,14 +93,15 @@ def main():
     parser.add_argument("--tree", action="store_true", help="use the handwritten element-tree comparison")
     parser.add_argument("--mapped", action="store_true", help="measure mapped and sequential file access")
     parser.add_argument("--save-cache", type=Path, help="keep a new .opdae and .opdae.direct pair for one asset")
+    parser.add_argument("--readonly", action="store_true", help="also benchmark lazy typed file access")
     parser.add_argument("--package-sdk", type=Path, help="use a staged SDK and benchmark editable packages")
     parser.add_argument("--opcpp", type=Path, required=True)
     parser.add_argument("--cxx", default=os.getenv("CXX", "cl" if os.name == "nt" else "c++"))
     args = parser.parse_args()
     if not 1 <= args.runs <= 100:
         parser.error("--runs must be in [1, 100]")
-    if args.package_sdk and (args.mapped or args.tree or args.save_cache):
-        parser.error("--package-sdk requires the reflected model")
+    if (args.package_sdk or args.readonly) and (args.mapped or args.tree or args.save_cache):
+        parser.error("--package-sdk and --readonly require the reflected model")
     if args.compare and (args.tree or args.mapped or args.save_cache):
         parser.error("--compare already includes the tree and mapped runs and uses temporary caches")
     if args.save_cache:

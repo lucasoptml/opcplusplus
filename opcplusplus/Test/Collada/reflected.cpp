@@ -10,6 +10,9 @@
 #include "Generated.oohindex"
 #define OPCPP_TINYXML2_SOURCE
 #include "Generated.ocppindex"
+#ifdef OPCPP_READONLY_DOH
+#include <opcpp/readonly_file.hpp>
+#endif
 #ifdef OPCPP_PACKAGE_ADAPTERS
 #include <opcpp/package_file.hpp>
 #if defined(_WIN32) || defined(__APPLE__) || defined(OPCPP_TEST_OPENSSL)
@@ -30,6 +33,31 @@ template<class F> double timed(F fn) {
 void check(bool ok, const char* why) {
     if (!ok) throw std::runtime_error(why);
 }
+
+#ifdef OPCPP_READONLY_DOH
+// Walk the generated view without constructing a second scene. Compare every
+// serialized value, including the full contents of all numeric arrays.
+template<class T, class View>
+void compare_readonly(const T& src, const View& view) {
+    namespace ro = opcpp::ro_detail;
+    if constexpr (ro::scalar<T> || std::is_same_v<T, std::string>) {
+        check(src == view, "read-only value mismatch");
+    } else if constexpr (ro::maybe<T>) {
+        check(bool(src) == bool(view), "read-only optional mismatch");
+        if (src) compare_readonly(*src, *view);
+    } else if constexpr (ro::sequence<T>) {
+        using E = typename T::value_type;
+        check(src.size() == view.size(), "read-only count mismatch");
+        if constexpr (ro::bulk<E>) {
+            if (!src.empty()) check(!std::memcmp(src.data(), view.data(), view.size_bytes()), "numeric mismatch");
+        } else {
+            for (size_t i = 0; i < src.size(); ++i) compare_readonly<E>(src[i], view[i]);
+        }
+    } else {
+        ro::fields<T>([&](auto i, auto item) { compare_readonly(src.*item.first, view.opcpp_get(i)); });
+    }
+}
+#endif
 
 void totals(const Scene& scene) {
     check(scene.version == "1.4.1" && scene.xmlns == "http://www.collada.org/2005/11/COLLADASchema",
@@ -213,6 +241,39 @@ void run(const std::string& input, int iteration, const char* export_path) {
 #endif
     }
 #endif
+#ifdef OPCPP_READONLY_DOH
+    double image_save, image_open, image_sample, image_walk;
+    size_t image_bytes;
+    {
+        const auto file = std::filesystem::path(export_path).concat(".opr");
+        std::vector<unsigned char> bytes;
+        image_save = timed([&] { bytes.reserve(input.size()); opcpp::save_readonly(bytes, scene); });
+        image_bytes = bytes.size();
+        if (!iteration) {
+            check(!std::filesystem::exists(file), "image output exists");
+            std::ofstream out(file, std::ios::binary);
+            out.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+            out.close();
+            check(bool(out), "image file write failed");
+        }
+        const auto start = Clock::now();
+        auto mapped = opcpp::map_readonly<Scene>(file);
+        image_open = std::chrono::duration<double,std::milli>(Clock::now() - start).count();
+        image_sample = timed([&] {
+            check(mapped->version() == scene.version, "read-only root mismatch");
+            auto lib = mapped->library_geometries();
+            if (!lib || lib->geometry().empty()) return;
+            const auto mesh = lib->geometry()[0].mesh();
+            if (mesh.source().empty()) return;
+            const auto floats = mesh.source()[0].float_array();
+            if (floats && !floats->data().empty()) {
+                const auto& ref = scene.library_geometries->geometry[0].mesh.source[0].float_array->data;
+                check(floats->data()[0] == ref[0], "read-only first vertex mismatch");
+            }
+        });
+        image_walk = timed([&] { compare_readonly(scene, *mapped); });
+    }
+#endif
     std::cout << "run=" << iteration << " reference_in_ms=" << reference_in << " xml_in_ms=" << load_xml << " parse_ms=" << parse
               << " bind_ms=" << bind << " xml_out_ms=" << save_xml << " xml_reload_ms=" << reload
               << " json_out_ms=" << js_save << " json_in_ms=" << js_load
@@ -228,6 +289,11 @@ void run(const std::string& input, int iteration, const char* export_path) {
 #endif
               << " package_bytes=" << package_bytes
 #endif
+#ifdef OPCPP_READONLY_DOH
+              << " image_bytes=" << image_bytes << " image_save_ms=" << image_save
+              << " image_open_ms=" << image_open << " image_sample_ms=" << image_sample
+              << " image_compare_ms=" << image_walk
+#endif
               << " binary_bytes=" << bin_bytes << " verified=yes" << std::endl;
 }
 }
@@ -241,7 +307,7 @@ int main(int argc, char** argv) try {
     std::string input(static_cast<size_t>(in.tellg()), '\0');
     in.seekg(0);
     check(bool(in.read(input.data(), input.size())), "incomplete read");
-    std::cout << std::fixed << std::setprecision(4) << "input_bytes=" << input.size() << '\n';
+    std::cout << std::fixed << std::setprecision(6) << "input_bytes=" << input.size() << '\n';
     for (int i = 0; i <= runs; ++i) run(input, i, argv[3]);
 } catch (const std::exception& e) {
     std::cerr << e.what() << std::endl;
