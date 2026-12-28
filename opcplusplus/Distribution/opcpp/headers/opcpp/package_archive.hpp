@@ -1,6 +1,7 @@
 #pragma once
 // Included after the Direct codecs. Only package sessions redirect the
 // vector payloads. Plain Direct archives retain their original format.
+#include <opcpp/package_checks.hpp>
 #include <bit>
 #include <cstdint>
 
@@ -34,7 +35,7 @@ struct codec_ops< ::opcpp::package_vector<T>> {
         if (!ctx.source.read_pod(offset)) return false;
         // Require writer order and exact padding so two writable fields
         // can never alias, even if a directory entry is corrupt.
-        const auto size = state.block.bytes().size();
+        const auto size = state.payload.size();
         const auto pad = (alignof(T) - state.used % alignof(T)) % alignof(T);
         if (offset < state.used || offset - state.used != pad || offset > size ||
             count > (size - offset) / sizeof(T) ||
@@ -42,7 +43,10 @@ struct codec_ops< ::opcpp::package_vector<T>> {
             ctx.source.failed = true;
             return false;
         }
-        state.block.attach(v, offset, count);
+        if (!state.attach(v, offset, count)) {
+            ctx.source.failed = true;
+            return false;
+        }
         state.used = offset + count * sizeof(T);
         return true;
     }
@@ -52,10 +56,10 @@ struct codec_ops< ::opcpp::package_vector<T>> {
 namespace opcpp::package_detail {
 // Native-layout prototype. Use matching schema and ABI on both ends.
 inline constexpr unsigned char signature[] = {
-    'O', 'P', 'K', 1, sizeof(std::size_t), sizeof(long), sizeof(wchar_t),
+    'O', 'P', 'K', 2, sizeof(std::size_t), sizeof(long), sizeof(wchar_t),
     std::endian::native == std::endian::little ? 1 : 2
 };
-static_assert(header_size == sizeof(signature) + sizeof(std::uint64_t));
+static_assert(header_size == sizeof(signature) + 2 * sizeof(std::uint64_t));
 }
 
 namespace opcpp {
@@ -74,26 +78,99 @@ void save_package(std::vector<unsigned char>& out, const T& value) {
     const std::uint64_t payload = out.size() - package_detail::header_size;
     std::memcpy(out.data() + sizeof(package_detail::signature), &payload, sizeof(payload));
     out.insert(out.end(), metadata.begin(), metadata.end());
+    const std::uint64_t total = out.size();
+    std::memcpy(out.data() + sizeof(package_detail::signature) + sizeof(payload), &total, sizeof(total));
+}
+
+namespace package_detail {
+struct sections {
+    package_bytes payload, metadata;
+};
+
+inline bool inspect(package_bytes input, const package_check& verify, sections& result) {
+    // Version 1 has no total-length word. Its metadata must still be consumed exactly.
+    constexpr std::size_t legacy_size = 16;
+    if (input.size() < legacy_size || std::memcmp(input.data(), signature, 3) ||
+        std::memcmp(input.data() + 4, signature + 4, 4)) return false;
+    const auto version = input[3];
+    if (version != 1 && version != signature[3]) return false;
+    const auto prefix = version == 1 ? legacy_size : header_size;
+    if (input.size() < prefix) return false;
+    if (version == 2) {
+        std::uint64_t total;
+        std::memcpy(&total, input.data() + legacy_size, sizeof(total));
+        if (total != input.size()) return false;
+    }
+    std::uint64_t size;
+    std::memcpy(&size, input.data() + sizeof(signature), sizeof(size));
+    if (size > input.size() - prefix) return false;
+    // Verify all bytes, including metadata, before Direct interprets any fields.
+    if (verify && !verify(input)) return false;
+    const auto n = static_cast<std::size_t>(size);
+    result = {input.subspan(prefix, n), input.subspan(prefix + n)};
+    return true;
 }
 
 template<class T>
-[[nodiscard]] bool load_package(std::span<const unsigned char> input, T& value) {
-    if (input.size() < package_detail::header_size ||
-        std::memcmp(input.data(), package_detail::signature, sizeof(package_detail::signature)))
-        return false;
-    std::uint64_t size;
-    std::memcpy(&size, input.data() + sizeof(package_detail::signature), sizeof(size));
-    input = input.subspan(package_detail::header_size);
-    if (size > input.size()) return false;
-    auto payload = input.first(static_cast<std::size_t>(size));
-    package_detail::reader state{package_block(std::as_bytes(payload))};
-    auto metadata = input.subspan(payload.size());
-    direct::read_source source(metadata.data(), metadata.size());
+bool decode(const sections& parts, T& value, std::shared_ptr<const void> owner = {}) {
+    reader state(parts.payload, std::move(owner));
+    direct::read_source source(parts.metadata.data(), parts.metadata.size());
     direct::archive_read_ctx ctx(source);
     direct::fallback_load_visitor fallback(ctx, true);
     ctx.fallback_visitor = &fallback;
     ctx.package_input = &state;
     return direct::load_value(ctx, value) && source.ok() && !source.flat_remaining()
-        && state.used == payload.size();
+        && state.used == parts.payload.size();
+}
+}
+
+template<class T>
+[[nodiscard]] bool load_package(package_bytes input, T& value, const package_check& verify = {}) {
+    package_detail::sections parts;
+    return package_detail::inspect(input, verify, parts) && package_detail::decode(parts, value);
+}
+
+// Own the immutable image and expose the constructed root through const access only.
+// Keep the backing bytes immutable for the lifetime of the handle and its slices.
+template<class T>
+class readonly_package {
+    std::shared_ptr<const void> owner_;
+    package_detail::sections parts_;
+    std::unique_ptr<T> root_;
+
+public:
+    readonly_package() = default;
+
+    template<class Storage>
+    static readonly_package open(std::shared_ptr<Storage> storage, const package_check& verify) {
+        readonly_package result;
+        if (!storage || !package_detail::inspect({storage->data(), storage->size()}, verify, result.parts_))
+            return {};
+        result.owner_ = std::move(storage);
+        result.root_ = std::make_unique<T>();
+        if (!package_detail::decode(result.parts_, *result.root_, result.owner_)) return {};
+        return result;
+    }
+    explicit operator bool() const noexcept { return bool(root_); }
+    const T* operator->() const noexcept { return root_.get(); }
+    const T& operator*() const & noexcept { return *root_; }
+    const T& operator*() const && = delete;
+    [[nodiscard]] bool instantiate(T& value) const {
+        // Reuse the verified immutable source. Each instance gets a private payload.
+        return root_ && package_detail::decode(parts_, value);
+    }
+};
+
+template<class T>
+[[nodiscard]] readonly_package<T> load_package_readonly(
+    std::shared_ptr<const std::vector<unsigned char>> image, const package_check& verify = {}) {
+    return readonly_package<T>::open(std::move(image), verify);
+}
+
+template<class T>
+[[nodiscard]] readonly_package<T> load_package_readonly(
+    std::vector<unsigned char>&& image, const package_check& verify = {}) {
+    return load_package_readonly<T>(
+        std::make_shared<const std::vector<unsigned char>>(std::move(image)), verify);
 }
 } // namespace opcpp
