@@ -12,17 +12,23 @@ opmacro add_xml_schema(category_name)
     {
         description("Store a scalar field as an XML attribute. Use std::optional for absence.")
         datamodifier xml_attribute;
-        description("Store a string or numeric vector as the current element's text.")
+        description("Set the XML name independently of the JSON and reflected field names.")
+        datamodifier xml_name();
+        description("Preserve child order in a vector of tag names, including interleaved repeated tags.")
+        datamodifier xml_order;
+        description("Store a scalar or a vector of numbers or string tokens as the current element's text.")
         datamodifier xml_body;
-        description("Store a numeric vector as whitespace-separated text in one child element.")
+        description("Store a vector of numbers or string tokens as whitespace-separated text in one child element.")
         datamodifier xml_list;
-        description("Require a numeric vector to have the size given by this sibling attribute.")
+        description("Require a vector to have the size given by this sibling attribute.")
         datamodifier xml_count();
 
         location body { note xml_schema_friend; }
         location footer
         {
-            datamap xml_names { is opreflect(); is not native; }
+            datamap xml_names { is opreflect(); is not xml_name(); is not native; }
+            datamap xml_overrides { is xml_name(); is not native; }
+            datamap xml_order_tags { is xml_order; is not native; }
             datamap xml_attr_tags { is xml_attribute; is not native; }
             datamap xml_body_tags { is xml_body; is not native; }
             datamap xml_list_tags { is xml_list; is not native; }
@@ -55,12 +61,32 @@ opmacro add_xml_schema(category_name)
         #endif
     }
 
+    note category_name::footer::xml_overrides::mapping(alt_scope, alt_class_name, member_name, xml_name)
+    {
+        #ifdef OPCPP_CXX17
+        template<> struct opcpp::xml::detail::alias< ::opcpp::fields alt_scope::alt_class_name::member_name >
+        {
+            static constexpr const char* name = xml_name;
+        };
+        #endif
+    }
+
     note category_name::footer::xml_attr_tags::mapping(alt_scope, alt_class_name, member_name)
     {
         #ifdef OPCPP_CXX17
         template<> struct opcpp::xml::detail::binding< ::opcpp::fields alt_scope::alt_class_name::member_name >
         {
             static constexpr auto kind = ::opcpp::xml::detail::role::attr;
+        };
+        #endif
+    }
+
+    note category_name::footer::xml_order_tags::mapping(alt_scope, alt_class_name, member_name)
+    {
+        #ifdef OPCPP_CXX17
+        template<> struct opcpp::xml::detail::binding< ::opcpp::fields alt_scope::alt_class_name::member_name >
+        {
+            static constexpr auto kind = ::opcpp::xml::detail::role::order;
         };
         #endif
     }

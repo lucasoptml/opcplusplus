@@ -175,19 +175,31 @@ opcpp::xml::save_xml(output, "measurement", value);
 | `std::vector<T>` | Repeated same-name children, in vector order |
 | `std::optional<T>` | Missing attribute or child resets the optional |
 | `xml_attribute` | Scalar or string attribute |
-| `xml_body` or the original member name `xml_text` | The containing element's own text, including numeric vectors |
-| `xml_list` | A single named child containing whitespace-separated numbers |
+| `xml_body` or the original member name `xml_text` | The containing element's own text, including vectors of numbers or string tokens |
+| `xml_list` | A single named child containing whitespace-separated numbers or string tokens |
 | `xml_count(n)` | Validate the vector length against an integer attribute on the same object on both load and save |
-| `opreflect("wireName")` | Use a different XML field name |
+| `opreflect("wireName")` | Use the reflected name for XML too |
+| `xml_name("wireName")` | Override the XML name alone, keeping JSON names distinct |
+| `xml_order std::vector<std::string> sequence` | Record the names of the children in document order |
 | `native`, `transient`, static fields | Omitted |
 
-Declare distinct names, at most one body and no child fields alongside a body.
-Attributes bind before text. Child groups serialize in declaration order. The
+Use distinct names within each of the attribute and child groups. An attribute
+and a child can share an XML name. Use at most one body and no child fields
+alongside a body. String tokens in a list must be nonempty and contain no XML
+whitespace. Attributes bind before text.
+
+Children normally serialize in declaration order. For interleaved groups such
+as transforms, add one `xml_order` member. On import it records a tag per child.
+On export each tag consumes the next value of that field. The order is included
+in JSON and binary and emits no extra XML element. When adding or deleting
+children, update the sequence too, or clear it for declaration order. A stale
+nonempty sequence raises an error.
+
+The
 reader checks required fields, duplicate singletons, unexpected attributes and
 children, numeric syntax and range. Use a fresh object if the old value must
 survive an exception. Names must be valid trusted XML names. The API targets
-local data members and finite numbers. Arbitrarily interleaved child groups,
-mixed content, pointer graphs, inherited fields, bitfields and XML namespace
+local data members and finite numbers. Mixed content, pointer graphs, inherited fields, bitfields and XML namespace
 resolution are outside this binding. Names including prefixes are matched
 literally. Use the graph archive for pointer identity.
 
@@ -196,7 +208,7 @@ Other tokens use `std::from_chars`. To compare the same schema with only the
 standard number conversion path, pass `opcpp::xml::number_mode::standard`
 as the fourth argument to `load_xml`. Use `parse_xml(doc, input)` and
 `bind_xml(doc, root, object)` separately to reuse a DOM or measure each stage.
-The [painting example](../Test/Collada/README.md) exercises the same API.
+The [COLLADA example](../Test/Collada/README.md) exercises the same API.
 
 ## Tests and timing
 
