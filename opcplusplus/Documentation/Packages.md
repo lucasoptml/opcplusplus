@@ -157,6 +157,42 @@ allocates owned storage for the affected vector. Other arrays stay attached.
 Copying a vector gives an owned copy. Moving transfers its storage. Each
 attached vector retains its backing allocation until it releases its slice.
 
+## Self-contained game level
+
+The `GameGraph` example saves a whole level through the regular Direct package
+feature. Its `GameLevel.oh` defines a root, 32 sectors, 256 towers and 1,024
+drones. The same file embeds 32 meshes, 16 materials and 8 RGBA textures.
+Actors point at shared mesh objects, meshes point at materials and materials
+point at textures. Each distinct object is stored once. Two separate meshes
+with identical bytes would still be separate objects.
+
+From the SDK's `example/GameGraph` directory in a Windows developer prompt,
+choose a new filename and run
+
+```bat
+..\..\bin\opcplusplus.exe -d ..\..\dialects -doh Project.doh -oh GameLevel.oh -gd Generated -globmode -force
+cl /std:c++20 /EHsc /bigobj /utf-8 /I. /IGenerated /I..\..\headers main.cpp /Fe:graph.exe
+graph.exe write ridge.opk
+graph.exe verify ridge.opk
+```
+
+Use only trusted files from this example. The reader needs only the package.
+It checks all vertex, index, patrol and pixel data, derived types, cycles,
+null links, shared references and the reset of transient renderer handles.
+Opening the mapping constructs the full object graph. The large numeric arrays
+borrow mapped bytes so the OS can page them in on demand. Each editable
+instance rebuilds the graph and copies the numeric payload once. The test
+edits one instance through a shared mesh and reloads the edits from an
+in-memory checkpoint. It checks the second instance again after closing the
+mapping and destroying the first.
+
+The example uses default-constructible classes. Four lists on `Level` own
+all the separately allocated actors, meshes, materials and textures. The
+other pointers are non-owning links. The level destructor deletes each object
+once. Use a fresh level for every load. The example does not resolve external
+assets, upload to a GPU or stream individual objects. The separate OPR1
+value-tree feature cannot represent these pointer cycles.
+
 ## Select integrity checks per level
 
 Each load API accepts an optional final argument of type `opcpp::package_check`.

@@ -16,11 +16,12 @@ def test(sdk, cxx):
         for name in ("Example.oh", "Project.doh", "main.cpp"):
             shutil.copy2(here / name, work / name)
 
-        def generate():
+        def generate(directory=work, model="Example.oh"):
             subprocess.run([compiler, "-d", sdk / "dialects", "-doh", "Project.doh",
-                            "-oh", "Example.oh", "-gd", "Generated", "-globmode", "-force"],
-                           cwd=work, check=True)
-            return "".join((work / "Generated/Example.oh.ooh").read_text(encoding="utf-8").split())
+                            "-oh", model, "-gd", "Generated", "-globmode", "-force"],
+                           cwd=directory, check=True)
+            header = directory / "Generated" / f"{model}.ooh"
+            return "".join(header.read_text(encoding="utf-8").split())
 
         generate()
         exe = work / ("check.exe" if os.name == "nt" else "check")
@@ -31,6 +32,14 @@ def test(sdk, cxx):
             flags = ["-std=c++20", "-I.", "-IGenerated", f"-I{headers}", "-o", exe]
         subprocess.run([cxx, *flags, "main.cpp"], cwd=work, check=True)
         subprocess.run([exe, work / "mapped.opk"], cwd=work, check=True)
+
+        # Run the shipped graph example with no source objects alive in the reader.
+        graph = work / "GameGraph"
+        shutil.copytree(sdk / "example" / "GameGraph", graph)
+        generate(graph, "GameLevel.oh")
+        subprocess.run([cxx, *flags, "main.cpp"], cwd=graph, check=True)
+        subprocess.run([exe, "write", "ridge.opk"], cwd=graph, check=True)
+        subprocess.run([exe, "verify", "ridge.opk"], cwd=graph, check=True)
 
         # The standalone read-only feature preserves the source field types.
         shutil.copy2(here / "Readonly.doh", work / "Project.doh")
