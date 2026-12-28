@@ -941,7 +941,7 @@ opmacro add_registration(category_name,registration_type,type_base,get_registrat
 	note category_name::body::getclass(scope,class_name)
 	{
 	public:
-		opcpp::registration::registration_type& get_type();
+		[[opcpp::generated]] opcpp::registration::registration_type& get_type();
 	}
 
 	note category_name::source::getclass(alt_scope,scope,alt_class_name,class_name)

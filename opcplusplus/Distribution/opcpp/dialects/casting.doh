@@ -113,7 +113,7 @@ category opclass
 note opclass::body::get_id()
 {
 private:
-	virtual int get_id();
+	[[opcpp::generated]] virtual int get_id();
 }
 
 //implementation of get_id

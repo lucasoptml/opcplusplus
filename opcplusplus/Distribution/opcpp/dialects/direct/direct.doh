@@ -538,7 +538,7 @@ code heading
 					flush();
 				}
 
-				OPCPP_NOINLINE void flush()
+				OPCPP_COLD OPCPP_NOINLINE void flush()
 				{
 					if (scratch_used > 0u && write_fn)
 					{
@@ -547,7 +547,7 @@ code heading
 					}
 				}
 
-				OPCPP_NOINLINE void write_bytes_slow(const void* src, size_t n)
+				OPCPP_COLD OPCPP_NOINLINE void write_bytes_slow(const void* src, size_t n)
 				{
 					if (flat_buf)
 					{
@@ -671,7 +671,7 @@ code heading
 					return !failed;
 				}
 
-				OPCPP_NOINLINE bool read_bytes_external(void* dst, size_t n)
+				OPCPP_COLD OPCPP_NOINLINE bool read_bytes_external(void* dst, size_t n)
 				{
 					if (!read_fn || !(*read_fn)(ctx, dst, n)) OPCPP_UNLIKELY
 					{
@@ -1147,7 +1147,7 @@ code heading
 			class fallback_save_visitor : public ::opcpp::base::visitor_base
 			{
 			public:
-				explicit fallback_save_visitor(archive_write_ctx& in_ctx, bool in_check_transient = true)
+				OPCPP_COLD explicit fallback_save_visitor(archive_write_ctx& in_ctx, bool in_check_transient = true)
 					: ctx(in_ctx), check_transient(in_check_transient)
 				{}
 
@@ -1475,7 +1475,7 @@ code heading
 			class fallback_load_visitor : public ::opcpp::base::visitor_base
 			{
 			public:
-				explicit fallback_load_visitor(archive_read_ctx& in_ctx, bool in_check_transient = true)
+				OPCPP_COLD explicit fallback_load_visitor(archive_read_ctx& in_ctx, bool in_check_transient = true)
 					: ctx(in_ctx), check_transient(in_check_transient)
 				{}
 
@@ -3828,7 +3828,7 @@ opmacro add_direct_reflection(category_name, is_class_flag)
 				namespace detail
 				{
 					template<>
-					struct OPCPP_API type_desc_accessor< scope::class_name >
+					struct [[opcpp::generated, opcpp::reflection_for(scope::class_name)]] OPCPP_API type_desc_accessor< scope::class_name >
 					{
 						static const ::opcpp::direct::type_desc* get();
 					};
@@ -3912,13 +3912,13 @@ opmacro add_direct_reflection(category_name, is_class_flag)
 extendpoint class_type_instance_body
 {
 public:
-	static const ::opcpp::direct::type_desc* get_direct_desc()
+	[[opcpp::generated]] [[nodiscard]] static const ::opcpp::direct::type_desc* get_direct_desc()
 	{
 		return &direct_desc_storage;
 	}
 private:
-	static const ::opcpp::direct::field_desc local_direct_fields_storage[field_count ? field_count : 1];
-	static const ::opcpp::direct::type_desc  direct_desc_storage;
+	[[opcpp::generated]] static const ::opcpp::direct::field_desc local_direct_fields_storage[field_count ? field_count : 1];
+	[[opcpp::generated]] static const ::opcpp::direct::type_desc  direct_desc_storage;
 };
 
 extendpoint class_type_instance_constructor
@@ -3929,13 +3929,13 @@ extendpoint class_type_instance_constructor
 extendpoint struct_type_instance_body
 {
 public:
-	static const ::opcpp::direct::type_desc* get_direct_desc()
+	[[opcpp::generated]] [[nodiscard]] static const ::opcpp::direct::type_desc* get_direct_desc()
 	{
 		return &direct_desc_storage;
 	}
 private:
-	static const ::opcpp::direct::field_desc local_direct_fields_storage[field_count ? field_count : 1];
-	static const ::opcpp::direct::type_desc  direct_desc_storage;
+	[[opcpp::generated]] static const ::opcpp::direct::field_desc local_direct_fields_storage[field_count ? field_count : 1];
+	[[opcpp::generated]] static const ::opcpp::direct::type_desc  direct_desc_storage;
 };
 
 extendpoint struct_type_instance_constructor

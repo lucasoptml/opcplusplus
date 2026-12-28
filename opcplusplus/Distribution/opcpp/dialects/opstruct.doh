@@ -375,7 +375,7 @@ note opstruct::sourceheading::registration(parent_name,alt_scope,scope,class_nam
 
 			namespace alt_class_name
 			{
-				class type : public struct_type
+				class [[opcpp::generated, opcpp::reflection_for(scope::class_name)]] type : public struct_type
 				{
 				public:
 					//

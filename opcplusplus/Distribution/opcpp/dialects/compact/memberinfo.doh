@@ -4984,7 +4984,7 @@ namespace opcpp
 		namespace detail
 		{
 			template<typename T>
-			inline void visit_member_by_type(void* member_ptr, const data_field& field, visitor_base& visitor)
+			OPCPP_COLD inline void visit_member_by_type(void* member_ptr, const data_field& field, visitor_base& visitor)
 			{
 				T* typed = static_cast<T*>(member_ptr);
 				typedef typename opcpp::accessors::selector<T>::type selected_info;

@@ -997,7 +997,7 @@ int main()
                 # Verify non-SoA opstruct emitted ZERO SoA code
                 $oohText = Get-Content (Join-Path $genAbs "SoaTest/Particles.oh.ooh") -Raw
                 Assert-True ($oohText -notmatch "PlainPoint::SoA") "PlainPoint unexpectedly got SoA code in $($tier.Name)!"
-                Assert-True ($oohText -match "struct Particle::SoA") "Particle::SoA missing in $($tier.Name)!"
+                Assert-True ($oohText -match "struct .*Particle::SoA") "Particle::SoA missing in $($tier.Name)!"
 
                 if ($CppCompiler -or $RequireCppCompile) {
                     Assert-True ($null -ne $CppCompiler) "C++ compiler not found in PATH"
@@ -1163,6 +1163,7 @@ int main()
             Assert-True ($LASTEXITCODE -eq 0) "AttrTest default globmode failed:`n$($out2 -join "`n")"
 
             $ooh = Get-Content (Join-Path $genAbs "AttrTest/Attrs.oh.ooh") -Raw
+            $ocpp = Get-Content (Join-Path $genAbs "AttrTest/Attrs.oh.ocpp") -Raw
             $dohOoh = Get-Content (Join-Path $genAbs "AttrTest/custom_attr.doh.ooh") -Raw
             Assert-True ($ooh.Contains("OPCPP_ATTRIBUTES_PRAGMA")) "Missing OPCPP_ATTRIBUTES_PRAGMA in .oh.ooh default mode"
             Assert-True ($dohOoh.Contains("OPCPP_ATTRIBUTES_PRAGMA")) "Missing OPCPP_ATTRIBUTES_PRAGMA in .doh.ooh default mode"
@@ -1171,7 +1172,16 @@ int main()
             Assert-True ($dohOoh.Contains("[[maybe_unused]]")) "Missing [[maybe_unused]] in .doh.ooh default mode"
             Assert-True ($dohOoh.Contains("[[unlikely]]")) "Missing [[unlikely]] in .doh.ooh default mode"
             Assert-True ($dohOoh.Contains("OPCPP_UNLIKELY")) "Missing OPCPP_UNLIKELY macro in .doh.ooh default mode"
+            Assert-True ($dohOoh.Contains("OPCPP_COLD")) "Missing OPCPP_COLD macro in .doh.ooh default mode"
             Assert-True ($ooh.Contains("[[nodiscard]] inline View view()")) "Missing [[nodiscard]] on generated SoA::view()"
+            Assert-True ($ooh.Contains("[[opcpp::generated, opcpp::soa_of(::AttrParticle)]]")) "Missing [[opcpp::generated, opcpp::soa_of(::AttrParticle)]] on AttrParticle::SoA"
+            Assert-True ($ooh.Contains("struct [[opcpp::generated]] View")) "Missing [[opcpp::generated]] on SoA::View"
+            Assert-True ($ooh.Contains("[[opcpp::generated, opcpp::reflection_for(::AttrParticle)]]")) "Missing [[opcpp::reflection_for(::AttrParticle)]] in .oh.ooh"
+            Assert-True ($ooh.Contains("[[opcpp::generated, opcpp::reflection_for(::AttrEntity)]]")) "Missing [[opcpp::reflection_for(::AttrEntity)]] in .oh.ooh"
+            Assert-True ($ocpp.Contains("[[opcpp::generated, opcpp::reflection_for(::AttrParticle)]]")) "Missing [[opcpp::reflection_for(::AttrParticle)]] in .oh.ocpp"
+            Assert-True ($ocpp.Contains("[[opcpp::generated, opcpp::reflection_for(::AttrEntity)]]")) "Missing [[opcpp::reflection_for(::AttrEntity)]] in .oh.ocpp"
+            Assert-True ($ooh.Contains("[[opcpp::generated]] void visit_data_members")) "Missing [[opcpp::generated]] on visit_data_members"
+            Assert-True ($ooh.Contains("[[opcpp::generated]] opcpp::registration::class_type& get_type();")) "Missing [[opcpp::generated]] on get_type"
             Assert-True ($ooh.Contains("[[opcpp::generated, opcpp::tagged_type(::AttrParticle)]]")) "Missing expanded .doh note [[opcpp::tagged_type(::AttrParticle)]]"
             Assert-True ($ooh.Contains("[[opcpp::openum]]")) "Missing [[opcpp::openum]]"
             Assert-True ($ooh.Contains("[[opcpp::opstruct, opcpp::SoA]]")) "Missing [[opcpp::opstruct, opcpp::SoA]]"

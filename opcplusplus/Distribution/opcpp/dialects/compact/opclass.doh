@@ -300,7 +300,7 @@ note opclass::sourceheading::registration(parent_name,alt_scope,scope,class_name
 				using ::opcpp::base::visitor_base;
 				using ::opcpp::fields::data_field;
 
-				class type : public class_type
+				class [[opcpp::generated, opcpp::reflection_for(scope::class_name)]] type : public class_type
 				{
 				public:
 					typedef scope::class_name                                    Type;
@@ -351,7 +351,7 @@ note opclass::sourceheading::registration(parent_name,alt_scope,scope,class_name
 					}
 
 				private:
-					type()
+					OPCPP_COLD type()
 						:
 						class_type(
 							::opcpp::registration::detail::compact_type_tag(),
@@ -376,8 +376,8 @@ note opclass::sourceheading::registration(parent_name,alt_scope,scope,class_name
 					}
 
 				private:
-					static data_field local_fields_storage[field_count ? field_count : 1];
-					static type instance;
+					[[opcpp::generated]] static data_field local_fields_storage[field_count ? field_count : 1];
+					[[opcpp::generated]] static type instance;
 
 					extensionpoint class_type_instance_body;
 				};
@@ -429,7 +429,7 @@ note opclass::heading::getclass(scope,alt_scope,alt_namespace_start,alt_namespac
 			namespace detail
 			{
 				template<>
-				struct OPCPP_API get_class_type< scope::class_name >
+				struct [[opcpp::generated, opcpp::reflection_for(scope::class_name)]] OPCPP_API get_class_type< scope::class_name >
 				{
 					static class_type* get();
 					static class_type* get_class() { return get(); }

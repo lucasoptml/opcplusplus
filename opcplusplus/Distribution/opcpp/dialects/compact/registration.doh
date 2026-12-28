@@ -405,7 +405,7 @@ namespace opcpp
 
 			inline void register_class(class_type* entry);
 
-			void register_with_parent(class_type* in_parent)
+			OPCPP_COLD void register_with_parent(class_type* in_parent)
 			{
 				parent_type = in_parent;
 				if (parent_type)
@@ -602,7 +602,7 @@ namespace opcpp
 
 			inline void register_class(struct_type* entry);
 
-			void register_with_parent(struct_type* in_parent)
+			OPCPP_COLD void register_with_parent(struct_type* in_parent)
 			{
 				parent_type = in_parent;
 				if (parent_type)
@@ -760,7 +760,7 @@ namespace opcpp
 				binitialized(false)
 			{}
 
-			void register_class(class_type* entry)
+			OPCPP_COLD void register_class(class_type* entry)
 			{
 				if (entry->get_parent())
 					return;
@@ -791,7 +791,7 @@ namespace opcpp
 				}
 			}
 
-			void generate_ids()
+			OPCPP_COLD void generate_ids()
 			{
 				types_by_id.clear();
 				int id = 0;
@@ -799,7 +799,7 @@ namespace opcpp
 				binitialized = true;
 			}
 
-			void generate_ids(class_type* type, int& id)
+			OPCPP_COLD void generate_ids(class_type* type, int& id)
 			{
 				class_type* current = type;
 
@@ -873,7 +873,7 @@ namespace opcpp
 			}
 
 		private:
-			void generate_ids()
+			OPCPP_COLD void generate_ids()
 			{
 				types_by_id.clear();
 				int id = 0;
@@ -881,7 +881,7 @@ namespace opcpp
 				binitialized = true;
 			}
 
-			void generate_ids(struct_type* type, int& id)
+			OPCPP_COLD void generate_ids(struct_type* type, int& id)
 			{
 				struct_type* current = type;
 
@@ -929,7 +929,7 @@ namespace opcpp
 				binitialized(false)
 			{}
 
-			void register_class(struct_type* entry)
+			OPCPP_COLD void register_class(struct_type* entry)
 			{
 				if (entry->get_parent())
 					return;
@@ -961,7 +961,7 @@ namespace opcpp
 		{
 			struct initialize_ids
 			{
-				initialize_ids()
+				OPCPP_COLD initialize_ids()
 				{
 					class_tracker::initialize();
 					struct_tracker::initialize();
@@ -1042,7 +1042,7 @@ opmacro add_registration(category_name,registration_type,type_base,get_registrat
 	note category_name::body::getclass(scope,class_name)
 	{
 	public:
-		opcpp::registration::registration_type& get_type();
+		[[opcpp::generated]] opcpp::registration::registration_type& get_type();
 	}
 
 	note category_name::source::getclass(alt_scope,scope,alt_class_name,class_name)

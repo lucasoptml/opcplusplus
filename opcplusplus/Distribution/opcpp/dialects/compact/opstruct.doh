@@ -335,7 +335,7 @@ note opstruct::sourceheading::registration(parent_name,alt_scope,scope,class_nam
 
 			namespace alt_class_name
 			{
-				class type : public struct_type
+				class [[opcpp::generated, opcpp::reflection_for(scope::class_name)]] type : public struct_type
 				{
 				public:
 					typedef scope::class_name                                    Type;
@@ -371,7 +371,7 @@ note opstruct::sourceheading::registration(parent_name,alt_scope,scope,class_nam
 					}
 
 				private:
-					type()
+					OPCPP_COLD type()
 						:
 						struct_type(
 							::opcpp::registration::detail::compact_type_tag(),
@@ -397,8 +397,8 @@ note opstruct::sourceheading::registration(parent_name,alt_scope,scope,class_nam
 					}
 
 				private:
-					static data_field local_fields_storage[field_count ? field_count : 1];
-					static type instance;
+					[[opcpp::generated]] static data_field local_fields_storage[field_count ? field_count : 1];
+					[[opcpp::generated]] static type instance;
 
 					extensionpoint struct_type_instance_body;
 				};
@@ -450,7 +450,7 @@ note opstruct::footer::getstruct(scope,alt_scope,alt_namespace_start,alt_namespa
 			namespace detail
 			{
 				template<>
-				struct OPCPP_API get_struct_type< scope::class_name >
+				struct [[opcpp::generated, opcpp::reflection_for(scope::class_name)]] OPCPP_API get_struct_type< scope::class_name >
 				{
 					typedef opcpp::registration alt_scope::alt_class_name::type type;
 					static struct_type* get();

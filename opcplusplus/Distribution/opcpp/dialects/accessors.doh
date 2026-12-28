@@ -37,7 +37,7 @@ opmacro add_accessors(category_name)
 	note category_name::body::data_members()
 	{
 	public:
-		void visit_data_members(opcpp::base::visitor_base& visitor);
+		[[opcpp::generated]] void visit_data_members(opcpp::base::visitor_base& visitor);
 	}
 
 	//create the member infos

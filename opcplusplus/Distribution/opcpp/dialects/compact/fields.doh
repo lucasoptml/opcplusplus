@@ -96,7 +96,7 @@ namespace opcpp
 
 			// Shared visitor dispatch per unique member type (defined in compact/memberinfo.doh)
 			template<typename T>
-			void visit_member_by_type(void* member_ptr, const data_field& field, visitor_base& visitor);
+			OPCPP_COLD void visit_member_by_type(void* member_ptr, const data_field& field, visitor_base& visitor);
 
 			// Per-field compile-time metadata specialization (zero runtime symbols for normal fields)
 			template<class FieldTag>
@@ -520,7 +520,7 @@ opmacro add_fields(category_name)
 			static OPCPP_CONSTEXPR unsigned int is_direct() { return 1u; }
 			static OPCPP_CONSTEXPR unsigned char direct_flags() { return 4u; } // FF_Bitfield
 
-			static void visit(void* obj, const ::opcpp::fields::data_field& field, ::opcpp::base::visitor_base& visitor)
+			OPCPP_COLD static void visit(void* obj, const ::opcpp::fields::data_field& field, ::opcpp::base::visitor_base& visitor)
 			{
 				scope::class_name* object = static_cast<scope::class_name*>(obj);
 				data_type temp = object->member_name;
@@ -569,7 +569,7 @@ opmacro add_fields(category_name)
 			static OPCPP_CONSTEXPR unsigned int is_direct() { return 1u; }
 			static OPCPP_CONSTEXPR unsigned char direct_flags() { return 8u; } // FF_Reference
 
-			static void visit(void* obj, const ::opcpp::fields::data_field& field, ::opcpp::base::visitor_base& visitor)
+			OPCPP_COLD static void visit(void* obj, const ::opcpp::fields::data_field& field, ::opcpp::base::visitor_base& visitor)
 			{
 				scope::class_name* object = static_cast<scope::class_name*>(obj);
 				typename ::opcpp::metafunction::wraptype< member_type >::type ref = ::opcpp::metafunction::wraptype< member_type >::wrap(object->member_name);
@@ -616,7 +616,7 @@ opmacro add_fields(category_name)
 			static OPCPP_CONSTEXPR unsigned int is_direct() { return 1u; }
 			static OPCPP_CONSTEXPR unsigned char direct_flags() { return 16u; } // FF_Static
 
-			static void visit(void*, const ::opcpp::fields::data_field& field, ::opcpp::base::visitor_base& visitor)
+			OPCPP_COLD static void visit(void*, const ::opcpp::fields::data_field& field, ::opcpp::base::visitor_base& visitor)
 			{
 				typename ::opcpp::metafunction::wraptype< member_type >::type ref = ::opcpp::metafunction::wraptype< member_type >::wrap(scope::class_name::member_name);
 				typename ::opcpp::accessors::selector< member_type >::type info(field, ref);

@@ -1005,7 +1005,7 @@ note openum::sourceheading::registration(alt_scope,scope,enum_type,alt_namespace
 			{
 				using ::opcpp::registration::enum@_type;
 				
-				class type : public enum@_type
+				class [[opcpp::generated, opcpp::reflection_for(scope::enum_type)]] type : public enum@_type
 				{
 				public:
 					//

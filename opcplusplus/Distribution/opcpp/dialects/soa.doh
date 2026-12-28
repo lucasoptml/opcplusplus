@@ -422,7 +422,7 @@ note opstruct::body::soa_inner_friend(scope, class_name)
 //   - `footer` for inner structs (inside `opcpp::soa_detail::inner_soa_storage<T>`)
 //==========================================
 
-opmacro emit_soa_types(loc, inner_expr, soa_hdr)
+opmacro emit_soa_types(loc, inner_expr, soa_name)
 {
 	category opstruct
 	{
@@ -499,7 +499,7 @@ opmacro emit_soa_types(loc, inner_expr, soa_hdr)
 
 	note opstruct::loc::soa_open(scope, class_name)
 	{
-		soa_hdr
+		struct [[opcpp::generated, opcpp::soa_of(scope::class_name)]] soa_name
 		+{}
 			typedef scope::class_name value_type;
 	}
@@ -510,7 +510,7 @@ opmacro emit_soa_types(loc, inner_expr, soa_hdr)
 
 	note opstruct::loc::soa_cref_fields::start(scope, class_name)
 	{
-			struct ConstRef : public ::opcpp::soa_detail::soa_ref_base
+			struct [[opcpp::generated]] ConstRef : public ::opcpp::soa_detail::soa_ref_base
 			+{}
 				typedef scope::class_name value_type;
 	}
@@ -584,7 +584,7 @@ opmacro emit_soa_types(loc, inner_expr, soa_hdr)
 
 	note opstruct::loc::soa_ref_fields::start(scope, class_name)
 	{
-			struct Ref : public ::opcpp::soa_detail::soa_ref_base
+			struct [[opcpp::generated]] Ref : public ::opcpp::soa_detail::soa_ref_base
 			+{}
 				typedef scope::class_name value_type;
 	}
@@ -763,7 +763,7 @@ opmacro emit_soa_types(loc, inner_expr, soa_hdr)
 
 	note opstruct::loc::soa_cview_fields::start(scope, class_name)
 	{
-			struct ConstView
+			struct [[opcpp::generated]] ConstView
 			+{}
 				typedef scope::class_name                                                     value_type;
 				typedef ConstRef                                                              reference;
@@ -932,7 +932,7 @@ opmacro emit_soa_types(loc, inner_expr, soa_hdr)
 
 	note opstruct::loc::soa_view_fields::start(scope, class_name)
 	{
-			struct View
+			struct [[opcpp::generated]] View
 			+{}
 				typedef scope::class_name                                                     value_type;
 				typedef Ref                                                                   reference;
@@ -1604,7 +1604,7 @@ opmacro emit_soa_types(loc, inner_expr, soa_hdr)
 expand emit_soa_types(
 	post,
 	not inner_type,
-	struct class_name::SoA
+	class_name::SoA
 );
 
 // 2. Emit specialized SoA storage + traits in `location footer` for inner `SoA opstruct`s.
@@ -1633,7 +1633,7 @@ note opstruct::footer::soa_inner_open(scope, class_name)
 expand emit_soa_types(
 	footer,
 	inner_type,
-	struct SoA
+	SoA
 );
 
 category opstruct
@@ -1653,7 +1653,7 @@ note opstruct::footer::soa_inner_close(scope, class_name)
 		-{}
 
 		template<>
-		struct SoATraits< scope::class_name, void >
+		struct [[opcpp::generated, opcpp::soa_of(scope::class_name)]] SoATraits< scope::class_name, void >
 		{
 			static const bool enabled = true;
 			typedef scope::class_name                                                value_type;

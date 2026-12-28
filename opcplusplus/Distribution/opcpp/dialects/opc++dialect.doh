@@ -54,6 +54,15 @@ code heading
 		#define OPCPP_LIKELY
 		#define OPCPP_UNLIKELY
 	#endif
+	#ifndef OPCPP_COLD
+		#if (defined(__GNUC__) || defined(__clang__)) && !defined(OPCPP_NO_ATTRIBUTES)
+			#define OPCPP_COLD [[gnu::cold]]
+		#elif defined(__GNUC__) || defined(__clang__)
+			#define OPCPP_COLD __attribute__((cold))
+		#else
+			#define OPCPP_COLD
+		#endif
+	#endif
 }
 
 opdefine NULL

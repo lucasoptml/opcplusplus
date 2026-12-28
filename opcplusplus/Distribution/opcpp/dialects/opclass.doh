@@ -346,7 +346,7 @@ note opclass::sourceheading::registration(parent_name,alt_scope,scope,class_name
 				using ::opcpp::base::visitor_base;
 				using ::opcpp::fields::data_field;
 
-				class type : public class_type
+				class [[opcpp::generated, opcpp::reflection_for(scope::class_name)]] type : public class_type
 				{
 				public:
 					//

@@ -765,7 +765,7 @@ note openum::footer::get_type(scope,enum_type)
 note openum::body::get_type()
 {
 public:
-	opcpp::registration::enum_type& get_type();
+	[[opcpp::generated]] opcpp::registration::enum_type& get_type();
 }
 
 note openum::source::get_type(alt_scope,scope,enum_type)
@@ -818,7 +818,7 @@ note openum::sourceheading::registration(alt_scope,scope,enum_type,alt_namespace
 
 			namespace _@enum_type
 			{
-				static ::opcpp::registration::enum@_type instance(
+				[[opcpp::generated, opcpp::reflection_for(scope::enum_type)]] static ::opcpp::registration::enum@_type instance(
 					OPCPP_COMPACT_TYPE_NAME(``enum_type``),
 					entries,
 					scope::enum_type::total_key_count,
