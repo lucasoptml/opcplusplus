@@ -19,7 +19,8 @@ public:
 	virtual ~opDriver() {}
 
 	// utility
-	bool Convert(const opParameters &p);
+	bool Convert(const opParameters &p, std::ostringstream* session = nullptr);
+	static bool Reply(std::ostringstream& log, const char* state, int status);
 
 	//only to be called once
 	void Initialize();
@@ -62,6 +63,7 @@ private:
 
 	// normal opcpp mode
 	bool NormalMode(const opParameters &p);
+	bool SessionMode(const opParameters& p, std::ostringstream& log);
 
 	// operate on a single file
 	bool NormalModeFile(const opParameters& p, const path& filename);

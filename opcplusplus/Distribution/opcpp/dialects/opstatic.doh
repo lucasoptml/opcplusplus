@@ -15,6 +15,7 @@ opmacro add_opstatic(category_name)
 {
 	category category_name
 	{
+		description("Declares a static data member and emits its definition and optional initializer in the generated .ocpp file.")
 		datamodifier opstatic;
 
 		error("static initialization must have a value")

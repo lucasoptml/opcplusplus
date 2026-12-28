@@ -63,7 +63,7 @@ public:
 	opNode* GetMappingArgument(const opString& argumentname, int map_index, stackedgroup& tempmodifiers);
 	opNode* GetEndArgument(const opString& argumentname, int map_count, stackedgroup& tempmodifiers);
 
-	virtual DialectTypeBase* GetTypeSettings() = NULL;
+	virtual DialectTypeBase* GetTypeSettings() = 0;
 
 	virtual void RegisterAutoModifiers();
 
@@ -847,6 +847,7 @@ public:
 	{
 		IncludedFile = NULL;
 		FileName = NULL;
+		resolvedName.Clear();
 	}
 
 	opString GetFileString()
@@ -860,11 +861,12 @@ public:
 
 	void SetFileName(TerminalNode* filename)
 	{
+		resolvedName.Clear();
 		FileName = filename;
 	}
 
 	//action loads the included file (if necessary)
-	FileNode* IncludeFile();
+	FileNode* IncludeFile(const opString& resolved);
 
 	//normal printing
 	void PrintNode(opFileStream& stream);
@@ -896,8 +898,7 @@ private:
 	//register dependencies
 	void RegisterDependency(const opString& filename);
 
-	std::filesystem::path validpath;
-	std::filesystem::path generatedpath;
+	opString resolvedName;
 	
 	TerminalNode* FileName;
 	FileNode* IncludedFile;

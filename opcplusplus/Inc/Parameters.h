@@ -60,13 +60,13 @@ public:
 	}
 
 protected:
-	virtual bool HasArgument() = NULL;
+	virtual bool HasArgument() = 0;
 	
 	//bool version
-	virtual void UsedOption() = NULL;
+	virtual void UsedOption() = 0;
 
 	//string version
-	virtual void UsedOption(const opString& arg) = NULL;
+	virtual void UsedOption(const opString& arg) = 0;
 
 	void SetUsed(bool bused)
 	{

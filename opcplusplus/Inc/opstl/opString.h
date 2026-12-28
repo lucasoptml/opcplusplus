@@ -201,11 +201,6 @@ public:
 		return _s;
 	}
 
-	// StringTo specializations (int, float, double)
-	template<> static int    StringTo<int>(const opString& _s);
-	template<> static float  StringTo<float>(const opString& _s);
-	template<> static double StringTo<double>(const opString& _s);
-
 	// Get a fixed point string from a numeric input type.
 	template<class T>
 	static opString FixedString(const T& data)

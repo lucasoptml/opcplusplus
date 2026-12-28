@@ -160,6 +160,18 @@ try {
             Assert-True ($derivedDepend.Contains("Oh/Base.oh")) "Derived.oh.depend missing Oh/Base.oh"
             Assert-True (!$derivedDepend.Contains('\')) "Derived.oh.depend must not contain backslashes"
 
+            # Descriptions belong to the declarations, even without a map using the modifier.
+            [xml]$dialect = [System.IO.File]::ReadAllText((Join-Path $WorkRoot "Generated/Suite/Oh/TestDialect.doh.xml"))
+            foreach ($name in "opclass","opstruct","openum") {
+                $kind = if ($name -eq "openum") { "Enumeration" } else { "Category" }
+                $doc = $dialect.SelectSingleNode("//$kind[Name='$name']/Description[normalize-space()]")
+                Assert-True ($null -ne $doc) "Missing description for $name"
+            }
+            foreach ($name in "native","transient","opreflect","opstatic","tag") {
+                $doc = $dialect.SelectSingleNode("//Category[Name='opclass']/Modifier[Name='$name' and Type='Data']/Description[normalize-space()]")
+                Assert-True ($null -ne $doc) "Missing data modifier description for $name"
+            }
+
             # Check XML stylesheet URI uses forward slashes and no double Css//
             $xmlHead = ([System.IO.File]::ReadAllLines((Join-Path $WorkRoot "Generated/Suite/Sub/Oh/Derived.oh.xml")) | Select-Object -First 6) -join "`n"
             Assert-True ($xmlHead -match 'file://[^"<\r\n]+/Css/visualize\.xsl') "XML stylesheet URI mismatch"

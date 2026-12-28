@@ -16,6 +16,7 @@ extension struct_type_instance_body;
 
 
 
+description("Declares a reflected value type with field metadata and accessors. Use opstruct or op struct.")
 structprefix(op) category opstruct
 {
 

@@ -28,3 +28,32 @@ supports reflection of stl data structures.
 [getting started site](http://opcpp.com)
 
 [reflection class reference](http://opcpp.com/documentation/docs/html)
+
+
+## Reusing a dialect on Windows and Linux
+
+An editor or build driver can keep one compiler process per fixed set of
+arguments and working directory. For example, start the process with
+
+```text
+opcplusplus -session -silent -force -gd Generated -doh Project.doh -ohd Oh
+```
+
+The first run starts immediately. After editing scripts, send `check\n` on
+stdin to compile the current script set against the parsed dialect. The
+compiler enumerates `-ohd` directories again and clears script trees and
+diagnostics between checks. Close stdin to release the session. Start a new
+process if you change arguments, the working directory or the output tree.
+Use the ordinary CLI for independent builds, cleanup and glob indexing.
+
+Each stdout reply is an ASCII line `OPCPP/1 STATE CODE BYTES\n` followed by
+exactly BYTES bytes of compiler messages. Startup messages go to stderr.
+`cold` and `warm` report success (0) or script errors (1). `stale 2` means a
+dialect input changed or an earlier include candidate appeared. Restart and
+retry the check. `error 1` ends a failed session. No commands or paths are
+accepted over the pipe.
+
+Run `python opcplusplus/Test/Suite/session.py PATH_TO_COMPILER` to test reuse.
+The Linux FTL driver also uses a short-lived forked snapshot to isolate builds
+that target different output directories. Both paths validate the same input
+bytes and previously absent include candidates.

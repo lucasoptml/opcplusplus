@@ -12,6 +12,16 @@
 ///****************************************************************
 
 
+void DialectNodeBase::PrintXmlDescription(opXmlStream& stream)
+{
+	opString description;
+	if(GetDescription(description))
+	{
+		opXmlTextTag tag(stream,"Description");
+		stream << description;
+	}
+}
+
 void LocationNodeBase::PrintXml(opXmlStream& stream)
 {
 	opXmlTag locationtag(stream,"Location");
@@ -33,6 +43,7 @@ void CategoryNode::PrintXml(opXmlStream& stream)
 		stream << Name->GetValue();
 	}
 
+	PrintXmlDescription(stream);
 	PrintXmlChildren(stream);
 }
 
@@ -66,6 +77,7 @@ void EnumerationNode::PrintXml(opXmlStream& stream)
 		stream << Name->GetValue();
 	}
 	
+	PrintXmlDescription(stream);
 	PrintXmlChildren(stream);	
 }
 
@@ -100,6 +112,7 @@ void DataModifierNode::PrintXml(opXmlStream& stream)
 			stream << condition->GetValue();
 	}
 
+	PrintXmlDescription(stream);
 	PrintXmlChildren(stream);
 }
 
@@ -126,6 +139,7 @@ void FunctionModifierNode::PrintXml(opXmlStream& stream)
 			stream << condition->GetValue();
 	}
 
+	PrintXmlDescription(stream);
 	PrintXmlChildren(stream);
 }
 

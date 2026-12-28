@@ -36,12 +36,12 @@ namespace nodes
 		TerminalNode* AddBasicModifier(const opString& modifiername, Token token);
 		ValuedModifierNode* AddValueModifier(const opString& modifiername);
 
-		virtual bool			    HasModifier(const opString& modifiername) = NULL;
-		virtual bool			    HasModifier(Token modifiertoken) = NULL;
-		virtual ValuedModifierNode* GetValuedModifier(const opString& modifiername) = NULL;
+		virtual bool			    HasModifier(const opString& modifiername) = 0;
+		virtual bool			    HasModifier(Token modifiertoken) = 0;
+		virtual ValuedModifierNode* GetValuedModifier(const opString& modifiername) = 0;
 
 	protected:
-		virtual void CreateModifiersNode() = NULL;
+		virtual void CreateModifiersNode() = 0;
 
 		ModifiersNode* modifiers;
 		AutoModifiersNode* automodifiers;

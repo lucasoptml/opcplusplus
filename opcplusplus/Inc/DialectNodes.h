@@ -28,6 +28,10 @@ class DialectNodeBase : public opNode
 public:
 	DECLARE_NODE(DialectNodeBase,opNode,T_UNKNOWN);
 
+	// Read description(...) from the enclosing dialect statement.
+	bool GetDescription(opString& description);
+	void PrintXmlDescription(opXmlStream& stream);
+
 	virtual CriteriaNodeBase* ToCriteriaNodeBase() { return NULL; }
 };
 
@@ -545,9 +549,6 @@ public:
 
 	void Validate();
 
-	//fill in a description, if available
-	bool GetDescription(opString& description);
-
 protected:
 	TerminalNode* Name;
 	ModifierArgumentNode* Arguments;
@@ -607,10 +608,10 @@ public:
 		return this;
 	}
 
-	virtual bool Evaluate(ModifierSupportBase* statement) = NULL;
-	virtual void GetKnownModifiers(opSet<opString>& modifiers) = NULL;
+	virtual bool Evaluate(ModifierSupportBase* statement) = 0;
+	virtual void GetKnownModifiers(opSet<opString>& modifiers) = 0;
 	
-	virtual bool Validate(DialectExpressionMap* map) = NULL;
+	virtual bool Validate(DialectExpressionMap* map) = 0;
 };
 
 class CriteriaArgumentNode : public opNode

@@ -22,6 +22,10 @@
 #endif
 
 #include "opCPP.h"
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
 
 // main function - entry point to app
 int main(int argc, char** argv)
@@ -55,7 +59,17 @@ int main(int argc, char** argv)
 	opParameters&    p = opParameters::GetWritable();
 	vector<opString> params;
 
-	for (int i = 1; i < argc; i++)
+	// -session is a stdio front end for repeated checks against a fixed
+	// dialect. Keep startup messages (including the license banner) on stderr.
+	const bool session = argc > 1 && std::string(argv[1]) == "-session";
+	if (session)
+	{
+		opLog::SetStream(std::cerr);
+#ifdef _WIN32
+		if (_setmode(_fileno(stdout), _O_BINARY) == -1) return 1;
+#endif
+	}
+	for (int i = session ? 2 : 1; i < argc; i++)
 		params.push_back(opString(argv[i]));
 
 	p.Init(params);
@@ -95,14 +109,29 @@ int main(int argc, char** argv)
 	opDriver driver;
 
 	driver.Initialize();
+	std::ostringstream reports;
+	if (session)
+	{
+		if (!p.NormalMode || !p.Force || !p.Silent || p.CleanMode || p.GlobMode || p.PrintTree)
+		{
+			Log("Use -session -silent -force with -oh or -ohd and a fixed dialect.");
+			return 1;
+		}
+		opLog::SetStream(reports);
+	}
 		
 #ifdef BENCHMARK
 	for(int loop = 0; loop < 3000; loop++)
 #endif
 	{
 		// try to convert the input source
-		if (!driver.Convert(p))
+		const bool ok = driver.Convert(p, session ? &reports : nullptr);
+		if (session) opLog::SetStream(std::cerr);
+		if (!ok)
+		{
+			if (session) opDriver::Reply(reports, "error", 1);
 			return 1;
+		}
 	}
 
 	//TODO: memory freeing fixes:

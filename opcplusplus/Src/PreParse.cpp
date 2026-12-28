@@ -185,6 +185,11 @@ bool ExpandCallNode::Expand(opSymbolTracker& tracker, opNode::iterator expandit,
 		stacked<OPMacroBodyNode> cloned     = macro->GetBody()->Clone();
 		opNode*			         parentNode = GetParent();
 
+		// Invalid macro arguments can throw halfway through an expansion.
+		struct ScopeDepth {
+			int& depth;
+			~ScopeDepth() { --depth; }
+		} unwind{ExpansionDepth};
 		++ExpansionDepth;
 
 		if (ExpansionDepth > opParameters::Get().OPMacroExpansionDepth.GetValue())
@@ -242,7 +247,6 @@ bool ExpandCallNode::Expand(opSymbolTracker& tracker, opNode::iterator expandit,
 	
 		parent->CollapseNode(cloned, expandit);
 		
-		ExpansionDepth--;
 	}
 	else
 	{

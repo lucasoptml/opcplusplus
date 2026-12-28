@@ -15,6 +15,7 @@
 // Declare openum enumeration
 //
 
+description("Declares a reflected enumeration with conversions between names and integer values. Use openum or op enum.")
 enumprefix(op) enumeration openum
 {
 	location heading

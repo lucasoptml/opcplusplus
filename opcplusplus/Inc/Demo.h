@@ -28,7 +28,7 @@ namespace demo
 
 class opDemoSupport
 {
-	friend class opParameters;
+	friend class parameters::opParameters;
 
 public:
 	/*=== utility ===*/

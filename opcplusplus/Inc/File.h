@@ -17,6 +17,7 @@
 #include <stdio.h>
 
 #include <filesystem>
+#include "IncludePaths.h"
 
 
 class FileReadStream
@@ -29,7 +30,7 @@ public:
 	
 	~FileReadStream()
 	{
-		fclose(file);
+		if (file) fclose(file);
 	}
 	
 	bool IsOpen()
@@ -44,8 +45,9 @@ public:
 		
 		c.Resize(size);
 		
-		if(size > 0)
-			fread(&c[0],sizeof(char),size,file);
+		if(size > 0 && fread(&c[0],sizeof(char),size,file) != static_cast<size_t>(size))
+			throw std::runtime_error("Could not read complete opC++ input");
+		opIncludePaths::Record(name.GetString(), size ? &c[0] : "", size);
 	}
 	
 private:

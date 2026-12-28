@@ -576,6 +576,7 @@ public:
 		{
 			if (Modifiers)
 			{
+				Modifiers->FindValuedDialectModifier<G_DESCRIPTION, DescriptionNode>();
 				Modifiers->FindValuedDialectModifier<G_CLASS_PREFIX,  ClassPrefixNode>();
 				Modifiers->FindValuedDialectModifier<G_STRUCT_PREFIX, StructPrefixNode>();
 			}		
@@ -589,7 +590,7 @@ public:
 		{
 			if (Modifiers)
 			{
-				Modifiers->AllowOnly( G_CLASS_PREFIX, G_STRUCT_PREFIX );
+				Modifiers->AllowOnly( G_CLASS_PREFIX, G_STRUCT_PREFIX, G_DESCRIPTION );
 
 				Modifiers->DisallowBoth( G_CLASS_PREFIX, G_STRUCT_PREFIX );
 				
@@ -622,6 +623,7 @@ public:
 		{
 			if (Modifiers)
 			{
+				Modifiers->FindValuedDialectModifier<G_DESCRIPTION, DescriptionNode>();
 				Modifiers->FindValuedDialectModifier<G_ENUM_PREFIX, EnumPrefixNode>();
 			}		
 		}
@@ -634,7 +636,7 @@ public:
 		{
 			if (Modifiers)
 			{
-				Modifiers->AllowOnly( G_ENUM_PREFIX );
+				Modifiers->AllowOnly( G_ENUM_PREFIX, G_DESCRIPTION );
 				
 				EnumerationNode* enumeration = node_cast<EnumerationNode>( Statement );
 

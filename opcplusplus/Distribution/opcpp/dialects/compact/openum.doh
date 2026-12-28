@@ -6,6 +6,7 @@
 // to_int / from_int operations share a single table scanner.
 //****************************************************************
 
+description("Declares a reflected enumeration with conversions between names and integer values. Use openum or op enum.")
 enumprefix(op) enumeration openum
 {
 	location heading

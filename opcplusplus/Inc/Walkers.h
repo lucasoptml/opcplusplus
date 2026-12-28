@@ -728,7 +728,7 @@ public:
 			path includepath = includestring.GetString();
 
 			// Error if the file does not exist.
-			if (!exists(includepath))
+			if (!opIncludePaths::Exists(includepath))
 				opError::MessageError(include, "opinclude file '" + includestring + "' not found.");
 			else if (node_cast<OPFileNode>(include->GetFile()) && !opDriver::FileExists(includepath))
 				opError::MessageError(include, "opinclude file '" + includestring + "' not found in the project path.");
@@ -737,7 +737,7 @@ public:
 			
 			//ok to proceed, process the include
 			//this should call some basic processing ONLY (preparse)
-			FileNode* newfile = include->IncludeFile();
+			FileNode* newfile = include->IncludeFile(includestring);
 			
 			//now we need to run the inclusion process on it...
 			//the rest of the processing should run on it

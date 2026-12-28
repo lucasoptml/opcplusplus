@@ -380,6 +380,7 @@ void opError::Print()
 void opError::Clear()
 {
 	Errors.Clear();
+	SetCurrentContext(Tokens_MAX, NULL);
 }
 
 // Truncates error names and adds '...' if necessary.

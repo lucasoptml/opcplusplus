@@ -15,7 +15,7 @@ using exceptions::opException;
 
 //hash pointer functor
 template<>
-struct opHashFunction<opNode*>
+struct opstl::opHashFunction<opNode*>
 {
 	static size_t Hash(const opNode* const t)
 	{

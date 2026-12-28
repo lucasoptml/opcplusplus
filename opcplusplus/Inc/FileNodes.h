@@ -144,7 +144,7 @@ private:
 	static FileNode* GetLoadedFile(const opString& filename);
 	
 	static void		 UnRegisterLoadedFiles();
-	static void      DeleteLoadedFiles();
+	static void      DeleteLoadedFiles(int first = 0);
 	
 	friend opDriver;
 	friend opMemoryTracker;

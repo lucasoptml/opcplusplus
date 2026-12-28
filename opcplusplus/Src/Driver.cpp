@@ -12,6 +12,9 @@
 ///****************************************************************
 
 #include "opCPP.h"
+#ifdef __linux__
+#include "DialectSession.h"
+#endif
 
 //
 // opDriver
@@ -34,9 +37,11 @@ void opDriver::Initialize()
 }
 
 // converts the input opCPP format to c++ format
-bool opDriver::Convert(const opParameters &p)
+bool opDriver::Convert(const opParameters &p, std::ostringstream* session)
 {
 	opMemoryTracker memorytracker;
+	opIncludePaths::Reset();
+	opIncludePaths::recording = session != nullptr;
 	
 	bool bResult = true;
 
@@ -117,7 +122,13 @@ bool opDriver::Convert(const opParameters &p)
 			}
 
 			if(p.NormalMode)
+			{
+				opIncludePaths::recording = false;
+				if (session) return SessionMode(p, *session);
 				bResult = NormalMode(p)?bResult:false;
+				if (bResult && opIncludePaths::trackMisses)
+					opIncludePaths::SaveMisses(p.GeneratedDirectory.GetString());
+			}
 
 			if(!bResult)
 				return false;
@@ -339,6 +350,48 @@ bool opDriver::FileExists(path file)
 	file = to_relative_path(normalize_path(file));
 	return find(OhFiles.begin(),  OhFiles.end(),  file) != OhFiles.end() 
 		|| find(DohFiles.begin(), DohFiles.end(), file) != DohFiles.end();
+}
+
+// The session has a fixed command line and working directory. Keep just the
+// validated dialect roots. Included nodes belong to their containing root.
+// Send a length, since user-controlled diagnostics may contain newlines.
+bool opDriver::Reply(std::ostringstream& log, const char* state, int status)
+{
+	const auto message = log.str();
+	log.str("");
+	log.clear();
+	return std::fprintf(stdout, "OPCPP/1 %s %d %zu\n", state, status, message.size()) > 0
+		&& std::fwrite(message.data(), 1, message.size(), stdout) == message.size()
+		&& std::fflush(stdout) == 0;
+}
+
+bool opDriver::SessionMode(const opParameters& p, std::ostringstream& log)
+{
+	const int roots = FileNode::FileTable.Size();
+	const auto dialectProbes = opIncludePaths::probes;
+	bool warm = false;
+	for (;;)
+	{
+		const bool ok = NormalMode(p);
+		opError::Clear();
+		FileNode::DeleteLoadedFiles(roots);
+		NumErrors = 0;
+		if (!Reply(log, warm ? "warm" : "cold", ok ? 0 : 1)) return true;
+
+		// EOF closes the session. No filenames or command lines are accepted
+		// over the pipe. A changed dialect needs a fresh set of registrations.
+		std::string request;
+		if (!std::getline(std::cin, request) || request != "check") return true;
+		opIncludePaths::probes = dialectProbes;
+		if (!opIncludePaths::DialectCurrent())
+		{
+			Reply(log, "stale", 2);
+			return true;
+		}
+		OhFiles.Clear();
+		if (!ValidateFiles(p)) return false;
+		warm = true;
+	}
 }
 
 // compiles all files
@@ -769,7 +822,7 @@ bool opDriver::ValidateDialectFiles(const opParameters& p)
 	{
 		path filepath = (*i).GetString();
 
-		if (exists(filepath))
+		if (opIncludePaths::Exists(filepath))
 		{
 			filepath = to_relative_path(normalize_path(filepath));
 			DohFiles.insert(filepath);
@@ -795,7 +848,7 @@ bool opDriver::ValidateDialectFiles(const opParameters& p)
 		{
 			path filepath = strip_trailing_slash(Dirs[d].GetString()) / to_relative_path((*i).GetString());
 
-			if (exists(filepath))
+			if (opIncludePaths::Exists(filepath))
 			{
 				filepath = to_relative_path(normalize_path(filepath));
 				DohFiles.insert(filepath);
@@ -938,6 +991,10 @@ bool opDriver::DialectModeFile(const opParameters& p, const path& filename)
 	}
 
 	//load the oh file, it will be tracked elsewhere
+#ifdef __linux__
+	DialectSession session(p, DohFiles.size() == 1);
+	session.TryReuse();
+#endif
 	DialectFileNode* filenode = FileNode::Load<DialectFileNode>(to_generic_string(filename),opScanner::SM_DialectMode);
 	
 	//filenode should be non-null even if there were errors
@@ -996,6 +1053,14 @@ bool opDriver::DialectModeFile(const opParameters& p, const path& filename)
 // 		return false;
 // 	}
 	
+#ifdef __linux__
+	// Snapshot only the parsed dialect. Each child rebuilds the script
+	// list and emits into its own generation directory.
+	if (session.SaveParsed()) {
+		OhFiles.Clear();
+		if (!ValidateFiles(p)) return false;
+	}
+#endif
 	opString spath = GetOutputPath(p,filename);
 	path oohpath  = (spath + ".ooh").GetString();
 	path ocpppath  = (spath + ".ocpp").GetString();

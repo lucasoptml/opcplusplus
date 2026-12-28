@@ -13,6 +13,27 @@
 
 #include "opCPP.h"
 
+bool DialectNodeBase::GetDescription(opString& description)
+{
+	if(opNode* parent = GetParent())
+	{
+		if(DialectStatementBase* statement = parent->ToDialectStatementBase())
+		{
+			if(DialectModifiersNode* modifiers = statement->GetModifiers())
+			{
+				if(DescriptionNode* mod = node_cast<DescriptionNode>(modifiers->GetModifier(G_DESCRIPTION)))
+				{
+					description = mod->GetDescription()->GetValue();
+					description.TrimQuotes();
+					return true;
+				}
+			}
+		}
+	}
+
+	return false;
+}
+
 // This is called for dialect files after post parsing is complete.
 bool DialectFileNode::PostOperations()
 {
@@ -858,25 +879,3 @@ void ModifierNodeBase::Validate()
 		opregex::Match("",pattern,this);
 	}
 }
-
-bool ModifierNodeBase::GetDescription(opString& description)
-{
-	if(opNode* parent = GetParent())
-	{
-		if(DialectStatementBase* statement = parent->ToDialectStatementBase())
-		{
-			if(DialectModifiersNode* modifiers = statement->GetModifiers())
-			{
-				if(DescriptionNode* mod = node_cast<DescriptionNode>(modifiers->GetModifier(G_DESCRIPTION)))
-				{
-					description = mod->GetDescription()->GetValue();
-					description.TrimQuotes();
-					return true;
-				}
-			}
-		}	
-	}
-
-	return false;
-}
-

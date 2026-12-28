@@ -166,6 +166,7 @@ namespace opcpp
 }
 
 //opclass Super typedef
+description("Declares a reflected class with runtime type information and field access. Super names the parent class. Use opclass or op class.")
 classprefix(op) category opclass
 {
 	location body

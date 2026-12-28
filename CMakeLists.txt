@@ -9,17 +9,26 @@ set(OPCPP_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/opcplusplus")
 
 set(OPCPP_SOURCES
     "${OPCPP_ROOT}/Inc/md5/md5.c"
-    "${OPCPP_ROOT}/Src/opCPPSource.cpp"
     "${OPCPP_ROOT}/Src/RegexSource.cpp"
 )
 
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    list(APPEND OPCPP_SOURCES "${OPCPP_ROOT}/Src/LinuxUnity.cpp")
+else()
+    list(APPEND OPCPP_SOURCES "${OPCPP_ROOT}/Src/opCPPSource.cpp")
+endif()
+
 if(WIN32)
     list(APPEND OPCPP_SOURCES "${OPCPP_ROOT}/Src/WindowsSource.cpp")
-else()
+elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
     list(APPEND OPCPP_SOURCES "${OPCPP_ROOT}/Src/LinuxSource.cpp")
 endif()
 
 add_executable(opcplusplus ${OPCPP_SOURCES})
+
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    target_compile_options(opcplusplus PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fpermissive>)
+endif()
 
 target_include_directories(opcplusplus PRIVATE
     "${OPCPP_ROOT}/Inc"

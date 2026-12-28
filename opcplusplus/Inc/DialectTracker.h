@@ -173,10 +173,10 @@ struct DialectNoteBase : DialectSetting
 	
 	void ValidateArguments(DialectNote& note);
 	
-	virtual void PrintXml(opXmlStream& stream) = NULL;
+	virtual void PrintXml(opXmlStream& stream) = 0;
 
 	virtual void BuildValidArguments(vector<opString>& arguments);
-	virtual void RegisterNote(NoteDefinitionNode* notenode) = NULL;
+	virtual void RegisterNote(NoteDefinitionNode* notenode) = 0;
 
 	//get a modifier's description
 	virtual bool GetModifierDescription(const opString& name, opString& description);
@@ -226,10 +226,10 @@ struct DialectExpressionMap : public DialectNoteBase
 
 	bool ValidateExpressions();
 
-	virtual bool HasValueModifier(const opString& name) = NULL;
-	virtual bool HasBasicModifier(const opString& name) = NULL;
+	virtual bool HasValueModifier(const opString& name) = 0;
+	virtual bool HasBasicModifier(const opString& name) = 0;
 
-	virtual void GetModifiers(opArray<opString>& modifiers) = NULL;
+	virtual void GetModifiers(opArray<opString>& modifiers) = 0;
 	
 private:
 	opArray<DialectMapExpression> Expressions;
@@ -585,7 +585,7 @@ struct DialectLocationBase : DialectSetting
 	
 	bool SetId(const opString& locstring);
 	
-	virtual DialectNote* RegisterNote(NoteNode* node) = NULL;
+	virtual DialectNote* RegisterNote(NoteNode* node) = 0;
 
 	/*=== ordered note stuff.. ===*/
 
@@ -695,14 +695,14 @@ struct DialectTypeBase : DialectSetting
 
 	bool ValidateNote(DialectNote& note);
 
-	virtual void RegisterNote(NoteDefinitionNode* notenode) = NULL;
+	virtual void RegisterNote(NoteDefinitionNode* notenode) = 0;
 	
 protected:
 	
 	NoteDefinitionNode* GenerateDefaultNote(opString category, opString tag);
 	
-	virtual bool ValidateSpecialNotes() = NULL;
-	virtual opNode* GetTypeNode() = NULL;
+	virtual bool ValidateSpecialNotes() = 0;
+	virtual opNode* GetTypeNode() = 0;
 	
 	opArray<DialectDisallow*> Disallows;
 };

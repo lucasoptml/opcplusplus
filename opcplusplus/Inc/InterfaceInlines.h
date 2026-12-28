@@ -1833,7 +1833,7 @@ inline void References<Parent>::FindReferences()
 {
 	LOOP_START(G_REFERENCE)
 	{
-		if (!this->IgnoreUntil<T_AMPERSAND, T_AND>())
+		if (!this->template IgnoreUntil<T_AMPERSAND, T_AND>())
 		{
 			done = true;
 		}

@@ -54,15 +54,15 @@ void FileNode::UnRegisterLoadedFiles()
 	}
 }
 
-void FileNode::DeleteLoadedFiles()
+void FileNode::DeleteLoadedFiles(int first)
 {
-	for(int i = 0; i < FileTable.Size(); i++)
+	for(int i = first; i < FileTable.Size(); i++)
 	{
 		if(FileTable[i])
 			delete FileTable[i];
 	}
 
-	FileTable.clear();
+	FileTable.Resize(first);
 }
 
 //
@@ -74,7 +74,7 @@ path FindIncludedFile(const path& filepath)
 	const opParameters& p = opParameters::Get();
 	
 	//if this exists, use it
-	if(exists(filepath))
+	if(opIncludePaths::Exists(filepath))
 		return filepath;
 	
 	typedef vector<opString>::const_iterator dequeit;
@@ -85,7 +85,7 @@ path FindIncludedFile(const path& filepath)
 	{
 		path combined = strip_trailing_slash((*it).GetString()) / filepath;
 		
-		if(exists(combined))
+		if(opIncludePaths::Exists(combined))
 			return combined;
 	}
 
@@ -94,7 +94,7 @@ path FindIncludedFile(const path& filepath)
 	{
 		path combined = strip_trailing_slash((*it).GetString()) / filepath;
 
-		if(exists(combined))
+		if(opIncludePaths::Exists(combined))
 			return combined;
 	}
 
@@ -103,32 +103,18 @@ path FindIncludedFile(const path& filepath)
 
 opString OPIncludeNode::GetFullFileString()
 {
-	opString filestring = GetFileString();
+	if (!resolvedName.IsEmpty())
+		return resolvedName;
 
-	path filepath = filestring.GetString();
-
-	//attempt to use the current file path
-	path currentpath = GetFile()->GetInputName().GetString();
-	currentpath = FindIncludedFile(currentpath);
-	currentpath = currentpath.parent_path();
-
-	path currentcombined = currentpath / filepath;
-	if(exists(currentcombined))
-	{
-		filepath = currentcombined;
-	}
-	else
-	{
-		filepath = FindIncludedFile(filepath);
-	}
-
-	return to_generic_string(filepath);
+	// The including file has already been opened under this name.
+	const path file = GetFileString().GetString();
+	const path local = path(GetFile()->GetInputName().GetString()).parent_path() / file;
+	resolvedName = to_generic_string(opIncludePaths::Exists(local) ? local : FindIncludedFile(file));
+	return resolvedName;
 }
 
-FileNode* OPIncludeNode::IncludeFile()
+FileNode* OPIncludeNode::IncludeFile(const opString& actualfile)
 {
-	opString actualfile = GetFullFileString();
-	
 	//add this file to the dependency list
 	RegisterDependency(actualfile);
 	
@@ -155,40 +141,6 @@ FileNode* OPIncludeNode::IncludeFile()
 	AppendNode(included);
 	
 	return IncludedFile;
-
-	//TODO: figure out how erroring works for this...
-	//		I dont think we should be tracking 'types' of errors in here though (or in filenode even)
-
-// 	validpath = filepath;
-// 	
-// 	//pre-pend generated path, append .ooh
-// 	generatedpath = path(opParameters::Get().GeneratedDirectory.GetString()) / (validpath.string() + ".ooh");
-// 	
-// 	//nice error printout
-// 	if(IncludedFile->AnyErrors())
-// 	{
-// 		//TODO: this should really be handled by post-message contexts set by objects
-// 		if(IncludedFile->FileNotFoundError())
-// 			opError::MessageError(this,opString("opinclude file not found (\"") + filestring + "\")", false);
-// 		else if(IncludedFile->ScanError())
-// 			opError::MessageError(this,"opinclude file scanner error", false);
-// 		else if(IncludedFile->ParseError())
-// 			opError::MessageError(this,"opinclude file parser error", false);
-// 		else if(IncludedFile->LoopError())
-// 			opError::MessageError(this, "opinclude file parser find error", false);
-// 		
-// 		//NOTE: has to be a better way to pass errors around...
-// 		GetFile()->MergeErrors(IncludedFile);
-// 		
-// 		//opinclude errors are always fatal!
-// 		opException::ThrowFatalException();
-// 	}
-// 	
-// 	//preparse the file (so we grab the opmacros)
-// 	//TODO: better would be to use a cached tracker and
-// 	//		grab the data from it
-// 	IncludedFile->PreProcess();
-	
 }
 
 void OPIncludeNode::RegisterDependency(const opString& filename)

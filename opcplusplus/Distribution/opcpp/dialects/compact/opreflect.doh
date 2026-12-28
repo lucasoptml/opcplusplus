@@ -26,6 +26,7 @@ opmacro add_opreflect(category_name)
 {
 	category category_name
 	{
+		description("Sets the field name used by reflection without changing its C++ identifier. Pass the name as a string literal.")
 		datamodifier opreflect();
 
 		location sourceheading
