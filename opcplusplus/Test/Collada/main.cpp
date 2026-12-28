@@ -18,6 +18,26 @@
 #include "Generated.ocppindex"
 #include "mapped_checks.hpp"
 
+#ifdef OPCPP_EXPECT_PATHS
+// Fail the experiment if an out-of-order root silently disabled a feature.
+constexpr int active_paths = 0
+#ifdef OPCPP_DIRECT_FAST_JSON
+    | 1
+#endif
+#ifdef OPCPP_DIRECT_FAST_XML
+    | 2
+#endif
+#ifdef OPCPP_FAST_JSON_ARRAYS
+    | 4
+#endif
+    ;
+static_assert(active_paths == OPCPP_EXPECT_PATHS);
+#ifdef OPCPP_DIRECT_FAST_JSON
+static_assert(opcpp::direct::fast_fields<dae::Element>::count == 8);
+static_assert(opcpp::direct::fast_fields<dae::Attributes>::count == 9);
+#endif
+#endif
+
 namespace {
 using Clock = std::chrono::steady_clock;
 using dae::Element;

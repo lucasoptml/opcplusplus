@@ -18,6 +18,10 @@ Each run imports the original input into a fresh owned tree. Export and import t
 
 COLLADA uses tag names, optional attributes and whitespace-separated arrays. The XML adapter uses the visitor's bundled TinyXML-2, Direct descriptors for common attributes, the XML escaping helpers, and batched numeric conversion. It produces a DAE, distinct from a generic XML dump of the C++ fields. The tree retains explicit default attributes and extra attributes. It decodes `float_array`, `int_array`, `p`, `v` and `vcount`. It validates numeric array and triangle counts. It skips layout, comments and processing instructions, rejects mixed element/text content and does not implement complete XSD validation or scene resolution.
 
+## Optional archive layers
+
+See [the whole-painting comparison](FAST_FIELDS.md) for the ordered `-doh` list, the equivalent project wrapper, and the measured runtime and code size of generated field access and batched JSON vectors. Run [compare_fields.py](compare_fields.py) to repeat the six-way test on a single file.
+
 ## Local baseline
 
 Windows x64 MSVC 2022 `/O2`, five iterations per asset, medians in ms. Sizes are decimal MB. Import in the XML column uses the original DAE. Exported XML is independently imported and compared in every run.
