@@ -50,6 +50,7 @@ DialectCategory::DialectCategory(const opString& name, CategoryNode* node)
 	IdentifierNote.ForceHidden();
 	ParentNote.SetParent(this);
 	NoParentNote.SetParent(this);
+	MemberTypeNote.SetParent(this);
 	PrefixNote.SetParent(this);
 	PostfixNote.SetParent(this);
 	DefaultNote.SetParent(this);
@@ -453,6 +454,11 @@ bool DialectCategory::RegisterSpecialNote(NoteDefinitionNode* node, const opStri
 	else if(ParentNote.GetName() == locationname)
 	{
 		ParentNote.RegisterNote(node);
+		return true;
+	}
+	else if(MemberTypeNote.GetName() == locationname)
+	{
+		MemberTypeNote.RegisterNote(node);
 		return true;
 	}
 	else if(NoParentNote.GetName() == locationname)
@@ -1233,6 +1239,18 @@ void DialectNote::BuildValidArguments(vector<opString>& arguments)
 	//NOTE: probably more arguments could be added,
 	//		need to figure out expansion before going 
 	//		argument crazy though.
+}
+
+void DialectMemberTypeNote::BuildValidArguments(vector<opString>& arguments)
+{
+	arguments.push_back("data_type");
+	opArray<opString> names;
+	GetCategory()->GetDataModifiers(names);
+	for(int i = 0; i < names.Size(); ++i)
+	{
+		const opString& name = names[i];
+		arguments.push_back(name.EndsWith("()") ? name.RLeft(2) : name);
+	}
 }
 
 void DialectNoParentNote::BuildValidArguments(vector<opString>& arguments)

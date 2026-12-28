@@ -291,6 +291,13 @@ private:
 	bool bForceHidden;
 };
 
+// Optional category note for the C++ type of an instance field.
+struct DialectMemberTypeNote : public DialectNote
+{
+	DialectMemberTypeNote() : DialectNote("membertype", NULL) {}
+	void BuildValidArguments(vector<opString>& arguments) override;
+};
+
 //
 // DialectNoParentNote
 //
@@ -763,6 +770,7 @@ struct DialectCategory : public DialectTypeBase
 	/**** get ****/
 	DialectNote& GetIdentifierNote() { return IdentifierNote; }
 	DialectNote& GetParentNote()	 { return ParentNote; }
+	DialectNote& GetMemberTypeNote() { return MemberTypeNote; }
 	DialectNote& GetNoParentNote()	 { return NoParentNote; }
 	DialectNote& GetPrefixNote()	 { return PrefixNote; }
 	DialectNote& GetPostfixNote()	 { return PostfixNote; }
@@ -809,6 +817,7 @@ private:
 	DialectNote			IdentifierNote;
 	DialectNote			ParentNote;
 	DialectNoParentNote NoParentNote;
+	DialectMemberTypeNote MemberTypeNote;
 	DialectNote			PrefixNote;
 	DialectNote			PostfixNote;
 	DialectNote			DefaultNote;
