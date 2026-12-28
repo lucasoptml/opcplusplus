@@ -1,0 +1,37 @@
+#include <string>
+#include <vector>
+#include <map>
+#include <array>
+namespace sample {
+openum State { Red = 1, Green = 2 };
+SoA opstruct Particle {
+    opreflect("px") float x = 0;
+    int id = 0;
+    bool live = false;
+    transient int cached = 0;
+};
+opclass Entry {
+public:
+    int base_id = 0;
+};
+opclass NamedEntry : public Entry {
+public:
+    std::string label;
+};
+opclass Record {
+public:
+    int count = 0;
+    double weight = 0;
+    bool valid = false;
+    std::string name;
+    std::vector<int> numbers;
+    std::vector<std::string> labels;
+    sample::Particle child;
+    sample::State color;
+    sample::Label title;
+    sample::IDs ids;
+    transient int scratch = 7;
+    native int hidden = 8;
+    opreflect("wire") int original = 0;
+};
+}

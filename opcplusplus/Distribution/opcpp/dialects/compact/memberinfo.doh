@@ -4541,7 +4541,7 @@ namespace opcpp
 				selector<T>::type
 				(
 					field,
-					opcpp::metafunction::wraptype<T>::type(value)
+					typename opcpp::metafunction::wraptype<T>::type(value)
 				);
 		}
 

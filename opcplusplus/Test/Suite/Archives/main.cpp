@@ -1,0 +1,190 @@
+#include <algorithm>
+#include <stdexcept>
+#include <iostream>
+#include <sstream>
+#include <cmath>
+#include <cstring>
+#include <chrono>
+#include "Generated.oohindex"
+#define OPCPP_TINYXML_SOURCE
+#include "Generated.ocppindex"
+
+#define CHECK(expr) do { if (!(expr)) { std::cerr << "Failed line " << __LINE__ << "  " << #expr << '\n'; return 1; } } while (0)
+
+using namespace opcpp::json;
+using namespace opcpp::visitors;
+using namespace sample;
+
+int main(int argc, char** argv)
+{
+    int scalar = 0;
+    CHECK(load_json("42", scalar) && scalar == 42);
+    CHECK(!load_json("42 2", scalar));
+    std::string decoded;
+    CHECK(load_json("\"test\"",decoded) && decoded == "test");
+    CHECK(save_json(decoded, json_write_options{}) == "\"test\"");
+    enum class Code : unsigned char { First = 1 };
+    Code code{};
+    CHECK(load_json("1", code) && code == Code::First && !load_json("256", code));
+    std::optional<int> optional;
+    CHECK(load_json("7", optional) && optional == 7);
+    CHECK(load_json("null", optional) && !optional);
+    Label label;
+    CHECK(load_json("\"wrapper\"", label) && label.text == "wrapper");
+    auto entry = std::make_unique<NamedEntry>();
+    entry->base_id = 42;
+    entry->label = "derived";
+    std::unique_ptr<Entry> base = std::move(entry), restored_base;
+    CHECK(load_json(save_json(base), restored_base) && restored_base && restored_base->base_id == 42);
+    auto* named = opcpp::casting::class_cast<NamedEntry>(restored_base.get());
+    CHECK(named && named->label == "derived");
+    CHECK(!load_json(R"({"$type":"NamedEntry","base_id":"oops"})",restored_base));
+    CHECK(restored_base.get() == named);
+    CHECK(load_json("null",restored_base) && !restored_base);
+    Record a;
+    a.title.text = "custom";
+    a.ids.values = {3, 6, 9};
+    a.count = -871;
+    a.name = "<hello> \"&'\n\r\t UTF-8 \xc3\xa9";
+    a.labels = {"first", "", " ", "a&b"};
+    a.numbers = {1, 2, -3};
+    a.weight = 2.123456789123456;
+    a.child.x = 1.25f;
+    a.child.id = 51;
+    a.child.live = true;
+    a.original = 66;
+    a.valid = true;
+    a.scratch = 42;
+    a.hidden = 43;
+    a.color = State::Green;
+    auto matches = [&](const Record& b) {
+        return b.title.text == "custom" && b.ids.values == a.ids.values && b.count == a.count && b.numbers == a.numbers && b.labels == a.labels &&
+            b.valid && b.child.x == a.child.x && b.child.id == 51 && b.child.live &&
+            b.name == a.name && b.weight == a.weight && b.color == State::Green &&
+            b.scratch == 7 && b.hidden == 8 && b.original == 66;
+    };
+    auto data = save_json(a);
+    CHECK(data.find("\"wire\":66") != std::string::npos);
+    CHECK(data.find("scratch") == std::string::npos && data.find("hidden") == std::string::npos);
+    CHECK(data.find("\"Green\"") != std::string::npos);
+    Record b;
+    CHECK(load_json(data,b) && matches(b));
+    json_write_options pretty;
+    pretty.pretty = true;
+    pretty.enum_as_string = false;
+    std::string formatted = save_json(a, pretty);
+    CHECK(formatted.find('\n') != std::string::npos && formatted.find("\"color\": 2") != std::string::npos);
+    std::istringstream stream(formatted);
+    json_load_archiver loader(stream);
+    Record c;
+    CHECK(loader.load(c) && matches(c));
+    std::string reordered = R"({"wire":23,"extra":[{},[1,2]],"name":"copy","count":2,"scratch":1})";
+    CHECK(load_json(reordered,b) && b.count == 2 && b.original == 23 && b.name == "copy" && b.scratch == 7);
+    json_read_options strict;
+    strict.allow_unknown_fields = false;
+    CHECK(!load_json(reordered,b,strict));
+    CHECK(!load_json(std::string("{\"count\":\"oops\"}"),b));
+    CHECK(!load_json(std::string("{\"count\":2147483648}"),b));
+    CHECK(!load_json(std::string("{\"count\":2"),b));
+    CHECK(!load_json(std::string("{} {}"),b));
+    std::map<std::string,int> dictionary = {{"<key>", 42}}, copy;
+    CHECK(load_json(save_json(dictionary),copy) && copy == dictionary);
+    Particle::SoA particles, restored;
+    particles.push_back(a.child);
+    a.child.id = 52;
+    a.child.live = false;
+    particles.push_back(a.child);
+    auto columns = save_json(particles);
+    auto rows = save_json_rows(particles);
+    CHECK(columns.find("\"px\"") != std::string::npos && columns.find("cached") == std::string::npos);
+    CHECK(columns[0] == '{' && rows[0] == '[');
+    CHECK(load_json(columns,restored) && restored.size() == 2 && restored.id[1] == 52 && restored.live[0]);
+    CHECK(load_json(rows,restored) && restored.size() == 2 && !restored.live[1]);
+    CHECK(!load_json(std::string(R"({"px":[0,1],"id":[1]})"),restored));
+    CHECK(restored.size() == 2 && restored.id[1] == 52);
+    a.child.id = 51;
+    a.child.live = true;
+    std::stringstream xml;
+    { xml_save_archiver save(xml, "Record"); save.save(a); }
+    auto text = xml.str();
+    CHECK(text.find("&lt;hello&gt;") != std::string::npos && text.find("scratch") == std::string::npos);
+    Record d;
+    xml_load_archiver reader(xml, "Record");
+    CHECK(!reader.Error() && reader.load(d) && matches(d));
+    const char* source = "<Record count=\"32\" valid=\"true\"><name/><weight> -4.3 </weight></Record>";
+    xml_load_archiver attrs(source, std::strlen(source), "Record");
+    d.name = "erase";
+    CHECK(attrs.load(d) && d.count == 32 && d.valid && d.name.empty() && d.weight == -4.3);
+    xml_load_archiver wrong(text.data(), text.size(), "Wrong");
+    CHECK(wrong.Error() && !wrong.load(d));
+    for (const std::string invalid : {"", "<Record>", "<Record></oops>", "<Record/><Record/>",
+            "<Record><count>+-3</count></Record>",
+            "<Record><count>2oops</count></Record>", "<Record count=\"1234567891234567\"/>"}) {
+        xml_load_archiver broken(invalid.data(),invalid.size(),"Record");
+        CHECK(!broken.load(d) && broken.Error() && *broken.ErrorDescription());
+    }
+    std::stringstream tagged;
+    { xml_save_archiver save(tagged, "Tagged"); save.save(a.child, "particle"); }
+    xml_load_archiver read_tagged(tagged, "Tagged");
+    Particle particle;
+    CHECK(read_tagged.load(particle, "particle") && particle.id == 51);
+    std::cout << "Archive round trip OK\n";
+
+    if (argc > 1 && std::strcmp(argv[1], "--benchmark") == 0)
+    {
+        using clock = std::chrono::steady_clock;
+        constexpr int n = 10000;
+        Particle::SoA items;
+        std::vector<Particle> list;
+        for (int i = 0; i < n; ++i) {
+            Particle p;
+            p.x = i * 0.25f;
+            p.id = i;
+            p.live = i % 2 == 0;
+            items.push_back(p);
+            list.push_back(p);
+        }
+        auto measure = [](const char* stage, auto operation) {
+            constexpr int runs = 7;
+            double ms[runs];
+            size_t bytes = 0;
+            for (int i = 0; i < runs; ++i) {
+                const auto start = clock::now();
+                bytes = operation();
+                ms[i] = std::chrono::duration<double, std::milli>(clock::now() - start).count();
+            }
+            std::sort(ms, ms + runs);
+            std::cout << stage << "  " << bytes << " bytes  " << ms[runs/2] << " ms  "
+                      << bytes / (1000.0 * ms[runs/2]) << " MB/s\n";
+        };
+        auto json_benchmark = [&](auto& input, auto& output, const char* save, const char* load) {
+            std::string data;
+            measure(save, [&] { data.clear(); save_json(data, input); return data.size(); });
+            simdjson::padded_string padded(data);
+            simdjson::ondemand::parser parser;
+            measure(load, [&] {
+                if (!load_json(parser, padded, output)) throw std::runtime_error("JSON benchmark load failed");
+                return data.size();
+            });
+        };
+        std::vector<Particle> out;
+        json_benchmark(list, out, "JSON rows save", "JSON rows load");
+        CHECK(out.size() == n && out.back().id == n - 1);
+        json_benchmark(items, restored, "JSON columns save", "JSON columns load");
+        CHECK(restored.size() == n && restored.id[n-1] == n-1);
+        std::string buffer;
+        measure("XML rows save", [&] {
+            std::ostringstream stream;
+            { xml_save_archiver save(stream, "Particles"); save.save(list, "p"); }
+            buffer = stream.str();
+            return buffer.size();
+        });
+        measure("XML rows load", [&] {
+            xml_load_archiver load(buffer.data(), buffer.size(), "Particles");
+            if (!load.load(out, "p")) throw std::runtime_error(load.ErrorDescription());
+            return buffer.size();
+        });
+        CHECK(out.size() == n && out.back().id == n - 1 && out.back().x == list.back().x);
+    }
+    return 0;
+}

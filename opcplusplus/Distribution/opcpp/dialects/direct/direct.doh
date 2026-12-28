@@ -535,10 +535,11 @@ code heading
 
 				~write_sink()
 				{
-					flush();
+					if (scratch_used > 0u) OPCPP_UNLIKELY
+						flush();
 				}
 
-				OPCPP_COLD OPCPP_NOINLINE void flush()
+				OPCPP_NOINLINE void flush()
 				{
 					if (scratch_used > 0u && write_fn)
 					{
@@ -547,7 +548,7 @@ code heading
 					}
 				}
 
-				OPCPP_COLD OPCPP_NOINLINE void write_bytes_slow(const void* src, size_t n)
+				OPCPP_NOINLINE void write_bytes_slow(const void* src, size_t n)
 				{
 					if (flat_buf)
 					{
@@ -1147,7 +1148,7 @@ code heading
 			class fallback_save_visitor : public ::opcpp::base::visitor_base
 			{
 			public:
-				OPCPP_COLD explicit fallback_save_visitor(archive_write_ctx& in_ctx, bool in_check_transient = true)
+				explicit fallback_save_visitor(archive_write_ctx& in_ctx, bool in_check_transient = true)
 					: ctx(in_ctx), check_transient(in_check_transient)
 				{}
 
@@ -1475,7 +1476,7 @@ code heading
 			class fallback_load_visitor : public ::opcpp::base::visitor_base
 			{
 			public:
-				OPCPP_COLD explicit fallback_load_visitor(archive_read_ctx& in_ctx, bool in_check_transient = true)
+				explicit fallback_load_visitor(archive_read_ctx& in_ctx, bool in_check_transient = true)
 					: ctx(in_ctx), check_transient(in_check_transient)
 				{}
 
