@@ -125,8 +125,282 @@ void ModifiersBase::BuildValueModifiers(vector<ValuedModifierNode*>& modifierlis
 /// ModifiersNode
 ///
 
+namespace
+{
+	struct ParsedOpCppAttrItem
+	{
+		bool            isOpCpp;
+		opString        name;
+		TerminalNode*   nameTok;
+		ParenBlockNode* args;
+		vector<opNode*> rawNodes;
+		bool            consumed;
+		ParsedOpCppAttrItem() : isOpCpp(false), nameTok(NULL), args(NULL), consumed(false) {}
+	};
+
+	static bool ParseOpCppAttributeItems(BracketBlockNode* inner, bool& outHasUsingPrefix, vector<ParsedOpCppAttrItem>& outItems)
+	{
+		outHasUsingPrefix = false;
+		outItems.clear();
+		if (!inner)
+			return false;
+
+		vector<opNode*> nonWs;
+		for (opNode::iterator it = inner->GetBegin(); it != inner->GetEnd(); ++it)
+		{
+			if (it->IsWhitespace() || it->IsComment())
+				continue;
+			nonWs.push_back(*it);
+		}
+		if (nonWs.empty())
+			return false;
+
+		size_t start = 0;
+		if (nonWs.size() >= 3 && nonWs[0]->GetId() == T_USING && nonWs[2]->GetId() == T_COLON)
+		{
+			TerminalNode* nsTok = node_cast<TerminalNode>(nonWs[1]);
+			if (nsTok && nsTok->GetId() == T_ID && nsTok->GetValue() == "opcpp")
+			{
+				outHasUsingPrefix = true;
+				start = 3;
+			}
+		}
+
+		size_t idx = start;
+		while (idx < nonWs.size())
+		{
+			ParsedOpCppAttrItem item;
+			while (idx < nonWs.size() && nonWs[idx]->GetId() != T_COMMA)
+			{
+				item.rawNodes.push_back(nonWs[idx]);
+				++idx;
+			}
+			if (idx < nonWs.size() && nonWs[idx]->GetId() == T_COMMA)
+				++idx;
+			if (item.rawNodes.empty())
+				continue;
+
+			size_t k = 0;
+			bool matchedNs = outHasUsingPrefix;
+			if (!matchedNs && item.rawNodes.size() >= 3)
+			{
+				TerminalNode* nsTok = node_cast<TerminalNode>(item.rawNodes[0]);
+				if (nsTok && nsTok->GetId() == T_ID && nsTok->GetValue() == "opcpp"
+				&&  item.rawNodes[1]->GetId() == T_SCOPE_RESOLUTION)
+				{
+					matchedNs = true;
+					k = 2;
+				}
+			}
+
+			if (matchedNs && k < item.rawNodes.size())
+			{
+				TerminalNode* nameTok = node_cast<TerminalNode>(item.rawNodes[k]);
+				if (nameTok && (nameTok->GetId() == T_ID || nameTok->GetId() == T_MODIFIER || nameTok->GetId() == T_UNINLINE))
+				{
+					if (k + 1 == item.rawNodes.size())
+					{
+						item.isOpCpp = true;
+						item.name = nameTok->GetValue();
+						item.nameTok = nameTok;
+					}
+					else if (k + 2 == item.rawNodes.size() && item.rawNodes[k + 1]->GetId() == G_PAREN_BLOCK)
+					{
+						item.isOpCpp = true;
+						item.name = nameTok->GetValue();
+						item.nameTok = nameTok;
+						item.args = node_cast<ParenBlockNode>(item.rawNodes[k + 1]);
+					}
+				}
+			}
+
+			outItems.push_back(item);
+		}
+		return !outItems.empty();
+	}
+
+	static void RebuildRemainingAttrInner(CXXAttributeNode* attr, bool hadUsingPrefix, const vector<ParsedOpCppAttrItem>& items)
+	{
+		stacked<BracketBlockNode> newInner = NEWNODE(BracketBlockNode);
+		newInner->CopyBasics(attr->GetInner());
+		if (hadUsingPrefix)
+		{
+			newInner->AppendTerminalNode("using", T_USING);
+			newInner->AppendTerminalNode(" ", T_WHITESPACE);
+			newInner->AppendTerminalNode("opcpp", T_ID);
+			newInner->AppendTerminalNode(":", T_COLON);
+			newInner->AppendTerminalNode(" ", T_WHITESPACE);
+		}
+		bool first = true;
+		for (size_t i = 0; i < items.size(); ++i)
+		{
+			if (items[i].consumed)
+				continue;
+			if (!first)
+			{
+				newInner->AppendTerminalNode(",", T_COMMA);
+				newInner->AppendTerminalNode(" ", T_WHITESPACE);
+			}
+			first = false;
+			for (size_t j = 0; j < items[i].rawNodes.size(); ++j)
+			{
+				stacked<opNode> cloned = items[i].rawNodes[j]->CloneGeneric();
+				newInner->AppendNode(cloned);
+			}
+		}
+		BracketBlockNode* oldInner = attr->GetInner();
+		attr->SetInner(*newInner);
+		attr->AppendNode(newInner);
+		if (oldInner)
+			attr->DeleteNode(oldInner);
+	}
+}
+
+bool ModifiersNode::ExtractOpCppCategoryAttribute(CXXAttributeNode* attr, DialectCategory* catSettings, ModifiersNode* catMods)
+{
+	if (!attr || !catSettings || !catMods || !attr->GetInner())
+		return false;
+
+	bool hadUsing = false;
+	vector<ParsedOpCppAttrItem> items;
+	if (!ParseOpCppAttributeItems(attr->GetInner(), hadUsing, items))
+		return false;
+
+	int consumedCount = 0;
+	for (size_t i = 0; i < items.size(); ++i)
+	{
+		ParsedOpCppAttrItem& item = items[i];
+		if (!item.isOpCpp)
+			continue;
+
+		if (!item.args && catSettings->FindCategoryModifier(item.name))
+		{
+			if (!catMods->HasModifier(item.name))
+			{
+				stacked<TerminalNode> tok = NEWNODE(TerminalNode(item.name, T_ID, item.nameTok->GetLine(), item.nameTok->GetFile()));
+				catMods->AddModifier(*tok);
+				catMods->AppendNode(tok);
+			}
+			item.consumed = true;
+			++consumedCount;
+		}
+		else if (item.args && catSettings->FindValueCategoryModifier(item.name))
+		{
+			stacked<ValuedModifierNode> vmod = NEWNODE(ValuedModifierNode);
+			vmod->CopyBasics(item.nameTok);
+			stacked<TerminalNode> mtok = NEWNODE(TerminalNode(item.name, T_MODIFIER, item.nameTok->GetLine(), item.nameTok->GetFile()));
+			vmod->SetModifier(*mtok);
+			vmod->AppendNode(mtok);
+			stacked<ParenBlockNode> parenClone = item.args->Clone();
+			stacked<ValuedModifierArgumentNode> argNode = catMods->Transform<ValuedModifierArgumentNode>(parenClone);
+			vmod->SetArguments(*argNode);
+			vmod->AppendNode(argNode);
+			catMods->AddModifier(*vmod);
+			catMods->AppendNode(vmod);
+			item.consumed = true;
+			++consumedCount;
+		}
+	}
+
+	if (consumedCount == 0)
+		return false;
+	if (consumedCount == (int)items.size())
+		return true;
+	RebuildRemainingAttrInner(attr, hadUsing, items);
+	return false;
+}
+
+void ModifiersNode::ExtractOpCppAttributes(bool bIsData)
+{
+	OPObjectNode* parentObj = FindParent<OPObjectNode>();
+	if (!parentObj)
+		return;
+	DialectCategory* category = parentObj->GetCategorySettings();
+	if (!category)
+		return;
+
+	vector<CXXAttributeNode*> attrNodes;
+	for (iterator it = GetBegin(); it != GetEnd(); ++it)
+	{
+		if (CXXAttributeNode* attr = node_cast<CXXAttributeNode>(*it))
+			attrNodes.push_back(attr);
+	}
+
+	for (size_t a = 0; a < attrNodes.size(); ++a)
+	{
+		CXXAttributeNode* attr = attrNodes[a];
+		bool hadUsing = false;
+		vector<ParsedOpCppAttrItem> items;
+		if (!ParseOpCppAttributeItems(attr->GetInner(), hadUsing, items))
+			continue;
+
+		int consumedCount = 0;
+		for (size_t i = 0; i < items.size(); ++i)
+		{
+			ParsedOpCppAttrItem& item = items[i];
+			if (!item.isOpCpp)
+				continue;
+
+			if (!item.args)
+			{
+				if (!bIsData && item.name == "uninline")
+				{
+					if (!HasModifier(T_UNINLINE))
+					{
+						stacked<TerminalNode> tok = NEWNODE(TerminalNode("uninline", T_UNINLINE, item.nameTok->GetLine(), item.nameTok->GetFile()));
+						AddModifier(*tok);
+						AppendNode(tok);
+					}
+					item.consumed = true;
+					++consumedCount;
+				}
+				else if ((bIsData && category->FindDataModifier(item.name))
+				||       (!bIsData && category->FindFunctionModifier(item.name)))
+				{
+					if (!HasModifier(item.name))
+					{
+						stacked<TerminalNode> tok = NEWNODE(TerminalNode(item.name, T_MODIFIER, item.nameTok->GetLine(), item.nameTok->GetFile()));
+						AddModifier(*tok);
+						AppendNode(tok);
+					}
+					item.consumed = true;
+					++consumedCount;
+				}
+			}
+			else
+			{
+				if ((bIsData && category->FindValueDataModifier(item.name))
+				||  (!bIsData && category->FindValueFunctionModifier(item.name)))
+				{
+					stacked<ValuedModifierNode> vmod = NEWNODE(ValuedModifierNode);
+					vmod->CopyBasics(item.nameTok);
+					stacked<TerminalNode> mtok = NEWNODE(TerminalNode(item.name, T_MODIFIER, item.nameTok->GetLine(), item.nameTok->GetFile()));
+					vmod->SetModifier(*mtok);
+					vmod->AppendNode(mtok);
+					stacked<ParenBlockNode> parenClone = item.args->Clone();
+					stacked<ValuedModifierArgumentNode> argNode = opNode::Transform<ValuedModifierArgumentNode>(parenClone);
+					vmod->SetArguments(*argNode);
+					vmod->AppendNode(argNode);
+					AddModifier(*vmod);
+					AppendNode(vmod);
+					item.consumed = true;
+					++consumedCount;
+				}
+			}
+		}
+
+		if (consumedCount == 0)
+			continue;
+		if (consumedCount == (int)items.size())
+			DeleteNode(attr);
+		else
+			RebuildRemainingAttrInner(attr, hadUsing, items);
+	}
+}
+
 void ModifiersNode::CheckDataModifiers()
 {
+	ExtractOpCppAttributes(true);
 	ResetPosition();
 
 	while(GetPosition() != GetEnd())
@@ -188,6 +462,7 @@ void ModifiersNode::CheckDataModifiers()
 
 void ModifiersNode::CheckFunctionModifiers()
 {
+	ExtractOpCppAttributes(false);
 	ResetPosition();
 
 	while(GetPosition() != GetEnd())

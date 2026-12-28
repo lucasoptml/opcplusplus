@@ -2917,6 +2917,61 @@ public:
 
 	opString ErrorName() { return "[[attribute]]"; }
 
+	// Returns true if this attribute block uses the `opcpp::` namespace
+	// (either `[[opcpp::...]]` or `[[using opcpp: ...]]`).
+	bool IsOpCppAttribute() const
+	{
+		return Inner ? IsOpCppInnerBlock(Inner) : false;
+	}
+
+	static bool IsOpCppInnerBlock(BracketBlockNode* inner)
+	{
+		if (!inner)
+			return false;
+		opNode* toks[3] = { NULL, NULL, NULL };
+		int n = 0;
+		for (iterator it = inner->GetBegin(); it != inner->GetEnd() && n < 3; ++it)
+		{
+			if (it->IsWhitespace() || it->IsComment())
+				continue;
+			toks[n++] = *it;
+		}
+		if (n >= 2)
+		{
+			TerminalNode* t0 = node_cast<TerminalNode>(toks[0]);
+			if (t0 && t0->GetId() == T_ID && t0->GetValue() == "opcpp"
+			&&  toks[1]->GetId() == T_SCOPE_RESOLUTION)
+				return true;
+		}
+		if (n >= 3)
+		{
+			TerminalNode* t1 = node_cast<TerminalNode>(toks[1]);
+			if (toks[0]->GetId() == T_USING && t1 && t1->GetId() == T_ID && t1->GetValue() == "opcpp"
+			&&  toks[2]->GetId() == T_COLON)
+				return true;
+		}
+		return false;
+	}
+
+	static BracketBlockNode* ExtractSoleInnerBracket(BracketBlockNode* outer)
+	{
+		if (!outer)
+			return NULL;
+		BracketBlockNode* inner = NULL;
+		int nonWs = 0;
+		for (iterator it = outer->GetBegin(); it != outer->GetEnd(); ++it)
+		{
+			if (it->IsWhitespace() || it->IsComment())
+				continue;
+			++nonWs;
+			if (nonWs == 1)
+				inner = node_cast<BracketBlockNode>(*it);
+			else
+				return NULL;
+		}
+		return (nonWs == 1) ? inner : NULL;
+	}
+
 private:
 	BracketBlockNode* Inner;
 };

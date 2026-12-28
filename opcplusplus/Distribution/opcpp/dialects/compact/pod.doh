@@ -207,6 +207,7 @@ opmacro add_compact_opstruct_pod()
 				is not data_bits();
 				is not data_reference;
 				is not static;
+				is not opstatic;
 			}
 
 			datamap pod_eligible_bytes
@@ -216,6 +217,7 @@ opmacro add_compact_opstruct_pod()
 				is not data_bits();
 				is not data_reference;
 				is not static;
+				is not opstatic;
 			}
 		}
 	};

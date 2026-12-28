@@ -204,6 +204,12 @@ NoDebug(
 "Suppress #line directives (suppress debugging redirection support)."
 ),
 
+// NoAttributes
+NoAttributes(
+"noattributes",
+"Suppress emitting C++11 [[opcpp::...]] dialect and informational attributes (for C++98 compatibility)."
+),
+
 // InlineAll
 InlineAll(
 "inlineall",

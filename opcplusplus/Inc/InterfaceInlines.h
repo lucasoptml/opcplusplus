@@ -1566,8 +1566,10 @@ inline void OPObjects<Parent>::FindOPObjects()
 			TerminalNode* catToken = node_cast<TerminalNode>(this->CurrentNode());
 			DialectCategory* catSettings = catToken ? DialectTracker::GetCategory(catToken->GetValue()) : NULL;
 
-			// Collect prefix category modifiers immediately before T_OPOBJECT (e.g. `soa opstruct Foo`).
+			// Collect prefix category modifiers and [[opcpp::...]] attributes immediately before T_OPOBJECT
+			// (e.g. `SoA opstruct Foo` or `[[opcpp::SoA]] opstruct Foo` or `[[opcpp::info]] opstruct Foo`).
 			stacked<ModifiersNode> catMods = NEWNODE(ModifiersNode);
+			stacked<CXXFragmentNode> prefixAttrs = NEWNODE(CXXFragmentNode());
 			if (catSettings)
 			{
 				iterator cur = this->GetPosition();
@@ -1587,6 +1589,39 @@ inline void OPObjects<Parent>::FindOPObjects()
 							stacked<opNode> popped = this->PopNode(prev);
 							catMods->AddModifier(*popped);
 							catMods->PrependNode(popped);
+							continue;
+						}
+					}
+					else if (CXXAttributeNode* attrNode = node_cast<CXXAttributeNode>(*prev))
+					{
+						if (attrNode->IsOpCppAttribute())
+						{
+							stacked<opNode> popped = this->PopNode(prev);
+							CXXAttributeNode* a = node_cast<CXXAttributeNode>(*popped);
+							if (ModifiersNode::ExtractOpCppCategoryAttribute(a, catSettings, *catMods))
+								popped.Delete();
+							else
+								prefixAttrs->PrependNode(popped);
+							continue;
+						}
+					}
+					else if (BracketBlockNode* outer = node_cast<BracketBlockNode>(*prev))
+					{
+						BracketBlockNode* inner = CXXAttributeNode::ExtractSoleInnerBracket(outer);
+						if (inner && CXXAttributeNode::IsOpCppInnerBlock(inner))
+						{
+							stacked<CXXAttributeNode> attr = NEWNODE(CXXAttributeNode());
+							attr->CopyBasics(outer);
+							stacked<opNode> poppedOuter = this->PopNode(prev);
+							BracketBlockNode* outerPtr = node_cast<BracketBlockNode>(*poppedOuter);
+							stacked<BracketBlockNode> innerNode = outerPtr->PopNode<BracketBlockNode>(inner);
+							poppedOuter.Delete();
+							attr->SetInner(*innerNode);
+							attr->AppendNode(innerNode);
+							if (ModifiersNode::ExtractOpCppCategoryAttribute(*attr, catSettings, *catMods))
+								attr.Delete();
+							else
+								prefixAttrs->PrependNode(attr);
 							continue;
 						}
 					}
@@ -1628,16 +1663,24 @@ inline void OPObjects<Parent>::FindOPObjects()
 			}
 
 			// optional C++11 [[attributes]] or alignas(...) between category and class name
+			prefixAttrs->CopyBasics(*newNode);
 			if (this->IsCurrent(G_BRACKET_BLOCK) || this->IsCurrent(T_ALIGNAS) || this->IsCurrent(G_CXX_ATTRIBUTE) || this->IsCurrent(G_ALIGNAS))
 			{
-				stacked<CXXFragmentNode> attrs = NEWNODE(CXXFragmentNode());
-				attrs->CopyBasics(*newNode);
 				while (true)
 				{
-					if (this->IsCurrent(G_CXX_ATTRIBUTE) || this->IsCurrent(G_ALIGNAS))
+					if (this->IsCurrent(G_CXX_ATTRIBUTE))
 					{
 						stacked<opNode> a = this->PopCurrentNode();
-						attrs->AppendNode(a);
+						CXXAttributeNode* attrNode = node_cast<CXXAttributeNode>(*a);
+						if (catSettings && attrNode && ModifiersNode::ExtractOpCppCategoryAttribute(attrNode, catSettings, *catMods))
+							a.Delete();
+						else
+							prefixAttrs->AppendNode(a);
+					}
+					else if (this->IsCurrent(G_ALIGNAS))
+					{
+						stacked<opNode> a = this->PopCurrentNode();
+						prefixAttrs->AppendNode(a);
 					}
 					else if (this->IsCurrent(T_ALIGNAS))
 					{
@@ -1648,21 +1691,13 @@ inline void OPObjects<Parent>::FindOPObjects()
 						stacked<ParenBlockNode> args = opNode::Expect<ParenBlockNode>(G_PAREN_BLOCK);
 						al->SetArgs(*args);
 						al->AppendNode(args);
-						attrs->AppendNode(al);
+						prefixAttrs->AppendNode(al);
 					}
 					else if (this->IsCurrent(G_BRACKET_BLOCK))
 					{
 						BracketBlockNode* outer = node_cast<BracketBlockNode>(this->CurrentNode());
-						BracketBlockNode* inner = NULL;
-						int nonWs = 0;
-						for (iterator it = outer->GetBegin(); it != outer->GetEnd(); ++it)
-						{
-							if (it->IsWhitespace() || it->IsComment()) continue;
-							++nonWs;
-							if (nonWs == 1) inner = node_cast<BracketBlockNode>(*it);
-							else break;
-						}
-						if (nonWs == 1 && inner != NULL)
+						BracketBlockNode* inner = CXXAttributeNode::ExtractSoleInnerBracket(outer);
+						if (inner != NULL)
 						{
 							stacked<CXXAttributeNode> attr = NEWNODE(CXXAttributeNode());
 							attr->CopyBasics(outer);
@@ -1671,7 +1706,10 @@ inline void OPObjects<Parent>::FindOPObjects()
 							outerNode.Delete();
 							attr->SetInner(*innerNode);
 							attr->AppendNode(innerNode);
-							attrs->AppendNode(attr);
+							if (catSettings && ModifiersNode::ExtractOpCppCategoryAttribute(*attr, catSettings, *catMods))
+								attr.Delete();
+							else
+								prefixAttrs->AppendNode(attr);
 						}
 						else
 							break;
@@ -1680,14 +1718,14 @@ inline void OPObjects<Parent>::FindOPObjects()
 						break;
 					this->EatWhitespaceAndComments();
 				}
-				if (!attrs->IsEmpty())
-				{
-					newNode->SetClassAttributes(*attrs);
-					newNode->AppendNode(attrs);
-				}
-				else
-					attrs.Delete();
 			}
+			if (!prefixAttrs->IsEmpty())
+			{
+				newNode->SetClassAttributes(*prefixAttrs);
+				newNode->AppendNode(prefixAttrs);
+			}
+			else
+				prefixAttrs.Delete();
 
 			// is there middle modifiers?
 			if (this->IsCurrent(G_CPLUSPLUS))

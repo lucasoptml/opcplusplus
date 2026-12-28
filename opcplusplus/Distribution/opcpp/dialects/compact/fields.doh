@@ -406,6 +406,7 @@ opmacro add_fields(category_name)
 				is not data_bits();
 				is not data_reference;
 				is not static;
+				is not opstatic;
 			}
 
 			datamap field_spec_bits
@@ -419,12 +420,13 @@ opmacro add_fields(category_name)
 				is not native;
 				is data_reference;
 				is not static;
+				is not opstatic;
 			}
 
 			datamap field_spec_static
 			{
 				is not native;
-				is static;
+				is static or opstatic;
 				is not data_bits();
 				is not data_reference;
 			}

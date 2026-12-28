@@ -87,6 +87,10 @@ namespace nodes
 
 		void CheckFunctionModifiers();
 		void CheckDataModifiers();
+		void ExtractOpCppAttributes(bool bIsData);
+		// Extracts registered category modifiers from an [[opcpp::...]] attribute.
+		// Returns true if the entire attribute was consumed as category modifiers.
+		static bool ExtractOpCppCategoryAttribute(CXXAttributeNode* attr, DialectCategory* catSettings, ModifiersNode* catMods);
 
 		/*=== printing ===*/
 

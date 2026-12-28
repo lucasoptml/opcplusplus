@@ -190,6 +190,18 @@ expand add_transient(opclass);
 expand add_transient(opstruct);
 
 //==========================================
+// opstatic support
+//==========================================
+
+opinclude "opstatic.doh"
+
+// add opstatic to opclass
+expand add_opstatic(opclass);
+
+// add opstatic to opstruct
+expand add_opstatic(opstruct);
+
+//==========================================
 // compact fields
 //==========================================
 
@@ -222,18 +234,6 @@ opinclude "compact/memberinfo.doh"
 
 // add stl support to member_info accessors
 opinclude "stlsupport.doh"
-
-//==========================================
-// opstatic support
-//==========================================
-
-opinclude "opstatic.doh"
-
-// add opstatic to opclass
-expand add_opstatic(opclass);
-
-// add opstatic to opstruct
-expand add_opstatic(opstruct);
 
 //==========================================
 // compile-time POD traits (zero runtime overhead)

@@ -662,8 +662,8 @@ int main()
         }
     }
 
-    # Test 11: Blood-style `soa` opstruct across Standard, Compact, and Direct dialects
-    Invoke-TestCase "Blood-style soa opstruct across Standard, Compact, and Direct dialects" {
+    # Test 11: Blood-style `SoA` opstruct (without `public:`) across Standard, Compact, and Direct dialects
+    Invoke-TestCase "Blood-style SoA opstruct across Standard, Compact, and Direct dialects" {
         $soaDir = Join-Path $WorkRoot "SoaTest"
         New-Item -ItemType Directory -Path $soaDir | Out-Null
 
@@ -672,45 +672,48 @@ int main()
 #include <cstdint>
 #include <string>
 
-// Non-soa opstruct: must remain untouched (zero SoA code emitted)
+// Non-SoA opstruct: no `public:` needed (defaults to public like C++ struct), zero SoA code emitted
 opstruct PlainPoint
 {
-public:
     float x = 0.0f;
     float y = 0.0f;
 };
 
-// Identifier named `soa` as a struct name must still work
-opstruct soa
+// Identifier named `SoA` as a struct name must still work
+opstruct SoA
 {
-public:
     int value = 0;
 };
 
 // Prefix form with `op struct`
-soa op struct Star
+SoA op struct Star
 {
-public:
     std::uint8_t x = 0;
     std::uint8_t y = 0;
     bool         bright = false;
 };
 
 // Middle form with `opstruct`
-opstruct soa Bullet
+opstruct SoA Bullet
 {
-public:
     float px = 0.0f;
     float py = 0.0f;
     int   damage = 0;
 };
 
 // Middle form with `op struct`
-op struct soa Marker
+op struct SoA Marker
 {
-public:
     int id = 0;
     const char* label = nullptr;
+};
+
+// Attribute form `[[opcpp::SoA]]` + informational attribute pass-through
+[[opcpp::SoA, opcpp::category_info("fx")]]
+opstruct Spark
+{
+    [[opcpp::ui_range(0, 100)]] float energy = 1.0f;
+    [[opcpp::transient]]        float cached_decay = 0.0f;
 };
 
 namespace game
@@ -718,9 +721,8 @@ namespace game
     namespace sim
     {
         // Prefix form with `opstruct`, nested enum, transient, static, native, bool, std::string, std::array, plus a private field
-        soa opstruct Particle
+        SoA opstruct Particle
         {
-        public:
             enum Kind { Fire = 1, Smoke = 2, Spark = 3 };
 
             float               x = 0.0f;
@@ -741,15 +743,15 @@ namespace game
             void SetSecret(int v) { secret_gen = v; }
         };
 
-        // Immediately use Particle::soa_vector & opcpp::soa_vector<Particle> in the SAME .oh file!
+        // Immediately use Particle::SoA & opcpp::SoA<Particle> in the SAME .oh file!
         opclass ParticleSystem
         {
         public:
-            native Particle::soa_vector             active;
-            native opcpp::soa_vector<Particle>      staging;
-            int                                     soa = 7;
+            native Particle::SoA               active;
+            native opcpp::SoA<Particle>        staging;
+            int                                SoA = 7;
 
-            void Advance(opcpp::soa_view<Particle> view, float dt)
+            void Advance(opcpp::SoAView<Particle> view, float dt)
             {
                 for (auto p : view)
                 {
@@ -764,12 +766,11 @@ namespace game
     }
 }
 
-// Nested C++17 namespace syntax with `soa opstruct`
+// Nested C++17 namespace syntax with `opstruct [[opcpp::SoA]]`
 namespace physics::broadphase
 {
-    soa opstruct Aabb
+    opstruct [[opcpp::SoA]] Aabb
     {
-    public:
         float min_x = 0.0f;
         float max_x = 0.0f;
         int   body_id = 0;
@@ -790,13 +791,13 @@ namespace physics::broadphase
 
 int game::sim::Particle::spawn_counter = 0;
 
-static void step_view(opcpp::soa_view<game::sim::Particle> v, float dx)
+static void step_view(opcpp::SoAView<game::sim::Particle> v, float dx)
 {
     for (size_t i = 0; i < v.size(); ++i)
         v[i].x += dx;
 }
 
-static float sum_x(opcpp::soa_const_view<game::sim::Particle> cv)
+static float sum_x(opcpp::SoAConstView<game::sim::Particle> cv)
 {
     float total = 0.0f;
     for (auto p : cv)
@@ -811,27 +812,36 @@ int main()
     using physics::broadphase::Aabb;
 
     // 1. Traits & type identity checks
-    static_assert(!opcpp::soa_traits<PlainPoint>::enabled, "PlainPoint must not be SoA");
-    static_assert(!opcpp::is_soa_v<PlainPoint>, "is_soa_v must be false for non-soa opstruct");
+    static_assert(!opcpp::SoATraits<PlainPoint>::enabled, "PlainPoint must not be SoA");
+    static_assert(!opcpp::is_soa_v<PlainPoint>, "is_soa_v must be false for non-SoA opstruct");
     static_assert(!opcpp::is_soa_v<int>, "is_soa_v must be false for built-in types");
-    static_assert(!opcpp::is_soa_v<soa>, "struct literally named `soa` without modifier must not be SoA");
+    static_assert(!opcpp::is_soa_v<SoA>, "struct literally named `SoA` without modifier must not be SoA");
 
     static_assert(opcpp::is_soa_v<Star>, "Star must be SoA");
     static_assert(opcpp::is_soa_v<Bullet>, "Bullet must be SoA");
     static_assert(opcpp::is_soa_v<Marker>, "Marker must be SoA");
+    static_assert(opcpp::is_soa_v<Spark>, "Spark ([[opcpp::SoA]]) must be SoA");
     static_assert(opcpp::is_soa_v<Particle>, "Particle must be SoA");
-    static_assert(opcpp::is_soa_v<Aabb>, "Aabb must be SoA");
+    static_assert(opcpp::is_soa_v<Aabb>, "Aabb (opstruct [[opcpp::SoA]]) must be SoA");
 
-    static_assert(std::is_same_v<Particle::soa_vector, opcpp::soa_vector<Particle>>);
-    static_assert(std::is_same_v<Particle::soa_view, opcpp::soa_view<Particle>>);
-    static_assert(std::is_same_v<Particle::soa_const_view, opcpp::soa_const_view<Particle>>);
-    static_assert(std::is_same_v<Particle::soa_ref, opcpp::soa_ref<Particle>>);
-    static_assert(std::is_same_v<Particle::soa_const_ref, opcpp::soa_const_ref<Particle>>);
-    static_assert(opcpp::soa_traits<Particle>::field_count == 10); // excludes static + native, includes private secret_gen
+    static_assert(std::is_same_v<Particle::SoA, opcpp::SoA<Particle>>);
+    static_assert(std::is_same_v<Particle::SoA::View, opcpp::SoAView<Particle>>);
+    static_assert(std::is_same_v<Particle::SoA::ConstView, opcpp::SoAConstView<Particle>>);
+    static_assert(std::is_same_v<Particle::SoA::Ref, opcpp::SoARef<Particle>>);
+    static_assert(std::is_same_v<Particle::SoA::ConstRef, opcpp::SoAConstRef<Particle>>);
+    static_assert(std::is_same_v<Particle::SoA::Iter, Particle::SoA::iterator>);
+    static_assert(std::is_same_v<Particle::SoA::ConstIter, Particle::SoA::const_iterator>);
+    static_assert(opcpp::SoATraits<Particle>::field_count == 10); // excludes static + native, includes private secret_gen
+
+    // Verify opstruct default public visibility (no `public:` written in Particles.oh)
+    PlainPoint pt;
+    pt.x = 1.5f;
+    pt.y = 2.5f;
+    assert(pt.x == 1.5f && pt.y == 2.5f);
 
     // 2. Own container via ParticleSystem (proving in-header completeness)
     ParticleSystem sys;
-    assert(sys.soa == 7);
+    assert(sys.SoA == 7);
     auto& parts = sys.active;
     parts.reserve(16);
     assert(parts.empty() && parts.capacity() >= 16);
@@ -840,12 +850,12 @@ int main()
     parts.emplace_back(3.0f, 1.0f, 0.0f, 10, true, Particle::Fire, "alpha", std::array<float, 3>{1.f, 0.f, 0.f}, 0.5f, 101);
     parts.emplace_back(1.0f, 2.0f, 0.0f, 20, false, Particle::Smoke, "beta", std::array<float, 3>{0.f, 1.f, 0.f}, 1.5f, 202);
 
-    // push_back copy & move (including private field via friend access)
+    // Blood-style `push` & C++ `push_back` (copy & move, including private field via friend access)
     Particle p3;
     p3.x = 2.0f; p3.y = 3.0f; p3.z = 4.0f; p3.id = 30;
     p3.alive = true; p3.kind = Particle::Spark; p3.tag = "gamma";
     p3.color = {0.f, 0.f, 1.f}; p3.cached_speed = 2.5f; p3.SetSecret(303);
-    parts.push_back(p3);
+    parts.push(p3);
 
     Particle p4 = p3;
     p4.x = 0.5f; p4.id = 40; p4.tag = "delta"; p4.SetSecret(404);
@@ -878,8 +888,8 @@ int main()
     try { (void)parts.at(99); } catch (const std::out_of_range&) { caught = true; }
     assert(caught);
 
-    // 5. View & const_view, subview, Advance, std::sort on SoA iterators!
-    Particle::soa_view v = parts;
+    // 5. View & ConstView, subview, Advance, std::sort on SoA iterators!
+    Particle::SoA::View v = parts;
     step_view(v.subview(1, 2), 10.0f); // affects indices 1 and 2
     assert(parts[0].x == 3.0f && parts[1].x == 15.0f && parts[2].x == 12.0f && parts[3].x == 0.5f);
 
@@ -911,34 +921,38 @@ int main()
     parts.pop_back();
     assert(parts.size() == 3);
 
-    // 7. Blood-style Star raw external parallel arrays via soa_view (zero std::vector allocation!)
+    // 7. Blood-style Star raw external parallel arrays via SoA::View (zero std::vector allocation!)
     std::uint8_t raw_x[3] = { 10, 20, 30 };
     std::uint8_t raw_y[3] = { 40, 50, 60 };
     opcpp::soa_detail::soa_bool raw_b[3] = { true, false, true };
-    Star::soa_view ext_view(raw_x, raw_y, raw_b, 3);
+    Star::SoA::View ext_view(raw_x, raw_y, raw_b, 3);
     assert(ext_view.size() == 3 && ext_view[1].x == 20 && !ext_view[1].bright);
     ext_view[1].bright = true;
     ext_view[1].y = 99;
     assert(raw_b[1] == true && raw_y[1] == 99);
-    Star::soa_const_view ext_cview = ext_view.last(2);
+    Star::SoA::ConstView ext_cview = ext_view.last(2);
     assert(ext_cview.size() == 2 && ext_cview[0].y == 99 && ext_cview[1].x == 30);
 
-    // 8. Middle-modifier structs (`opstruct soa Bullet`, `op struct soa Marker`)
-    Bullet::soa_vector bullets;
+    // 8. Middle-modifier & attribute-modifier structs (`opstruct SoA Bullet`, `op struct SoA Marker`, `[[opcpp::SoA]] opstruct Spark`)
+    Bullet::SoA bullets;
     bullets.emplace_back(1.0f, 2.0f, 50);
     bullets.emplace_back(3.0f, 4.0f, 75);
     assert(bullets.size() == 2 && bullets.damage[1] == 75);
 
-    Marker::soa_vector markers;
+    Marker::SoA markers;
     markers.emplace_back(1, "spawn");
     markers.emplace_back(2, "goal");
     assert(markers.size() == 2 && std::string(markers[1].label) == "goal");
 
-    // 9. Nested C++17 namespace `soa opstruct` via template aliases
-    opcpp::soa_vector<Aabb> boxes;
+    Spark::SoA sparks;
+    sparks.emplace_back(42.0f, 0.5f);
+    assert(sparks.size() == 1 && sparks[0].energy == 42.0f);
+
+    // 9. Nested C++17 namespace `opstruct [[opcpp::SoA]]` via template aliases
+    opcpp::SoA<Aabb> boxes;
     boxes.emplace_back(5.0f, 10.0f, 7);
     boxes.emplace_back(-2.0f, 3.0f, 2);
-    opcpp::soa_view<Aabb> bv = boxes;
+    opcpp::SoAView<Aabb> bv = boxes;
     assert(bv.size() == 2 && bv[0].body_id == 7 && bv[1].max_x == 3.0f);
     std::sort(bv.begin(), bv.end(), [](const auto& a, const auto& b) { return a.min_x < b.min_x; });
     assert(boxes[0].body_id == 2 && boxes[1].body_id == 7);
@@ -949,6 +963,10 @@ int main()
 #ifdef OPCPP_DIRECT_DIALECT
     const opcpp::direct::type_desc* desc = opcpp::direct::get_type_desc<Bullet>();
     assert(desc != nullptr && desc->field_count == 3);
+    // Verify [[opcpp::transient]] was promoted into a real opC++ transient modifier on Spark!
+    const opcpp::direct::type_desc* sparkDesc = opcpp::direct::get_type_desc<Spark>();
+    assert(sparkDesc != nullptr && sparkDesc->field_count == 2);
+    assert((sparkDesc->fields[1].flags & opcpp::direct::FF_Transient) != 0);
 #endif
 
     std::cout << "opC++ SoA test passed" << std::endl;
@@ -957,9 +975,9 @@ int main()
 '@, (New-Object System.Text.UTF8Encoding($false)))
 
         foreach ($tier in @(
-            @{ Name = "Standard"; Doh = "opc++dialect.doh"; ExtraDir = "" },
-            @{ Name = "Compact";  Doh = "opc++compactdialect.doh"; ExtraDir = "" },
-            @{ Name = "Direct";   Doh = "opc++directdialect.doh"; ExtraDir = "" }
+            @{ Name = "Standard"; Doh = "opc++dialect.doh" },
+            @{ Name = "Compact";  Doh = "opc++compactdialect.doh" },
+            @{ Name = "Direct";   Doh = "opc++directdialect.doh" }
         )) {
             $genRel = "Generated/SoaOut"
             $genAbs = Join-Path $WorkRoot $genRel
@@ -972,10 +990,10 @@ int main()
                 $out2 = & $ExePath -globmode -gd $genRel -d "." -d $DialectDir -doh $tier.Doh -force 2>&1
                 Assert-True ($LASTEXITCODE -eq 0) "SoA ($($tier.Name)) globmode failed:`n$($out2 -join "`n")"
 
-                # Verify non-soa opstruct emitted ZERO SoA code
+                # Verify non-SoA opstruct emitted ZERO SoA code
                 $oohText = Get-Content (Join-Path $genAbs "SoaTest/Particles.oh.ooh") -Raw
-                Assert-True ($oohText -notmatch "PlainPoint::soa_") "PlainPoint unexpectedly got SoA code in $($tier.Name)!"
-                Assert-True ($oohText -match "Particle::soa_vector") "Particle::soa_vector missing in $($tier.Name)!"
+                Assert-True ($oohText -notmatch "PlainPoint::SoA") "PlainPoint unexpectedly got SoA code in $($tier.Name)!"
+                Assert-True ($oohText -match "struct Particle::SoA") "Particle::SoA missing in $($tier.Name)!"
 
                 if ($CppCompiler -or $RequireCppCompile) {
                     Assert-True ($null -ne $CppCompiler) "C++ compiler not found in PATH"
@@ -998,14 +1016,14 @@ int main()
         }
     }
 
-    # Test 12: Compile-time disallow validation for invalid `soa opstruct` constructs
+    # Test 12: Compile-time disallow validation for invalid `SoA opstruct` constructs
     Invoke-TestCase "SoA compile-time disallow diagnostics (inheritance, bitfields, refs, C-arrays, const)" {
         $badCases = @(
-            @{ Name = "Inherit"; Code = "opstruct Base { int a; };`nsoa opstruct Bad : public Base { int b; };`n"; Expect = "cannot use inheritance" },
-            @{ Name = "Bits";    Code = "soa opstruct Bad { int flags : 4; };`n"; Expect = "Bitfield members are not supported" },
-            @{ Name = "Ref";     Code = "soa opstruct Bad { int& r; };`n"; Expect = "Reference members are not supported" },
-            @{ Name = "Array";   Code = "soa opstruct Bad { float a[3]; };`n"; Expect = "C-style array members are not supported" },
-            @{ Name = "Const";   Code = "soa opstruct Bad { const int c; };`n"; Expect = "Const data members are not supported" }
+            @{ Name = "Inherit"; Code = "opstruct Base { int a; };`nSoA opstruct Bad : public Base { int b; };`n"; Expect = "cannot use inheritance" },
+            @{ Name = "Bits";    Code = "SoA opstruct Bad { int flags : 4; };`n"; Expect = "Bitfield members are not supported" },
+            @{ Name = "Ref";     Code = "SoA opstruct Bad { int& r; };`n"; Expect = "Reference members are not supported" },
+            @{ Name = "Array";   Code = "SoA opstruct Bad { float a[3]; };`n"; Expect = "C-style array members are not supported" },
+            @{ Name = "Const";   Code = "SoA opstruct Bad { const int c; };`n"; Expect = "Const data members are not supported" }
         )
 
         foreach ($bc in $badCases) {
@@ -1024,6 +1042,109 @@ int main()
             finally {
                 Pop-Location
             }
+        }
+    }
+
+    # Test 13: [[opcpp::...]] dialect & informational attribute pass-through and -noattributes flag
+    Invoke-TestCase "Dialect and informational [[opcpp::...]] attributes pass-through and -noattributes flag" {
+        $attrDir = Join-Path $WorkRoot "AttrTest"
+        New-Item -ItemType Directory -Path $attrDir | Out-Null
+
+        [System.IO.File]::WriteAllText((Join-Path $attrDir "Attrs.oh"), @'
+openum Color { Red, Green, Blue };
+
+[[opcpp::SoA, opcpp::editor_group("Particles")]]
+opstruct AttrParticle
+{
+    [[opcpp::ui_range(0, 10)]] float x = 0.0f;
+    transient float                  cached = 0.0f;
+    [[opcpp::native]] int            raw_flag = 0;
+};
+
+opclass [[opcpp::scriptable]] AttrEntity
+{
+public:
+    opreflect("entity_hp") int hp = 100;
+    [[opcpp::transient]] int   scratch = 0;
+    opstatic int               count = 0;
+    uninline int               GetHp() const { return hp; }
+};
+'@, (New-Object System.Text.UTF8Encoding($false)))
+
+        [System.IO.File]::WriteAllText((Join-Path $attrDir "main.cpp"), @'
+#include <cassert>
+#include <iostream>
+#include "Generated/AttrOut/Generated.oohindex"
+#include "Generated/AttrOut/Generated.ocppindex"
+
+int main()
+{
+    static_assert(opcpp::is_soa_v<AttrParticle>);
+    AttrParticle::SoA ps;
+    ps.emplace_back(5.0f, 1.0f);
+    assert(ps.size() == 1 && ps[0].x == 5.0f);
+    AttrEntity e;
+    assert(e.GetHp() == 100 && AttrEntity::count == 0);
+    std::cout << "opC++ attributes test passed" << std::endl;
+    return 0;
+}
+'@, (New-Object System.Text.UTF8Encoding($false)))
+
+        Push-Location $WorkRoot
+        try {
+            # 1) Default mode: emits [[opcpp::...]] dialect & informational attributes + warning pragma
+            $genRel = "Generated/AttrOut"
+            $genAbs = Join-Path $WorkRoot $genRel
+            if (Test-Path $genAbs) { Remove-Item $genAbs -Recurse -Force }
+
+            $out1 = & $ExePath -ohd "AttrTest" -gd $genRel -d "." -d $DialectDir -doh "opc++directdialect.doh" -force 2>&1
+            Assert-True ($LASTEXITCODE -eq 0) "AttrTest default compile failed:`n$($out1 -join "`n")"
+            $out2 = & $ExePath -globmode -gd $genRel -d "." -d $DialectDir -doh "opc++directdialect.doh" -force 2>&1
+            Assert-True ($LASTEXITCODE -eq 0) "AttrTest default globmode failed:`n$($out2 -join "`n")"
+
+            $ooh = Get-Content (Join-Path $genAbs "AttrTest/Attrs.oh.ooh") -Raw
+            Assert-True ($ooh.Contains("OPCPP_ATTRIBUTES_PRAGMA")) "Missing OPCPP_ATTRIBUTES_PRAGMA in default mode"
+            Assert-True ($ooh.Contains("[[opcpp::openum]]")) "Missing [[opcpp::openum]]"
+            Assert-True ($ooh.Contains("[[opcpp::opstruct, opcpp::SoA]]")) "Missing [[opcpp::opstruct, opcpp::SoA]]"
+            Assert-True ($ooh.Contains('[[opcpp::editor_group("Particles")]]')) "Missing informational [[opcpp::editor_group]]"
+            Assert-True ($ooh.Contains("[[opcpp::ui_range(0, 10)]]")) "Missing informational [[opcpp::ui_range]]"
+            Assert-True ($ooh.Contains("[[opcpp::transient]]")) "Missing [[opcpp::transient]]"
+            Assert-True ($ooh.Contains("[[opcpp::native]]")) "Missing [[opcpp::native]]"
+            Assert-True ($ooh.Contains("[[opcpp::opclass]]")) "Missing [[opcpp::opclass]]"
+            Assert-True ($ooh.Contains("[[opcpp::scriptable]]")) "Missing informational [[opcpp::scriptable]]"
+            Assert-True ($ooh.Contains('[[opcpp::opreflect("entity_hp")]]')) "Missing [[opcpp::opreflect]]"
+            Assert-True ($ooh.Contains("[[opcpp::opstatic]]")) "Missing [[opcpp::opstatic]]"
+            Assert-True ($ooh.Contains("[[opcpp::uninline]]")) "Missing [[opcpp::uninline]]"
+
+            if ($CppCompiler -or $RequireCppCompile) {
+                Assert-True ($null -ne $CppCompiler) "C++ compiler not found in PATH"
+                $exe1 = Join-Path $WorkRoot ("attr_default" + $ExeExt)
+                Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "AttrTest/main.cpp" -OutExe $exe1 `
+                    -IncludeDirs @(".", $genRel) -Standard "c++20" `
+                    -ExpectedOutput "opC++ attributes test passed"
+            }
+
+            # 2) -noattributes mode: suppresses ALL [[opcpp::...]] attributes & pragma for C++98 compatibility
+            Remove-Item $genAbs -Recurse -Force
+            $out3 = & $ExePath -noattributes -ohd "AttrTest" -gd $genRel -d "." -d $DialectDir -doh "opc++directdialect.doh" -force 2>&1
+            Assert-True ($LASTEXITCODE -eq 0) "AttrTest -noattributes compile failed:`n$($out3 -join "`n")"
+            $out4 = & $ExePath -noattributes -globmode -gd $genRel -d "." -d $DialectDir -doh "opc++directdialect.doh" -force 2>&1
+            Assert-True ($LASTEXITCODE -eq 0) "AttrTest -noattributes globmode failed:`n$($out4 -join "`n")"
+
+            $oohNoAttr = Get-Content (Join-Path $genAbs "AttrTest/Attrs.oh.ooh") -Raw
+            Assert-True (!$oohNoAttr.Contains("OPCPP_ATTRIBUTES_PRAGMA")) "OPCPP_ATTRIBUTES_PRAGMA must not appear under -noattributes"
+            Assert-True (!$oohNoAttr.Contains("[[opcpp::")) "No [[opcpp::...]] attributes may appear under -noattributes"
+            Assert-True ($oohNoAttr -match "struct AttrParticle::SoA") "[[opcpp::SoA]] input must still activate SoA under -noattributes"
+
+            if ($CppCompiler -or $RequireCppCompile) {
+                $exe2 = Join-Path $WorkRoot ("attr_noattr" + $ExeExt)
+                Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "AttrTest/main.cpp" -OutExe $exe2 `
+                    -IncludeDirs @(".", $genRel) -Standard "c++20" `
+                    -ExpectedOutput "opC++ attributes test passed"
+            }
+        }
+        finally {
+            Pop-Location
         }
     }
 }

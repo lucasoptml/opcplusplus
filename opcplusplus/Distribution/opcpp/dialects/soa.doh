@@ -1,21 +1,22 @@
 //****************************************************************
 // opC++ Structure-of-Arrays (SoA) Dialect Support
 //
-// Blood-style `soa` modifier for `opstruct`:
-//   soa opstruct Particle { float x; float y; float z; int id; };
-//   soa op struct Particle { ... };
-//   opstruct soa Particle { ... };
-//   op struct soa Particle { ... };
+// Blood-style `SoA` modifier for `opstruct`:
+//   SoA opstruct Particle { float x; float y; float z; int id; };
+//   SoA op struct Particle { ... };
+//   opstruct SoA Particle { ... };
+//   op struct SoA Particle { ... };
 //
-// Generates for each `soa opstruct`:
-//   - T::soa_vector     / opcpp::soa_vector<T>     (std::vector-backed columns)
-//   - T::soa_view       / opcpp::soa_view<T>       (non-owning mutable array view)
-//   - T::soa_const_view / opcpp::soa_const_view<T> (non-owning const array view)
-//   - T::soa_ref        / opcpp::soa_ref<T>        (mutable proxy element reference)
-//   - T::soa_const_ref  / opcpp::soa_const_ref<T>  (const proxy element reference)
-//   - opcpp::soa_traits<T>, opcpp::is_soa<T>, opcpp::is_soa_v<T>
+// Generates for each `SoA opstruct`:
+//   - T::SoA            / opcpp::SoA<T>          (std::vector-backed columns)
+//   - T::SoA::View      / opcpp::SoAView<T>      (non-owning mutable array view)
+//   - T::SoA::ConstView / opcpp::SoAConstView<T> (non-owning const array view)
+//   - T::SoA::Ref       / opcpp::SoARef<T>       (mutable proxy element reference)
+//   - T::SoA::ConstRef  / opcpp::SoAConstRef<T>  (const proxy element reference)
+//   - T::SoA::Iter / T::SoA::ConstIter           (random-access iterators)
+//   - opcpp::SoATraits<T>, opcpp::is_soa<T>, opcpp::is_soa_v<T>
 //
-// Non-`soa` opstructs emit zero additional code.
+// Non-`SoA` opstructs emit zero additional code.
 //****************************************************************
 
 code heading
@@ -280,36 +281,36 @@ code heading
 				size_t index_;
 			};
 
-			// Storage template specialized in `footer` for inner `soa opstruct`s.
+			// Storage template specialized in `footer` for inner `SoA opstruct`s.
 			template<class T>
 			struct inner_soa_storage;
 		}
 
-		// Primary SoA traits template (false for all non-soa types).
+		// Primary SoA traits template (false for all non-SoA types).
 		template<class T, class Enable = void>
-		struct soa_traits
+		struct SoATraits
 		{
 			static const bool enabled = false;
 		};
 
-		// Automatic specialization for top-level / namespaced `soa opstruct`s.
+		// Automatic specialization for top-level / namespaced `SoA opstruct`s.
 		template<class T>
-		struct soa_traits<T, typename T::opcpp_soa_tag>
+		struct SoATraits<T, typename T::opcpp_soa_tag>
 		{
 			static const bool enabled = true;
 			typedef T                            value_type;
-			typedef typename T::soa_ref          ref_type;
-			typedef typename T::soa_const_ref    const_ref_type;
-			typedef typename T::soa_view         view_type;
-			typedef typename T::soa_const_view   const_view_type;
-			typedef typename T::soa_vector       vector_type;
+			typedef typename T::SoA              SoA;
+			typedef typename T::SoA::View        View;
+			typedef typename T::SoA::ConstView   ConstView;
+			typedef typename T::SoA::Ref         Ref;
+			typedef typename T::SoA::ConstRef    ConstRef;
 			static const size_t field_count = T::soa_field_count;
 		};
 
 		template<class T>
 		struct is_soa
 		{
-			static const bool value = soa_traits<T>::enabled;
+			static const bool value = SoATraits<T>::enabled;
 		};
 
 	#ifdef OPCPP_CXX17
@@ -318,11 +319,11 @@ code heading
 	#endif
 
 	#ifdef OPCPP_CXX11
-		template<class T> using soa_ref        = typename soa_traits<T>::ref_type;
-		template<class T> using soa_const_ref  = typename soa_traits<T>::const_ref_type;
-		template<class T> using soa_view       = typename soa_traits<T>::view_type;
-		template<class T> using soa_const_view = typename soa_traits<T>::const_view_type;
-		template<class T> using soa_vector     = typename soa_traits<T>::vector_type;
+		template<class T> using SoA          = typename SoATraits<T>::SoA;
+		template<class T> using SoAView      = typename SoATraits<T>::View;
+		template<class T> using SoAConstView = typename SoATraits<T>::ConstView;
+		template<class T> using SoARef       = typename SoATraits<T>::Ref;
+		template<class T> using SoAConstRef  = typename SoATraits<T>::ConstRef;
 	#endif
 	}
 
@@ -330,63 +331,64 @@ code heading
 }
 
 //==========================================
-// Register `soa` category modifier and
+// Register `SoA` category modifier and
 // validation rules on `opstruct`
 //==========================================
 
 category opstruct
 {
-	description("Generates Blood-style Structure-of-Arrays (SoA) container and view accessor types.")
-	categorymodifier soa;
+	description("Generates Blood-style Structure-of-Arrays (SoA) companion container and view accessor types.")
+	categorymodifier SoA;
 
-	error("soa opstructs cannot use inheritance; declare all SoA fields directly in the opstruct.")
+	error("SoA opstructs cannot use inheritance; declare all SoA fields directly in the opstruct.")
 	disallow soa_inheritance
 	{
-		is soa and not category_baseclass;
+		is SoA and not category_baseclass;
 	}
 
-	error("Bitfield members are not supported in soa opstructs (mark as native or use an integer type).")
+	error("Bitfield members are not supported in SoA opstructs (mark as native or use an integer type).")
 	disallow soa_bitfields
 	{
-		is soa and data_bits() and not native and not static;
+		is SoA and data_bits() and not native and not static and not opstatic;
 	}
 
-	error("Reference members are not supported in soa opstructs (mark as native or use a pointer).")
+	error("Reference members are not supported in SoA opstructs (mark as native or use a pointer).")
 	disallow soa_references
 	{
-		is soa and data_reference and not native and not static;
+		is SoA and data_reference and not native and not static and not opstatic;
 	}
 
-	error("C-style array members are not supported in soa opstructs (use std::array<T, N> or mark as native).")
+	error("C-style array members are not supported in SoA opstructs (use std::array<T, N> or mark as native).")
 	disallow soa_arrays
 	{
-		is soa and data_array and not native and not static;
+		is SoA and data_array and not native and not static and not opstatic;
 	}
 
-	error("Const data members are not supported in soa opstructs (mark as native or static).")
+	error("Const data members are not supported in SoA opstructs (mark as native or static).")
 	disallow soa_const_fields
 	{
-		is soa and const and not data_pointer and data_statement and not native and not static;
+		is SoA and const and not data_pointer and data_statement and not native and not static and not opstatic;
 	}
 
 	location body
 	{
 		note soa_decls
 		{
-			is soa and not inner_type;
+			is SoA and not inner_type;
 		}
 
 		datamap soa_body_count
 		{
-			is soa;
+			is SoA;
 			is not inner_type;
 			is not native;
 			is not static;
+			is not opstatic;
 		}
 
 		note soa_inner_friend
 		{
-			is soa and inner_type;
+			is SoA and inner_type;
 		}
 	}
 };
@@ -395,16 +397,8 @@ note opstruct::body::soa_decls()
 {
 public:
 	typedef void opcpp_soa_tag;
-	struct soa_const_ref;
-	struct soa_ref;
-	struct soa_const_view;
-	struct soa_view;
-	struct soa_vector;
-	friend struct soa_const_ref;
-	friend struct soa_ref;
-	friend struct soa_const_view;
-	friend struct soa_view;
-	friend struct soa_vector;
+	struct SoA;
+	friend struct SoA;
 }
 
 note opstruct::body::soa_body_count::mapping()
@@ -423,717 +417,733 @@ note opstruct::body::soa_inner_friend(scope, class_name)
 }
 
 //==========================================
-// Shared macro emitting the 5 SoA types:
-//   - `post`   for non-inner structs (immediately complete right after `};`)
-//   - `footer` for inner structs (inside opcpp::soa_detail::inner_soa_storage<T>)
+// Shared macro emitting `SoA` (with nested ConstRef, Ref, ConstView, View):
+//   - `post`   for non-inner structs (`struct T::SoA`, immediately complete right after `};`)
+//   - `footer` for inner structs (inside `opcpp::soa_detail::inner_soa_storage<T>`)
 //==========================================
 
-opmacro emit_soa_types(loc, inner_expr, const_ref_hdr, ref_hdr, const_view_hdr, view_hdr, vec_hdr)
+opmacro emit_soa_types(loc, inner_expr, soa_hdr)
 {
 	category opstruct
 	{
 		location loc
 		{
-			// ---- 1. soa_const_ref ----
-			datamap soa_cref_fields       { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_cref_ctor_params  { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_cref_ctor_inits   { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_cref_to_value     { is soa; is inner_expr; is not native; is not static; }
+			// ---- Outer `SoA` struct open ----
+			note soa_open
+			{
+				is SoA and inner_expr;
+			}
 
-			// ---- 2. soa_ref ----
-			datamap soa_ref_fields        { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_ref_ctor_params   { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_ref_ctor_inits    { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_ref_to_const      { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_ref_to_value      { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_ref_assign_val    { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_ref_assign_move   { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_ref_assign_ref    { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_ref_assign_cref   { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_ref_swap          { is soa; is inner_expr; is not native; is not static; }
+			// ---- 1. SoA::ConstRef ----
+			datamap soa_cref_fields       { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_cref_ctor_params  { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_cref_ctor_inits   { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_cref_to_value     { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
 
-			// ---- 3. soa_const_view ----
-			datamap soa_cview_fields      { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_cview_def_ctor    { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_cview_ptr_params  { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_cview_ptr_inits   { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_cview_index       { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_cview_subview     { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_cview_spans       { is soa; is inner_expr; is not native; is not static; }
+			// ---- 2. SoA::Ref ----
+			datamap soa_ref_fields        { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_ref_ctor_params   { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_ref_ctor_inits    { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_ref_to_const      { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_ref_to_value      { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_ref_assign_val    { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_ref_assign_move   { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_ref_assign_ref    { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_ref_assign_cref   { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_ref_swap          { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
 
-			// ---- 4. soa_view ----
-			datamap soa_view_fields       { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_view_def_ctor     { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_view_ptr_params   { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_view_ptr_inits    { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_view_to_cview     { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_view_index        { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_view_subview      { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_view_spans        { is soa; is inner_expr; is not native; is not static; }
+			// ---- 3. SoA::ConstView ----
+			datamap soa_cview_fields      { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_cview_def_ctor    { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_cview_ptr_params  { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_cview_ptr_inits   { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_cview_index       { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_cview_subview     { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_cview_spans       { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
 
-			// ---- 5. soa_vector ----
-			datamap soa_vec_fields        { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_vec_size          { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_vec_reserve       { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_vec_resize        { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_vec_resize_val    { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_vec_clear         { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_vec_shrink        { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_vec_swap          { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_vec_push_copy     { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_vec_push_move     { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_vec_emplace_def   { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_vec_emplace_col   { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_vec_pop           { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_vec_swap_remove   { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_vec_erase_one     { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_vec_erase_range   { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_vec_insert        { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_vec_index_mut     { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_vec_index_const   { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_vec_view          { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_vec_cview         { is soa; is inner_expr; is not native; is not static; }
-			datamap soa_vec_spans         { is soa; is inner_expr; is not native; is not static; }
+			// ---- 4. SoA::View ----
+			datamap soa_view_fields       { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_view_def_ctor     { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_view_ptr_params   { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_view_ptr_inits    { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_view_to_cview     { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_view_index        { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_view_subview      { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_view_spans        { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+
+			// ---- 5. SoA container members & methods ----
+			datamap soa_vec_fields        { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_vec_size          { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_vec_reserve       { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_vec_resize        { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_vec_resize_val    { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_vec_clear         { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_vec_shrink        { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_vec_swap          { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_vec_push_copy     { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_vec_push_move     { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_vec_emplace_def   { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_vec_emplace_col   { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_vec_pop           { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_vec_swap_remove   { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_vec_erase_one     { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_vec_erase_range   { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_vec_insert        { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_vec_index_mut     { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_vec_index_const   { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_vec_view          { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_vec_cview         { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
+			datamap soa_vec_spans         { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
 		}
 	};
 
+	note opstruct::loc::soa_open(scope, class_name)
+	{
+		soa_hdr
+		+{}
+			typedef scope::class_name value_type;
+	}
+
 	// ============================================================
-	// 1. soa_const_ref
+	// 1. SoA::ConstRef
 	// ============================================================
 
 	note opstruct::loc::soa_cref_fields::start(scope, class_name)
 	{
-		const_ref_hdr : public ::opcpp::soa_detail::soa_ref_base
-		+{}
-			typedef scope::class_name value_type;
+			struct ConstRef : public ::opcpp::soa_detail::soa_ref_base
+			+{}
+				typedef scope::class_name value_type;
 	}
 
 	note opstruct::loc::soa_cref_fields::mapping(data_full_type, member_name)
 	{
-			::opcpp::soa_detail::column_storage< data_full_type >::const_ref_type member_name;
+				::opcpp::soa_detail::column_storage< data_full_type >::const_ref_type member_name;
 	}
 
 	note opstruct::loc::soa_cref_ctor_params::start()
 	{
-			inline soa_const_ref+() ::opcpp::soa_detail::ctor_tag
+				inline ConstRef+() ::opcpp::soa_detail::ctor_tag
 	}
 
 	note opstruct::loc::soa_cref_ctor_params::mapping(data_full_type, member_name)
 	{
-				, ::opcpp::soa_detail::column_storage< data_full_type >::const_ref_type _in_@member_name
+					, ::opcpp::soa_detail::column_storage< data_full_type >::const_ref_type _in_@member_name
 	}
 
 	note opstruct::loc::soa_cref_ctor_params::end()
 	{
-			-()
+				-()
 	}
 
 	note opstruct::loc::soa_cref_ctor_inits::start()
 	{
-				: ::opcpp::soa_detail::soa_ref_base()
+					: ::opcpp::soa_detail::soa_ref_base()
 	}
 
 	note opstruct::loc::soa_cref_ctor_inits::mapping(member_name)
 	{
-				, member_name(_in_@member_name)
+					, member_name(_in_@member_name)
 	}
 
 	note opstruct::loc::soa_cref_ctor_inits::end()
 	{
-			{}
+				{}
 
-		#ifdef OPCPP_CXX11
-			soa_const_ref(const soa_const_ref&) = default;
-		#endif
+			#ifdef OPCPP_CXX11
+				ConstRef(const ConstRef&) = default;
+			#endif
 	}
 
 	note opstruct::loc::soa_cref_to_value::start(scope, class_name)
 	{
-			inline scope::class_name to_value() const
-			+{}
-				scope::class_name _v;
+				inline scope::class_name to_value() const
+				+{}
+					scope::class_name _v;
 	}
 
 	note opstruct::loc::soa_cref_to_value::mapping(member_name)
 	{
-				_v.member_name = member_name;
+					_v.member_name = member_name;
 	}
 
 	note opstruct::loc::soa_cref_to_value::end(scope, class_name)
 	{
-				return _v;
-			-{}
+					return _v;
+				-{}
 
-			inline operator scope::class_name() const
-			{
-				return to_value();
-			}
-		-{};
+				inline operator scope::class_name() const
+				{
+					return to_value();
+				}
+			-{};
 	}
 
 	// ============================================================
-	// 2. soa_ref
+	// 2. SoA::Ref
 	// ============================================================
 
 	note opstruct::loc::soa_ref_fields::start(scope, class_name)
 	{
-		ref_hdr : public ::opcpp::soa_detail::soa_ref_base
-		+{}
-			typedef scope::class_name value_type;
+			struct Ref : public ::opcpp::soa_detail::soa_ref_base
+			+{}
+				typedef scope::class_name value_type;
 	}
 
 	note opstruct::loc::soa_ref_fields::mapping(data_full_type, member_name)
 	{
-			::opcpp::soa_detail::column_storage< data_full_type >::ref_type member_name;
+				::opcpp::soa_detail::column_storage< data_full_type >::ref_type member_name;
 	}
 
 	note opstruct::loc::soa_ref_ctor_params::start()
 	{
-			inline soa_ref+() ::opcpp::soa_detail::ctor_tag
+				inline Ref+() ::opcpp::soa_detail::ctor_tag
 	}
 
 	note opstruct::loc::soa_ref_ctor_params::mapping(data_full_type, member_name)
 	{
-				, ::opcpp::soa_detail::column_storage< data_full_type >::ref_type _in_@member_name
+					, ::opcpp::soa_detail::column_storage< data_full_type >::ref_type _in_@member_name
 	}
 
 	note opstruct::loc::soa_ref_ctor_params::end()
 	{
-			-()
+				-()
 	}
 
 	note opstruct::loc::soa_ref_ctor_inits::start()
 	{
-				: ::opcpp::soa_detail::soa_ref_base()
+					: ::opcpp::soa_detail::soa_ref_base()
 	}
 
 	note opstruct::loc::soa_ref_ctor_inits::mapping(member_name)
 	{
-				, member_name(_in_@member_name)
+					, member_name(_in_@member_name)
 	}
 
 	note opstruct::loc::soa_ref_ctor_inits::end()
 	{
-			{}
+				{}
 
-		#ifdef OPCPP_CXX11
-			soa_ref(const soa_ref&) = default;
-		#endif
+			#ifdef OPCPP_CXX11
+				Ref(const Ref&) = default;
+			#endif
 	}
 
 	note opstruct::loc::soa_ref_to_const::start()
 	{
-			inline operator soa_const_ref() const
-			+{}
-				return soa_const_ref+() ::opcpp::soa_detail::ctor_tag()
+				inline operator ConstRef() const
+				+{}
+					return ConstRef+() ::opcpp::soa_detail::ctor_tag()
 	}
 
 	note opstruct::loc::soa_ref_to_const::mapping(member_name)
 	{
-					, member_name
+						, member_name
 	}
 
 	note opstruct::loc::soa_ref_to_const::end()
 	{
-				-();
-			-{}
+					-();
+				-{}
 	}
 
 	note opstruct::loc::soa_ref_to_value::start(scope, class_name)
 	{
-			inline scope::class_name to_value() const
-			+{}
-				scope::class_name _v;
+				inline scope::class_name to_value() const
+				+{}
+					scope::class_name _v;
 	}
 
 	note opstruct::loc::soa_ref_to_value::mapping(member_name)
 	{
-				_v.member_name = member_name;
+					_v.member_name = member_name;
 	}
 
 	note opstruct::loc::soa_ref_to_value::end(scope, class_name)
 	{
-				return _v;
-			-{}
+					return _v;
+				-{}
 
-			inline operator scope::class_name() const
-			{
-				return to_value();
-			}
+				inline operator scope::class_name() const
+				{
+					return to_value();
+				}
 	}
 
 	note opstruct::loc::soa_ref_assign_val::start(scope, class_name)
 	{
-			inline soa_ref& operator=(const scope::class_name& _v)
-			+{}
+				inline Ref& operator=(const scope::class_name& _v)
+				+{}
 	}
 
 	note opstruct::loc::soa_ref_assign_val::mapping(member_name)
 	{
-				member_name = _v.member_name;
+					member_name = _v.member_name;
 	}
 
 	note opstruct::loc::soa_ref_assign_val::end()
 	{
-				return *this;
-			-{}
+					return *this;
+				-{}
 	}
 
 	note opstruct::loc::soa_ref_assign_move::start(scope, class_name)
 	{
-		#ifdef OPCPP_CXX11
-			inline soa_ref& operator=(scope::class_name&& _v)
-			+{}
+			#ifdef OPCPP_CXX11
+				inline Ref& operator=(scope::class_name&& _v)
+				+{}
 	}
 
 	note opstruct::loc::soa_ref_assign_move::mapping(member_name)
 	{
-				member_name = ::std::move(_v.member_name);
+					member_name = ::std::move(_v.member_name);
 	}
 
 	note opstruct::loc::soa_ref_assign_move::end()
 	{
-				return *this;
-			-{}
-		#endif
+					return *this;
+				-{}
+			#endif
 	}
 
 	note opstruct::loc::soa_ref_assign_ref::start()
 	{
-			inline soa_ref& operator=(const soa_ref& _o)
-			+{}
+				inline Ref& operator=(const Ref& _o)
+				+{}
 	}
 
 	note opstruct::loc::soa_ref_assign_ref::mapping(member_name)
 	{
-				member_name = _o.member_name;
+					member_name = _o.member_name;
 	}
 
 	note opstruct::loc::soa_ref_assign_ref::end()
 	{
-				return *this;
-			-{}
+					return *this;
+				-{}
 	}
 
 	note opstruct::loc::soa_ref_assign_cref::start()
 	{
-			inline soa_ref& operator=(const soa_const_ref& _o)
-			+{}
+				inline Ref& operator=(const ConstRef& _o)
+				+{}
 	}
 
 	note opstruct::loc::soa_ref_assign_cref::mapping(member_name)
 	{
-				member_name = _o.member_name;
+					member_name = _o.member_name;
 	}
 
 	note opstruct::loc::soa_ref_assign_cref::end()
 	{
-				return *this;
-			-{}
+					return *this;
+				-{}
 	}
 
 	note opstruct::loc::soa_ref_swap::start()
 	{
-			friend inline void swap(soa_ref _a, soa_ref _b)
-			+{}
-				using ::std::swap;
+				friend inline void swap(Ref _a, Ref _b)
+				+{}
+					using ::std::swap;
 	}
 
 	note opstruct::loc::soa_ref_swap::mapping(member_name)
 	{
-				swap(_a.member_name, _b.member_name);
+					swap(_a.member_name, _b.member_name);
 	}
 
 	note opstruct::loc::soa_ref_swap::end()
 	{
-			-{}
-		-{};
+				-{}
+			-{};
 	}
 
 	// ============================================================
-	// 3. soa_const_view
+	// 3. SoA::ConstView
 	// ============================================================
 
 	note opstruct::loc::soa_cview_fields::start(scope, class_name)
 	{
-		const_view_hdr
-		+{}
-			typedef scope::class_name                                                         value_type;
-			typedef soa_const_ref                                                             reference;
-			typedef soa_const_ref                                                             const_reference;
-			typedef size_t                                                                    size_type;
-			typedef ptrdiff_t                                                                 difference_type;
-			typedef ::opcpp::soa_detail::soa_iterator<soa_const_view, value_type, soa_const_ref> iterator;
-			typedef iterator                                                                  const_iterator;
+			struct ConstView
+			+{}
+				typedef scope::class_name                                                     value_type;
+				typedef ConstRef                                                              reference;
+				typedef ConstRef                                                              const_reference;
+				typedef size_t                                                                size_type;
+				typedef ptrdiff_t                                                             difference_type;
+				typedef ::opcpp::soa_detail::soa_iterator<ConstView, value_type, ConstRef>    iterator;
+				typedef iterator                                                              const_iterator;
+				typedef iterator                                                              Iter;
+				typedef const_iterator                                                        ConstIter;
 	}
 
 	note opstruct::loc::soa_cview_fields::mapping(data_full_type, member_name)
 	{
-			::opcpp::soa_detail::column_storage< data_full_type >::const_ptr_type member_name;
+				::opcpp::soa_detail::column_storage< data_full_type >::const_ptr_type member_name;
 	}
 
 	note opstruct::loc::soa_cview_fields::end(map_count)
 	{
-			size_t count_;
+				size_t count_;
 
-			static const size_t field_count = map_count;
+				static const size_t field_count = map_count;
 	}
 
 	note opstruct::loc::soa_cview_def_ctor::start()
 	{
-			inline soa_const_view()
-				:
+				inline ConstView()
+					:
 	}
 
 	note opstruct::loc::soa_cview_def_ctor::mapping(member_name)
 	{
-				member_name(NULL),
+					member_name(NULL),
 	}
 
 	note opstruct::loc::soa_cview_def_ctor::end()
 	{
-				count_(0)
-			{}
+					count_(0)
+				{}
 	}
 
 	note opstruct::loc::soa_cview_ptr_params::start()
 	{
-			inline soa_const_view+()
+				inline ConstView+()
 	}
 
 	note opstruct::loc::soa_cview_ptr_params::mapping(data_full_type, member_name)
 	{
-				::opcpp::soa_detail::column_storage< data_full_type >::const_ptr_type _in_@member_name,
+					::opcpp::soa_detail::column_storage< data_full_type >::const_ptr_type _in_@member_name,
 	}
 
 	note opstruct::loc::soa_cview_ptr_params::end()
 	{
-				size_t _in_count
-			-()
+					size_t _in_count
+				-()
 	}
 
 	note opstruct::loc::soa_cview_ptr_inits::start()
 	{
-				:
+					:
 	}
 
 	note opstruct::loc::soa_cview_ptr_inits::mapping(member_name)
 	{
-				member_name(_in_@member_name),
+					member_name(_in_@member_name),
 	}
 
 	note opstruct::loc::soa_cview_ptr_inits::end()
 	{
-				count_(_in_count)
-			{}
+					count_(_in_count)
+				{}
 
-			inline size_t size() const { return count_; }
-			inline bool   empty() const { return count_ == 0; }
+				inline size_t size() const { return count_; }
+				inline bool   empty() const { return count_ == 0; }
 	}
 
 	note opstruct::loc::soa_cview_index::start()
 	{
-			inline soa_const_ref operator[](size_t _i) const
-			+{}
-				return soa_const_ref+() ::opcpp::soa_detail::ctor_tag()
+				inline ConstRef operator[](size_t _i) const
+				+{}
+					return ConstRef+() ::opcpp::soa_detail::ctor_tag()
 	}
 
 	note opstruct::loc::soa_cview_index::mapping(member_name)
 	{
-					, member_name[_i]
+						, member_name[_i]
 	}
 
 	note opstruct::loc::soa_cview_index::end()
 	{
-				-();
-			-{}
+					-();
+				-{}
 
-			inline soa_const_ref at(size_t _i) const
-			{
-				if (_i >= count_)
-					throw ::std::out_of_range("soa_const_view::at");
-				return (*this)[_i];
-			}
+				inline ConstRef at(size_t _i) const
+				{
+					if (_i >= count_)
+						throw ::std::out_of_range("SoA::ConstView::at");
+					return (*this)[_i];
+				}
 
-			inline soa_const_ref front() const { return (*this)[0]; }
-			inline soa_const_ref back() const { return (*this)[count_ - 1]; }
+				inline ConstRef front() const { return (*this)[0]; }
+				inline ConstRef back() const { return (*this)[count_ - 1]; }
 	}
 
 	note opstruct::loc::soa_cview_subview::start()
 	{
-			inline soa_const_view subview(size_t _offset, size_t _count) const
-			+{}
-				if (_offset > count_)
-					_offset = count_;
-				if (_count > count_ - _offset)
-					_count = count_ - _offset;
-				return soa_const_view+()
+				inline ConstView subview(size_t _offset, size_t _count) const
+				+{}
+					if (_offset > count_)
+						_offset = count_;
+					if (_count > count_ - _offset)
+						_count = count_ - _offset;
+					return ConstView+()
 	}
 
 	note opstruct::loc::soa_cview_subview::mapping(member_name)
 	{
-					member_name ? (member_name + _offset) : NULL,
+						member_name ? (member_name + _offset) : NULL,
 	}
 
 	note opstruct::loc::soa_cview_subview::end()
 	{
-					_count
-				-();
-			-{}
+						_count
+					-();
+				-{}
 
-			inline soa_const_view subview(size_t _offset) const
-			{
-				return (_offset >= count_) ? subview(count_, 0) : subview(_offset, count_ - _offset);
-			}
+				inline ConstView subview(size_t _offset) const
+				{
+					return (_offset >= count_) ? subview(count_, 0) : subview(_offset, count_ - _offset);
+				}
 
-			inline soa_const_view first(size_t _count) const { return subview(0, _count); }
-			inline soa_const_view last(size_t _count) const
-			{
-				return (_count >= count_) ? subview(0, count_) : subview(count_ - _count, _count);
-			}
+				inline ConstView first(size_t _count) const { return subview(0, _count); }
+				inline ConstView last(size_t _count) const
+				{
+					return (_count >= count_) ? subview(0, count_) : subview(count_ - _count, _count);
+				}
 
-			inline iterator       begin() const { return iterator(*this, 0); }
-			inline iterator       end() const { return iterator(*this, count_); }
-			inline const_iterator cbegin() const { return const_iterator(*this, 0); }
-			inline const_iterator cend() const { return const_iterator(*this, count_); }
+				inline iterator       begin() const { return iterator(*this, 0); }
+				inline iterator       end() const { return iterator(*this, count_); }
+				inline const_iterator cbegin() const { return const_iterator(*this, 0); }
+				inline const_iterator cend() const { return const_iterator(*this, count_); }
 	}
 
 	note opstruct::loc::soa_cview_spans::start()
 	{
-		#ifdef OPCPP_CXX20
+			#ifdef OPCPP_CXX20
 	}
 
 	note opstruct::loc::soa_cview_spans::mapping(data_full_type, member_name)
 	{
-			inline ::std::span< const ::opcpp::soa_detail::column_storage< data_full_type >::element_type > member_name@_span() const
-			{
-				return ::std::span< const ::opcpp::soa_detail::column_storage< data_full_type >::element_type >(member_name, count_);
-			}
+				inline ::std::span< const ::opcpp::soa_detail::column_storage< data_full_type >::element_type > member_name@_span() const
+				{
+					return ::std::span< const ::opcpp::soa_detail::column_storage< data_full_type >::element_type >(member_name, count_);
+				}
 	}
 
 	note opstruct::loc::soa_cview_spans::end()
 	{
-		#endif
-		-{};
+			#endif
+			-{};
 	}
 
 	// ============================================================
-	// 4. soa_view
+	// 4. SoA::View
 	// ============================================================
 
 	note opstruct::loc::soa_view_fields::start(scope, class_name)
 	{
-		view_hdr
-		+{}
-			typedef scope::class_name                                                          value_type;
-			typedef soa_ref                                                                    reference;
-			typedef soa_const_ref                                                              const_reference;
-			typedef size_t                                                                     size_type;
-			typedef ptrdiff_t                                                                  difference_type;
-			typedef ::opcpp::soa_detail::soa_iterator<soa_view, value_type, soa_ref>           iterator;
-			typedef ::opcpp::soa_detail::soa_iterator<soa_const_view, value_type, soa_const_ref> const_iterator;
+			struct View
+			+{}
+				typedef scope::class_name                                                     value_type;
+				typedef Ref                                                                   reference;
+				typedef ConstRef                                                              const_reference;
+				typedef size_t                                                                size_type;
+				typedef ptrdiff_t                                                             difference_type;
+				typedef ::opcpp::soa_detail::soa_iterator<View, value_type, Ref>              iterator;
+				typedef ::opcpp::soa_detail::soa_iterator<ConstView, value_type, ConstRef>    const_iterator;
+				typedef iterator                                                              Iter;
+				typedef const_iterator                                                        ConstIter;
 	}
 
 	note opstruct::loc::soa_view_fields::mapping(data_full_type, member_name)
 	{
-			::opcpp::soa_detail::column_storage< data_full_type >::ptr_type member_name;
+				::opcpp::soa_detail::column_storage< data_full_type >::ptr_type member_name;
 	}
 
 	note opstruct::loc::soa_view_fields::end(map_count)
 	{
-			size_t count_;
+				size_t count_;
 
-			static const size_t field_count = map_count;
+				static const size_t field_count = map_count;
 	}
 
 	note opstruct::loc::soa_view_def_ctor::start()
 	{
-			inline soa_view()
-				:
+				inline View()
+					:
 	}
 
 	note opstruct::loc::soa_view_def_ctor::mapping(member_name)
 	{
-				member_name(NULL),
+					member_name(NULL),
 	}
 
 	note opstruct::loc::soa_view_def_ctor::end()
 	{
-				count_(0)
-			{}
+					count_(0)
+				{}
 	}
 
 	note opstruct::loc::soa_view_ptr_params::start()
 	{
-			inline soa_view+()
+				inline View+()
 	}
 
 	note opstruct::loc::soa_view_ptr_params::mapping(data_full_type, member_name)
 	{
-				::opcpp::soa_detail::column_storage< data_full_type >::ptr_type _in_@member_name,
+					::opcpp::soa_detail::column_storage< data_full_type >::ptr_type _in_@member_name,
 	}
 
 	note opstruct::loc::soa_view_ptr_params::end()
 	{
-				size_t _in_count
-			-()
+					size_t _in_count
+				-()
 	}
 
 	note opstruct::loc::soa_view_ptr_inits::start()
 	{
-				:
+					:
 	}
 
 	note opstruct::loc::soa_view_ptr_inits::mapping(member_name)
 	{
-				member_name(_in_@member_name),
+					member_name(_in_@member_name),
 	}
 
 	note opstruct::loc::soa_view_ptr_inits::end()
 	{
-				count_(_in_count)
-			{}
+					count_(_in_count)
+				{}
 
-			inline size_t size() const { return count_; }
-			inline bool   empty() const { return count_ == 0; }
+				inline size_t size() const { return count_; }
+				inline bool   empty() const { return count_ == 0; }
 	}
 
 	note opstruct::loc::soa_view_to_cview::start()
 	{
-			inline soa_const_view const_view() const
-			+{}
-				return soa_const_view+()
+				inline ConstView const_view() const
+				+{}
+					return ConstView+()
 	}
 
 	note opstruct::loc::soa_view_to_cview::mapping(member_name)
 	{
-					member_name,
+						member_name,
 	}
 
 	note opstruct::loc::soa_view_to_cview::end()
 	{
-					count_
-				-();
-			-{}
+						count_
+					-();
+				-{}
 
-			inline operator soa_const_view() const
-			{
-				return const_view();
-			}
+				inline operator ConstView() const
+				{
+					return const_view();
+				}
 	}
 
 	note opstruct::loc::soa_view_index::start()
 	{
-			inline soa_ref operator[](size_t _i) const
-			+{}
-				return soa_ref+() ::opcpp::soa_detail::ctor_tag()
+				inline Ref operator[](size_t _i) const
+				+{}
+					return Ref+() ::opcpp::soa_detail::ctor_tag()
 	}
 
 	note opstruct::loc::soa_view_index::mapping(member_name)
 	{
-					, member_name[_i]
+						, member_name[_i]
 	}
 
 	note opstruct::loc::soa_view_index::end()
 	{
-				-();
-			-{}
+					-();
+				-{}
 
-			inline soa_ref at(size_t _i) const
-			{
-				if (_i >= count_)
-					throw ::std::out_of_range("soa_view::at");
-				return (*this)[_i];
-			}
-
-			inline soa_ref front() const { return (*this)[0]; }
-			inline soa_ref back() const { return (*this)[count_ - 1]; }
-
-			inline void swap_elements(size_t _a, size_t _b) const
-			{
-				if (_a != _b)
+				inline Ref at(size_t _i) const
 				{
-					using ::std::swap;
-					swap((*this)[_a], (*this)[_b]);
+					if (_i >= count_)
+						throw ::std::out_of_range("SoA::View::at");
+					return (*this)[_i];
 				}
-			}
+
+				inline Ref front() const { return (*this)[0]; }
+				inline Ref back() const { return (*this)[count_ - 1]; }
+
+				inline void swap_elements(size_t _a, size_t _b) const
+				{
+					if (_a != _b)
+					{
+						using ::std::swap;
+						swap((*this)[_a], (*this)[_b]);
+					}
+				}
 	}
 
 	note opstruct::loc::soa_view_subview::start()
 	{
-			inline soa_view subview(size_t _offset, size_t _count) const
-			+{}
-				if (_offset > count_)
-					_offset = count_;
-				if (_count > count_ - _offset)
-					_count = count_ - _offset;
-				return soa_view+()
+				inline View subview(size_t _offset, size_t _count) const
+				+{}
+					if (_offset > count_)
+						_offset = count_;
+					if (_count > count_ - _offset)
+						_count = count_ - _offset;
+					return View+()
 	}
 
 	note opstruct::loc::soa_view_subview::mapping(member_name)
 	{
-					member_name ? (member_name + _offset) : NULL,
+						member_name ? (member_name + _offset) : NULL,
 	}
 
 	note opstruct::loc::soa_view_subview::end()
 	{
-					_count
-				-();
-			-{}
+						_count
+					-();
+				-{}
 
-			inline soa_view subview(size_t _offset) const
-			{
-				return (_offset >= count_) ? subview(count_, 0) : subview(_offset, count_ - _offset);
-			}
+				inline View subview(size_t _offset) const
+				{
+					return (_offset >= count_) ? subview(count_, 0) : subview(_offset, count_ - _offset);
+				}
 
-			inline soa_view first(size_t _count) const { return subview(0, _count); }
-			inline soa_view last(size_t _count) const
-			{
-				return (_count >= count_) ? subview(0, count_) : subview(count_ - _count, _count);
-			}
+				inline View first(size_t _count) const { return subview(0, _count); }
+				inline View last(size_t _count) const
+				{
+					return (_count >= count_) ? subview(0, count_) : subview(count_ - _count, _count);
+				}
 
-			inline iterator       begin() const { return iterator(*this, 0); }
-			inline iterator       end() const { return iterator(*this, count_); }
-			inline const_iterator cbegin() const { return const_iterator(const_view(), 0); }
-			inline const_iterator cend() const { return const_iterator(const_view(), count_); }
+				inline iterator       begin() const { return iterator(*this, 0); }
+				inline iterator       end() const { return iterator(*this, count_); }
+				inline const_iterator cbegin() const { return const_iterator(const_view(), 0); }
+				inline const_iterator cend() const { return const_iterator(const_view(), count_); }
 	}
 
 	note opstruct::loc::soa_view_spans::start()
 	{
-		#ifdef OPCPP_CXX20
+			#ifdef OPCPP_CXX20
 	}
 
 	note opstruct::loc::soa_view_spans::mapping(data_full_type, member_name)
 	{
-			inline ::std::span< ::opcpp::soa_detail::column_storage< data_full_type >::element_type > member_name@_span() const
-			{
-				return ::std::span< ::opcpp::soa_detail::column_storage< data_full_type >::element_type >(member_name, count_);
-			}
+				inline ::std::span< ::opcpp::soa_detail::column_storage< data_full_type >::element_type > member_name@_span() const
+				{
+					return ::std::span< ::opcpp::soa_detail::column_storage< data_full_type >::element_type >(member_name, count_);
+				}
 	}
 
 	note opstruct::loc::soa_view_spans::end()
 	{
-		#endif
-		-{};
+			#endif
+			-{};
 	}
 
 	// ============================================================
-	// 5. soa_vector
+	// 5. SoA container members & methods
 	// ============================================================
 
-	note opstruct::loc::soa_vec_fields::start(scope, class_name)
+	note opstruct::loc::soa_vec_fields::start()
 	{
-		vec_hdr
-		+{}
-			typedef scope::class_name                                                          value_type;
-			typedef soa_ref                                                                    reference;
-			typedef soa_const_ref                                                              const_reference;
-			typedef soa_view                                                                   view_type;
-			typedef soa_const_view                                                             const_view_type;
-			typedef size_t                                                                     size_type;
-			typedef ptrdiff_t                                                                  difference_type;
-			typedef ::opcpp::soa_detail::soa_iterator<soa_view, value_type, soa_ref>           iterator;
-			typedef ::opcpp::soa_detail::soa_iterator<soa_const_view, value_type, soa_const_ref> const_iterator;
+			typedef Ref                                                                reference;
+			typedef ConstRef                                                           const_reference;
+			typedef View                                                               view_type;
+			typedef ConstView                                                          const_view_type;
+			typedef size_t                                                             size_type;
+			typedef ptrdiff_t                                                          difference_type;
+			typedef ::opcpp::soa_detail::soa_iterator<View, value_type, Ref>           iterator;
+			typedef ::opcpp::soa_detail::soa_iterator<ConstView, value_type, ConstRef> const_iterator;
+			typedef iterator                                                           Iter;
+			typedef const_iterator                                                     ConstIter;
 	}
 
 	note opstruct::loc::soa_vec_fields::mapping(data_full_type, member_name)
@@ -1249,7 +1259,7 @@ opmacro emit_soa_types(loc, inner_expr, const_ref_hdr, ref_hdr, const_view_hdr, 
 
 	note opstruct::loc::soa_vec_swap::start()
 	{
-			inline void swap(soa_vector& _other)
+			inline void swap(SoA& _other)
 			+{}
 	}
 
@@ -1262,7 +1272,7 @@ opmacro emit_soa_types(loc, inner_expr, const_ref_hdr, ref_hdr, const_view_hdr, 
 	{
 			-{}
 
-			friend inline void swap(soa_vector& _a, soa_vector& _b)
+			friend inline void swap(SoA& _a, SoA& _b)
 			{
 				_a.swap(_b);
 			}
@@ -1279,9 +1289,11 @@ opmacro emit_soa_types(loc, inner_expr, const_ref_hdr, ref_hdr, const_view_hdr, 
 				member_name.push_back(_v.member_name);
 	}
 
-	note opstruct::loc::soa_vec_push_copy::end()
+	note opstruct::loc::soa_vec_push_copy::end(scope, class_name)
 	{
 			-{}
+
+			inline void push(const scope::class_name& _v) { push_back(_v); }
 	}
 
 	note opstruct::loc::soa_vec_push_move::start(scope, class_name)
@@ -1296,9 +1308,11 @@ opmacro emit_soa_types(loc, inner_expr, const_ref_hdr, ref_hdr, const_view_hdr, 
 				member_name.push_back(::std::move(_v.member_name));
 	}
 
-	note opstruct::loc::soa_vec_push_move::end()
+	note opstruct::loc::soa_vec_push_move::end(scope, class_name)
 	{
 			-{}
+
+			inline void push(scope::class_name&& _v) { push_back(::std::move(_v)); }
 		#endif
 	}
 
@@ -1445,9 +1459,9 @@ opmacro emit_soa_types(loc, inner_expr, const_ref_hdr, ref_hdr, const_view_hdr, 
 
 	note opstruct::loc::soa_vec_index_mut::start()
 	{
-			inline soa_ref operator[](size_t _i)
+			inline Ref operator[](size_t _i)
 			+{}
-				return soa_ref+() ::opcpp::soa_detail::ctor_tag()
+				return Ref+() ::opcpp::soa_detail::ctor_tag()
 	}
 
 	note opstruct::loc::soa_vec_index_mut::mapping(member_name)
@@ -1460,22 +1474,22 @@ opmacro emit_soa_types(loc, inner_expr, const_ref_hdr, ref_hdr, const_view_hdr, 
 				-();
 			-{}
 
-			inline soa_ref at(size_t _i)
+			inline Ref at(size_t _i)
 			{
 				if (_i >= size())
-					throw ::std::out_of_range("soa_vector::at");
+					throw ::std::out_of_range("SoA::at");
 				return (*this)[_i];
 			}
 
-			inline soa_ref front() { return (*this)[0]; }
-			inline soa_ref back() { return (*this)[size() - 1]; }
+			inline Ref front() { return (*this)[0]; }
+			inline Ref back() { return (*this)[size() - 1]; }
 	}
 
 	note opstruct::loc::soa_vec_index_const::start()
 	{
-			inline soa_const_ref operator[](size_t _i) const
+			inline ConstRef operator[](size_t _i) const
 			+{}
-				return soa_const_ref+() ::opcpp::soa_detail::ctor_tag()
+				return ConstRef+() ::opcpp::soa_detail::ctor_tag()
 	}
 
 	note opstruct::loc::soa_vec_index_const::mapping(member_name)
@@ -1488,22 +1502,22 @@ opmacro emit_soa_types(loc, inner_expr, const_ref_hdr, ref_hdr, const_view_hdr, 
 				-();
 			-{}
 
-			inline soa_const_ref at(size_t _i) const
+			inline ConstRef at(size_t _i) const
 			{
 				if (_i >= size())
-					throw ::std::out_of_range("soa_vector::at");
+					throw ::std::out_of_range("SoA::at");
 				return (*this)[_i];
 			}
 
-			inline soa_const_ref front() const { return (*this)[0]; }
-			inline soa_const_ref back() const { return (*this)[size() - 1]; }
+			inline ConstRef front() const { return (*this)[0]; }
+			inline ConstRef back() const { return (*this)[size() - 1]; }
 	}
 
 	note opstruct::loc::soa_vec_view::start()
 	{
-			inline soa_view view()
+			inline View view()
 			+{}
-				return soa_view+()
+				return View+()
 	}
 
 	note opstruct::loc::soa_vec_view::mapping(data_full_type, member_name)
@@ -1517,19 +1531,19 @@ opmacro emit_soa_types(loc, inner_expr, const_ref_hdr, ref_hdr, const_view_hdr, 
 				-();
 			-{}
 
-			inline operator soa_view() { return view(); }
+			inline operator View() { return view(); }
 
-			inline soa_view subview(size_t _offset, size_t _count) { return view().subview(_offset, _count); }
-			inline soa_view subview(size_t _offset) { return view().subview(_offset); }
-			inline soa_view first(size_t _count) { return view().first(_count); }
-			inline soa_view last(size_t _count) { return view().last(_count); }
+			inline View subview(size_t _offset, size_t _count) { return view().subview(_offset, _count); }
+			inline View subview(size_t _offset) { return view().subview(_offset); }
+			inline View first(size_t _count) { return view().first(_count); }
+			inline View last(size_t _count) { return view().last(_count); }
 	}
 
 	note opstruct::loc::soa_vec_cview::start()
 	{
-			inline soa_const_view const_view() const
+			inline ConstView const_view() const
 			+{}
-				return soa_const_view+()
+				return ConstView+()
 	}
 
 	note opstruct::loc::soa_vec_cview::mapping(data_full_type, member_name)
@@ -1543,13 +1557,13 @@ opmacro emit_soa_types(loc, inner_expr, const_ref_hdr, ref_hdr, const_view_hdr, 
 				-();
 			-{}
 
-			inline soa_const_view view() const { return const_view(); }
-			inline operator soa_const_view() const { return const_view(); }
+			inline ConstView view() const { return const_view(); }
+			inline operator ConstView() const { return const_view(); }
 
-			inline soa_const_view subview(size_t _offset, size_t _count) const { return const_view().subview(_offset, _count); }
-			inline soa_const_view subview(size_t _offset) const { return const_view().subview(_offset); }
-			inline soa_const_view first(size_t _count) const { return const_view().first(_count); }
-			inline soa_const_view last(size_t _count) const { return const_view().last(_count); }
+			inline ConstView subview(size_t _offset, size_t _count) const { return const_view().subview(_offset, _count); }
+			inline ConstView subview(size_t _offset) const { return const_view().subview(_offset); }
+			inline ConstView first(size_t _count) const { return const_view().first(_count); }
+			inline ConstView last(size_t _count) const { return const_view().last(_count); }
 
 			inline iterator       begin() { return iterator(view(), 0); }
 			inline iterator       end() { return iterator(view(), size()); }
@@ -1586,25 +1600,21 @@ opmacro emit_soa_types(loc, inner_expr, const_ref_hdr, ref_hdr, const_view_hdr, 
 	}
 }
 
-// 1. Emit out-of-line nested SoA types in `location post` for non-inner `soa opstruct`s.
+// 1. Emit out-of-line `struct T::SoA` in `location post` for non-inner `SoA opstruct`s.
 expand emit_soa_types(
 	post,
 	not inner_type,
-	struct class_name::soa_const_ref,
-	struct class_name::soa_ref,
-	struct class_name::soa_const_view,
-	struct class_name::soa_view,
-	struct class_name::soa_vector
+	struct class_name::SoA
 );
 
-// 2. Emit specialized SoA storage + traits in `location footer` for inner `soa opstruct`s.
+// 2. Emit specialized SoA storage + traits in `location footer` for inner `SoA opstruct`s.
 category opstruct
 {
 	location footer
 	{
 		note soa_inner_open
 		{
-			is soa and inner_type;
+			is SoA and inner_type;
 		}
 	}
 };
@@ -1623,11 +1633,7 @@ note opstruct::footer::soa_inner_open(scope, class_name)
 expand emit_soa_types(
 	footer,
 	inner_type,
-	struct soa_const_ref,
-	struct soa_ref,
-	struct soa_const_view,
-	struct soa_view,
-	struct soa_vector
+	struct SoA
 );
 
 category opstruct
@@ -1636,7 +1642,7 @@ category opstruct
 	{
 		note soa_inner_close
 		{
-			is soa and inner_type;
+			is SoA and inner_type;
 		}
 	}
 };
@@ -1647,16 +1653,16 @@ note opstruct::footer::soa_inner_close(scope, class_name)
 		-{}
 
 		template<>
-		struct soa_traits< scope::class_name, void >
+		struct SoATraits< scope::class_name, void >
 		{
 			static const bool enabled = true;
 			typedef scope::class_name                                                value_type;
-			typedef soa_detail::inner_soa_storage< scope::class_name >::soa_ref        ref_type;
-			typedef soa_detail::inner_soa_storage< scope::class_name >::soa_const_ref  const_ref_type;
-			typedef soa_detail::inner_soa_storage< scope::class_name >::soa_view       view_type;
-			typedef soa_detail::inner_soa_storage< scope::class_name >::soa_const_view const_view_type;
-			typedef soa_detail::inner_soa_storage< scope::class_name >::soa_vector     vector_type;
-			static const size_t field_count = soa_detail::inner_soa_storage< scope::class_name >::soa_vector::field_count;
+			typedef soa_detail::inner_soa_storage< scope::class_name >::SoA          SoA;
+			typedef soa_detail::inner_soa_storage< scope::class_name >::SoA::View    View;
+			typedef soa_detail::inner_soa_storage< scope::class_name >::SoA::ConstView ConstView;
+			typedef soa_detail::inner_soa_storage< scope::class_name >::SoA::Ref     Ref;
+			typedef soa_detail::inner_soa_storage< scope::class_name >::SoA::ConstRef ConstRef;
+			static const size_t field_count = soa_detail::inner_soa_storage< scope::class_name >::SoA::field_count;
 		};
 	-{}
 }

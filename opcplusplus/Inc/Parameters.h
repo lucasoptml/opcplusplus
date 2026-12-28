@@ -397,6 +397,7 @@ public:
 	opBoolOption	Silent;
 	opBoolOption	Force;
 	opBoolOption	NoDebug;
+	opBoolOption	NoAttributes;
 	opBoolOption    Compact;
 	opBoolOption	NoStandardIncludes;
 	opBoolOption	InlineAll;

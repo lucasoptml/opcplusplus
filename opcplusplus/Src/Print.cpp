@@ -212,6 +212,21 @@ void OPFileNode::PrintNode(opFileStream& stream )
 	opString hmacro = WriteFileHeader(headerheading,HeaderFile);
 	opString smacro = WriteFileHeader(sourceheading,SourceFile);
 
+	if (!opParameters::Get().NoAttributes)
+	{
+		headerheading
+			<< "#ifndef OPCPP_ATTRIBUTES_PRAGMA" << endl
+			<< "#define OPCPP_ATTRIBUTES_PRAGMA" << endl
+			<< "#if defined(_MSC_VER)" << endl
+			<< "#pragma warning(disable: 5030)" << endl
+			<< "#elif defined(__clang__)" << endl
+			<< "#pragma clang diagnostic ignored \"-Wunknown-attributes\"" << endl
+			<< "#elif defined(__GNUC__)" << endl
+			<< "#pragma GCC diagnostic ignored \"-Wattributes\"" << endl
+			<< "#endif" << endl
+			<< "#endif" << endl << endl;
+	}
+
 	//special source header
 	sourceheading << "\t#ifdef OPCOMPILE_SOURCE" << endl << endl;
 
@@ -1462,6 +1477,11 @@ void OPEnumNode::PrintNode( opFileStream& stream )
 	
 	stream.header.body.PrintComment("//special note: " + enumsettings->GetName() + "::identifier");
 	PrintNote(identifiernote,stream.header.body);
+
+	if (!opParameters::Get().NoAttributes)
+	{
+		stream.header.body << " [[opcpp::" << enumsettings->GetName() << "]]";
+	}
 	
 	//print name
 	stream.header.body << endl;
@@ -1619,12 +1639,52 @@ void OPObjectNode::PrintNode( opFileStream& stream )
 	//print the category identifier note
 	stream.header.body.PrintComment("//special note: " + categorysettings->GetName() + "::identifier");
 	PrintNote(identifiernote,stream.header.body);
+
+	if (!opParameters::Get().NoAttributes)
+	{
+		stream.header.body << " [[opcpp::" << categorysettings->GetName();
+		if (modifiers)
+		{
+			for (opNode::iterator it = modifiers->GetBegin(); it != modifiers->GetEnd(); ++it)
+			{
+				if (ValuedModifierNode* vmod = node_cast<ValuedModifierNode>(*it))
+				{
+					stream.header.body << ", opcpp::" << vmod->GetModifier()->GetValue();
+					if (vmod->GetArguments())
+					{
+						opString argstr;
+						vmod->GetArguments()->PrintString(argstr);
+						argstr.Trim();
+						if (!argstr.IsEmpty())
+							stream.header.body << '(' << argstr << ')';
+					}
+				}
+				else if (TerminalNode* tmod = node_cast<TerminalNode>(*it))
+				{
+					stream.header.body << ", opcpp::" << tmod->GetValue();
+				}
+			}
+		}
+		stream.header.body << "]] ";
+	}
 	
 	if (ClassAttributes)
 	{
-		stream.header.body << ' ';
-		ClassAttributes->PrintOriginal(stream.header.body);
-		stream.header.body << ' ';
+		bool bNoAttrs = opParameters::Get().NoAttributes;
+		for (opNode::iterator it = ClassAttributes->GetBegin(); it != ClassAttributes->GetEnd(); ++it)
+		{
+			if (bNoAttrs)
+			{
+				if (CXXAttributeNode* a = node_cast<CXXAttributeNode>(*it))
+				{
+					if (a->IsOpCppAttribute())
+						continue;
+				}
+			}
+			stream.header.body << ' ';
+			it->PrintOriginal(stream.header.body);
+			stream.header.body << ' ';
+		}
 	}
 
 	if (MiddleModifiers)
@@ -2683,6 +2743,59 @@ void DataDeclarationNode::PrintString(opString& s)
 //print c++ valid modifiers
 void ModifiersNode::PrintBuiltIn(opSectionStream& stream)
 {
+	bool bNoAttrs = opParameters::Get().NoAttributes;
+
+	// Pass 1: emit C++ [[attributes]] and [[opcpp::...]] dialect attributes first
+	// (C++ requires attributes before decl-specifiers like static/const/virtual/inline).
+	{
+		bool bHasDialectAttr = false;
+		for (iterator i = GetBegin(); i != GetEnd(); ++i)
+		{
+			Token token = i->GetId();
+			if (token == G_CXX_ATTRIBUTE)
+			{
+				CXXAttributeNode* attr = node_cast<CXXAttributeNode>(*i);
+				if (bNoAttrs && attr && attr->IsOpCppAttribute())
+					continue;
+				i->PrintOriginal(stream);
+				stream << ' ';
+			}
+			else if (!bNoAttrs && (token == T_MODIFIER || token == T_UNINLINE || token == G_VALUED_MODIFIER))
+			{
+				if (!bHasDialectAttr)
+				{
+					stream << "[[";
+					bHasDialectAttr = true;
+				}
+				else
+				{
+					stream << ", ";
+				}
+				if (ValuedModifierNode* vmod = node_cast<ValuedModifierNode>(*i))
+				{
+					stream << "opcpp::" << vmod->GetModifier()->GetValue();
+					if (vmod->GetArguments())
+					{
+						opString argstr;
+						vmod->GetArguments()->PrintString(argstr);
+						argstr.Trim();
+						if (!argstr.IsEmpty())
+							stream << '(' << argstr << ')';
+					}
+				}
+				else if (TerminalNode* tmod = node_cast<TerminalNode>(*i))
+				{
+					stream << "opcpp::" << tmod->GetValue();
+				}
+			}
+		}
+		if (bHasDialectAttr)
+		{
+			stream << "]] ";
+		}
+	}
+
+	// Pass 2: emit built-in C++ decl-specifiers.
 	iterator i   = GetBegin();
 	iterator end = GetEnd();
 
@@ -2702,7 +2815,6 @@ void ModifiersNode::PrintBuiltIn(opSectionStream& stream)
 		|| token == T_CONSTINIT
 		|| token == T_THREAD_LOCAL
 		|| token == T_THIS
-		|| token == G_CXX_ATTRIBUTE
 		|| token == G_ALIGNAS
 		|| token == G_CPLUSPLUS)
 		{
