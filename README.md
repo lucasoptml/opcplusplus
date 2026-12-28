@@ -25,6 +25,15 @@ supports reflection of stl data structures.
 simdjson and TinyXML-2. The guide covers the Standard, Compact and Direct
 dialects, SoA rows and columns, migration from TinyXML 1 and a runnable benchmark.
 
+The [COLLADA benchmark](opcplusplus/Test/Collada/README.md) compares real DAE,
+JSON and Direct binary round trips. Its [mapped cache prototype](opcplusplus/Test/Collada/MAPPED.md)
+includes a standalone C++20 read-only consumer for Windows and POSIX.
+
+## Reflection for existing C++ projects
+
+[External reflection design and working sidecar example](opcplusplus/Documentation/ExternalReflection.md)
+covers public fields in ordinary classes, build integration and optional Clang and FTL hooks.
+
 ## manual pdf
 
 [manual](opcplusplus/Documentation/Manual/Manual.pdf)
