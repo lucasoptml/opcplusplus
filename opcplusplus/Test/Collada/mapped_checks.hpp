@@ -34,6 +34,7 @@ inline void check_failures() {
     auto& child = root.children.emplace_back();
     child.tag = "p";
     child.indices = {9, 8, 7};
+    child.floats = {-0.0f, 1.5f};
     child.extra.emplace_back().key = "attribute";
     auto blob = encode(root);
     auto bytes = blob.bytes();
@@ -43,7 +44,15 @@ inline void check_failures() {
         throw std::runtime_error("invalid mapping accepted");
     };
     View v(bytes);
-    require(v.indices(v.node(1).indices)[2] == 7);
+    auto detached = v.indices(v.node(1).indices).to_vector();
+    require(detached == child.indices && v.indices(v.node(0).indices).to_vector().empty());
+    detached[2] = 0;
+    detached.push_back(4);
+    require(v.indices(v.node(1).indices)[2] == 7 && v.indices(v.node(1).indices).size() == 3);
+    auto floats = v.floats(v.node(1).floats).to_vector();
+    require(same_payload(v.floats(v.node(1).floats), floats));
+    floats[0] = 99.0f;
+    require(v.floats(v.node(1).floats)[0] == 0.0f);
     rejects([&]{ View x(bytes.first(8)); });
     rejects([&]{ View x(bytes.first(bytes.size() - 1)); });
     rejects([&]{ (void)v.node(UINT64_MAX); });

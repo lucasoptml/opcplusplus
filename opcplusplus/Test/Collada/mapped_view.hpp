@@ -5,6 +5,7 @@
 #include <limits>
 #include <string_view>
 #include <type_traits>
+#include <vector>
 
 namespace dae_cache {
 using Bytes = std::span<const std::byte>;
@@ -65,6 +66,7 @@ T scalar(Bytes data, u64 offset) {
 
 template<class T>
 class Numbers {
+    static_assert(std::is_same_v<T, float> || std::is_same_v<T, int>);
     Bytes data;
 public:
     explicit Numbers(Bytes bytes) : data(bytes) { require(bytes.size() % sizeof(T) == 0); }
@@ -84,6 +86,13 @@ public:
             std::memcpy(&value, data.data() + pos, sizeof(T));
             fn(value);
         }
+    }
+    // Explicit detachment. The owner can resize this vector or outlive the
+    // archive. Nothing writes to the mapping or updates the source document.
+    [[nodiscard]] std::vector<T> to_vector() const {
+        std::vector<T> result(size());
+        if (!data.empty()) std::memcpy(result.data(), data.data(), data.size());
+        return result;
     }
     Bytes bytes() const { return data; }
 };

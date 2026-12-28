@@ -31,6 +31,44 @@ if (rootRecord.children.count) {
 
 Keep the archive alive for the lifetime of every borrowed range. IDs are local to one file. The example reports the ID of the largest index array so the standalone consumer can go directly to it. A future asset directory could map stable COLLADA IDs to these local IDs. Today a name lookup needs a metadata search.
 
+## Edit one array
+
+The cache stores a range of numbers for a vector. The C++ vector object itself, its allocation and its capacity only exist in the owning application. A read of `numbers[i]` copies a single value out of the mapped bytes. The archive also exposes a checked range as read-only bytes for bulk consumers.
+
+Use `to_vector()` to detach one array when an editor needs ownership. It constructs a normal vector and copies the payload into its storage. This is an explicit copy. The vector can resize and survive the closing of the archive.
+
+```cpp
+std::vector<int> edited;
+{
+    dae_cache::Archive cache("level.opdae");
+    const auto& view = cache.get();
+    auto node = view.node(mesh_index_node_id);
+    auto original = view.indices(node.indices);
+    edited = original.to_vector();
+    if (!edited.empty()) edited[0] = 42;
+    // original still sees the immutable file contents.
+}
+// edited now owns its storage.
+```
+
+Here `mesh_index_node_id` is the local ID of a node containing indices. The painting's largest index array used 865,098 integers (3,460,392 bytes) out of a 71,859,160-byte cache. The benchmark edits and grows a detached copy of that array outside the timers and checks the original. Small synthetic cases cover empty arrays and bitwise copying of floats as well.
+
+For a fully editable tree, load the sequential Direct archive. Even with a mapped input, that decoder builds owned strings, vectors and child objects. Its vector codec copies scalar payloads into live vector storage and decodes complex elements individually. Neither reader patches the private pointer fields of an STL object.
+
+### Proposed field policies
+
+Keep one portable file layout. Let the consumer choose how to open it, with optional per-field defaults in the dialect. The names below are design suggestions. There are no new modifier keywords in this release.
+
+| Access pattern | Proposed API | Storage and lifetime |
+| --- | --- | --- |
+| Read-only asset | `view()` | Validated ranges and string views borrow a live archive. |
+| Occasional edits | `edit()` | Detach just the requested field on the first edit. Keep the owned replacement in a per-document overlay keyed by node ID and field ID. Reads check that overlay first. |
+| Frequent edits | `materialize()` | Create all required owned fields up front. Use a per-document arena or reusable allocations if measurements justify it. |
+
+An explicit edit method avoids detaching on an innocent read through a non-const object. Mutable access to an owned vector follows normal iterator and reference invalidation rules. A document holding borrowed ranges must also hold the mapping alive. An already issued read-only view can stay a snapshot of the original.
+
+Start the editor with numeric replacements of the same length. For resizing, validate related counts, triangle widths and references before saving. The current writer accepts an owned tree. A future overlay writer should plan a new image using updated lengths, stream unchanged sections from the original and write changed sections from the overlay. Verify the new image before publishing it, keeping the previous file available to readers. A private writable OS mapping could cover fixed-size patches, but it cannot grow a range or persist an edit by itself. In-place updates to shared files introduce consistency and crash recovery issues.
+
 ## Measurements
 
 Windows x64 MSVC 2022 `/O2`, five runs, medians in ms. Files were created before reopening them, so the OS page cache could help. Each sample remaps the file. Both Direct columns include constructing and populating an owned tree. The mapped view leaves the data in the file.
