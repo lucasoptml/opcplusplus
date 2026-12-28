@@ -32,7 +32,7 @@ public:
 	static opSet<path> GetFiles() { return OhFiles; }
 
 	// get all doh files listed in parameters
-	static opSet<path> GetDialectFiles() { return DohFiles; }
+	static const vector<path>& GetDialectFiles() { return DohFiles; }
 
 	// returns true if the file exists in the files specified on
 	// the command line arguments
@@ -105,7 +105,7 @@ private:
 	friend Globber;
 
 	static opSet<path> OhFiles;
-	static opSet<path> DohFiles;
+	static vector<path> DohFiles;
 	static int         NumErrors;
 };
 

@@ -157,7 +157,7 @@ false,
 // Dialects
 Dialects(
 "doh",
-"Input dialect (.doh) files to be parsed, separated by commas."
+"Comma-separated dialect (.doh) files in parse order. Put the base first."
 ),
 
 // GlobMode

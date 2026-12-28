@@ -21,7 +21,7 @@
 //
 
 opSet<path> opDriver::OhFiles;
-opSet<path> opDriver::DohFiles;
+vector<path> opDriver::DohFiles;
 int         opDriver::NumErrors = 0;
 
 void opDriver::Initialize()
@@ -66,6 +66,32 @@ bool opDriver::Convert(const opParameters &p, std::ostringstream* session)
 		if(!bResult)
 			return false;
 		
+		// Timestamps alone cannot detect a removed or reordered layer. Leave
+		// single-root builds alone unless this directory previously used a list.
+		const path rootsPath = GetOutputPath(p, "Generated.dialects");
+		string roots;
+		bool rootsChanged = false;
+		if (p.NormalMode && (DohFiles.size() > 1 || exists(rootsPath)))
+		{
+			roots = "opC++ dialect roots v1\n";
+			for (const auto& file : DohFiles)
+				roots += file.generic_string() + "\n";
+			std::ifstream previous(rootsPath, std::ios::binary);
+			std::ostringstream saved;
+			if (previous) saved << previous.rdbuf();
+			previous.close();
+			rootsChanged = saved.str() != roots;
+			if (rootsChanged)
+			{
+				// If a later script fails, a retry with the old selection must
+				// regenerate any outputs that were already replaced.
+				if (!rootsPath.parent_path().empty()) create_directories(rootsPath.parent_path());
+				std::ofstream pending(rootsPath, std::ios::binary);
+				if (!pending) { Log("Error: cannot invalidate the generated dialect list."); return false; }
+				ForceCompile();
+			}
+		}
+
 		bool bSkipCompiling = false;
 		
 		//must be in normal mode to read dialects
@@ -141,6 +167,17 @@ bool opDriver::Convert(const opParameters &p, std::ostringstream* session)
 		if(!bResult)
 			return false;
 
+		if (rootsChanged)
+		{
+			std::ofstream out(rootsPath, std::ios::binary);
+			out << roots;
+			out.close();
+			if (!out)
+			{
+				Log("Error: cannot save the generated dialect list.");
+				return false;
+			}
+		}
 		return true;
 	}
 	catch(opException::opCPP_Exception&)
@@ -810,89 +847,46 @@ bool opDriver::NormalModeFile(const opParameters& p, const path& filename)
 
 bool opDriver::ValidateDialectFiles(const opParameters& p)
 {
-	/*=== files ===*/
-
-	const vector<opString>&    tmpDialects = p.Dialects.GetValues();
-	opList<opString>           Dialects(tmpDialects.begin(), tmpDialects.end());
-	opList<opString>::iterator i   = Dialects.Begin();
-	opList<opString>::iterator end = Dialects.End();
-	opList<opString>::iterator old;
-
-	while (i != end)
+	// Roots are a dependency-ordered list, even when some come from -d.
+	// Search the working directory first, then each include directory.
+	DohFiles.clear();
+	bool missing = false;
+	for (const opString& name : p.Dialects.GetValues())
 	{
-		path filepath = (*i).GetString();
-
-		if (opIncludePaths::Exists(filepath))
+		path file = name.GetString();
+		if (!opIncludePaths::Exists(file))
 		{
-			filepath = to_relative_path(normalize_path(filepath));
-			DohFiles.insert(filepath);
-			old = i;
-			++i;
-			Dialects.Erase(old);
-			continue;
-		}
-
-		++i;
-	}
-
-	/*=== files in -d locations ===*/
-
-	const vector<opString>& Dirs = p.Directories.GetValues();
-
-	for (size_t d = 0; d < Dirs.size(); d++)
-	{
-		i   = Dialects.Begin();
-		end = Dialects.End();
-
-		while (i != end)
-		{
-			path filepath = strip_trailing_slash(Dirs[d].GetString()) / to_relative_path((*i).GetString());
-
-			if (opIncludePaths::Exists(filepath))
+			bool found = false;
+			for (const opString& dir : p.Directories.GetValues())
 			{
-				filepath = to_relative_path(normalize_path(filepath));
-				DohFiles.insert(filepath);
-				old = i;
-				++i;
-				Dialects.Erase(old);
+				path candidate = strip_trailing_slash(dir.GetString()) / to_relative_path(file);
+				if (!opIncludePaths::Exists(candidate)) continue;
+				file = candidate;
+				found = true;
+				break;
+			}
+			if (!found)
+			{
+				if (!missing) Log("Error: The following dialects were not found:");
+				Log("\t'" + name + "'");
+				missing = true;
 				continue;
 			}
-
-			++i;
 		}
+		file = to_relative_path(normalize_path(file));
+		if (find(DohFiles.begin(), DohFiles.end(), file) == DohFiles.end())
+			DohFiles.push_back(file);
 	}
-
-	/*=== error if files were not found ===*/
-
-	if (!Dialects.IsEmpty())
-	{
-		Log("");
-		Log("Error: The following dialects were not found:");
-
-		i   = Dialects.Begin();
-		end = Dialects.End();
-
-		while (i != end)
-		{
-			Log("\t'" + *i + "'");
-
-			++i;
-		}
-
-		Log("");
-
-		return false;
-	}
-
-	return true;
+	return !missing;
 }
+
 
 std::filesystem::file_time_type opDriver::GetDialectTimestamp(const opParameters& p)
 {
 	//find the maximum timestamp on the dialects (input dialects, since we output every time)
 	std::filesystem::file_time_type maxtime = std::filesystem::file_time_type::min();
 
-	for(opSet<path>::const_iterator it = DohFiles.begin(); it != DohFiles.end(); ++it)
+	for(auto it = DohFiles.begin(); it != DohFiles.end(); ++it)
 	{
 		const path& filepath = *it;
 		
@@ -911,7 +905,7 @@ std::filesystem::file_time_type opDriver::GetGeneratedDialectTimestamp(const opP
 	//find the maximum timestamp on the dialects (input dialects, since we output every time)
 	std::filesystem::file_time_type maxtime = std::filesystem::file_time_type::min();
 
-	for(opSet<path>::const_iterator it = DohFiles.begin(); it != DohFiles.end(); ++it)
+	for(auto it = DohFiles.begin(); it != DohFiles.end(); ++it)
 	{
 		opString filestring = GetOutputPath(p, *it);
 		
@@ -930,7 +924,7 @@ std::filesystem::file_time_type opDriver::GetGeneratedDialectTimestamp(const opP
 //read dialects
 bool opDriver::DialectMode(const opParameters& p)
 {
-	opSet<path> files = GetDialectFiles();
+	const auto& files = GetDialectFiles();
 
 	// if there are no files to compile, return false
 	if (files.size() == 0)
@@ -942,7 +936,7 @@ bool opDriver::DialectMode(const opParameters& p)
 	// compile all files
 	bool bResult = true;
 
-	typedef opSet<path>::const_iterator fileit;
+	typedef vector<path>::const_iterator fileit;
 
 	if (p.Verbose)//spacing in verbose mode
 		Log(' ');
@@ -1204,7 +1198,7 @@ bool opDriver::DialectModeFile(const opParameters& p, const path& filename)
 
 bool opDriver::CleanMode(const opParameters& p)
 {
-	opSet<path> dohfiles = GetDialectFiles();
+	const auto& dohfiles = GetDialectFiles();
 	opSet<path> ohfiles  = GetFiles();
 	
 	if (p.Verbose)
@@ -1241,9 +1235,9 @@ bool opDriver::CleanMode(const opParameters& p)
 
 	/*=== remove .doh generated code ===*/
 
-	opSet<path>::iterator dohend = dohfiles.end();
+	auto dohend = dohfiles.end();
 
-	for(opSet<path>::iterator it = dohfiles.begin(); it != dohend; ++it)
+	for(auto it = dohfiles.begin(); it != dohend; ++it)
 	{
 		string filename       = GetOutputPath(p,(*it));
 		string oohfilename    = filename + ".ooh";
@@ -1265,6 +1259,9 @@ bool opDriver::CleanMode(const opParameters& p)
 	}
 
 	/*=== remove .index files ===*/
+
+	const path rootsPath = GetOutputPath(p, "Generated.dialects");
+	if (exists(rootsPath)) remove(rootsPath);
 
 	string oohindex     = GetOutputPath(p,"Generated.oohindex");
 	path   oohindexpath = oohindex;
@@ -1404,8 +1401,8 @@ bool opDriver::DialectsCurrent()
 {
 	//foreach code files we have...
 	//are we up to date?
-	opSet<path>::iterator it  = DohFiles.begin();
-	opSet<path>::iterator end = DohFiles.end();
+	auto it  = DohFiles.begin();
+	auto end = DohFiles.end();
 
 	auto opcpptime = opPlatform::GetOpCppTimeStamp();
 

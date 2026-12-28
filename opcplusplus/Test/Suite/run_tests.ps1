@@ -1241,7 +1241,47 @@ int main()
         }
     }
 
-    # Test 14: The JSON tables and TinyXML-2 visitor must coexist in every dialect.
+    Invoke-TestCase "Ordered dialect roots, duplicate paths, and incremental layer removal" {
+        $dir = Join-Path $WorkRoot "OrderedRoots"
+        New-Item -ItemType Directory -Path $dir | Out-Null
+        Push-Location $dir
+        try {
+            [IO.File]::WriteAllText("$dir/Input.oh", 'opstruct Sample { int id; };')
+            [IO.File]::WriteAllText("$dir/Z.doh", 'opinclude "opc++directdialect.doh"')
+            foreach ($letter in "B", "A") {
+                $layer = "category opstruct { location body { note mark$letter; } };" +
+                         "note opstruct::body::mark$letter() { static constexpr int Layer$letter = 1; }"
+                [IO.File]::WriteAllText("$dir/$letter.doh", $layer)
+            }
+            foreach ($roots in "Z.doh,B.doh,A.doh,./Z.doh", "Z.doh,A.doh,B.doh", "Z.doh") {
+                $log = & $ExePath -d $DialectDir -doh $roots -oh Input.oh -gd Out -globmode 2>&1
+                Assert-True ($LASTEXITCODE -eq 0) "Generation failed for $roots $log"
+                $body = Get-Content Out/Input.oh.ooh -Raw
+                foreach ($ext in "ooh", "ocpp") {
+                    $index = Get-Content "Out/Generated.$($ext)index" -Raw
+                    $matchesInOrder = [regex]::Matches($index, '#include "([ZBA])\.doh\.')
+                    $first = ($matchesInOrder | Select-Object -First 3 | ForEach-Object { $_.Groups[1].Value }) -join ""
+                    if ($roots -eq "Z.doh") {
+                        Assert-True ($index -notmatch '"[AB]\.doh\.') "Removed root retained in $ext index"
+                    } else {
+                        $expected = if ($roots.StartsWith("Z.doh,B")) { "ZBA" } else { "ZAB" }
+                        Assert-True ($first -eq $expected) "Wrong $ext include order for $roots"
+                    }
+                }
+                if ($roots -eq "Z.doh") {
+                    Assert-True ($body -notmatch 'Layer[AB]') "Removed layer survived an incremental build"
+                } else {
+                    Assert-True ($body.Contains('LayerA') -and $body.Contains('LayerB')) "Missing generated members"
+                    Assert-True (($body.IndexOf('LayerB') -lt $body.IndexOf('LayerA')) -eq $roots.StartsWith("Z.doh,B")) "Wrong member order"
+                    Assert-True (@($log | Select-String 'Reading dialect Z\.doh').Count -eq 1) "Duplicate root"
+                }
+            }
+            & $ExePath -d $DialectDir -doh Z.doh -oh Input.oh -gd Out -clean | Out-Null
+            Assert-True (!(Test-Path Out/Generated.dialects)) "Clean left stale dialect selection"
+        } finally { Pop-Location }
+    }
+
+    # The JSON tables and TinyXML-2 visitor must coexist in every dialect.
     Invoke-TestCase "JSON and TinyXML-2 round trips (Standard, Compact, Direct)" {
         $archiveDir = Join-Path $WorkRoot "Archives"
         Copy-Item -LiteralPath (Join-Path $SuiteDir "Archives") -Destination $archiveDir -Recurse
