@@ -214,6 +214,7 @@ void opError::InitParseErrors()
 	ParseErrors[G_CATEGORY_FUNCTIONMAP] = "functionmap Name { ... }";//ErrorNamed
 	ParseErrors[G_DATAMODIFIER] = "datamodifier Name or datamodifier Name()";//ErrorNamed
 	ParseErrors[G_FUNCTIONMODIFIER] = "functionmodifier Name or functionmodifier Name()";//ErrorNamed
+	ParseErrors[G_CATEGORYMODIFIER] = "categorymodifier Name or categorymodifier Name()";//ErrorNamed
 	ParseErrors[G_IS] = "is ModifierExpression";//ErrorNamed
 	ParseErrors[G_IS_BODY] = "is " LCHEV " ModifierExpression " RCHEV;  
 	ParseErrors[G_CRITERIA_ARGUMENT] = "\"Criteria Regex Pattern\"";//ErrorNamed
@@ -265,6 +266,7 @@ void opError::InitParseErrors()
 	ParseErrors[G_NOTE_STATEMENT] = "note Name;";
 	ParseErrors[G_DATAMODIFIER_STATEMENT] = "datamodifier Name; or datamodifier Name();";
 	ParseErrors[G_FUNCTIONMODIFIER_STATEMENT] = "functionmodifier Name; or functionmodifier Name();";
+	ParseErrors[G_CATEGORYMODIFIER_STATEMENT] = "categorymodifier Name; or categorymodifier Name();";
 	ParseErrors[G_CATEGORY_LOCATION_STATEMENT] = ParseErrors[G_CATEGORY_LOCATION];
 	ParseErrors[G_IS_STATEMENT] = "is ModifierExpression;";
 	ParseErrors[G_DISALLOW_STATEMENT] = ParseErrors[G_DISALLOW];

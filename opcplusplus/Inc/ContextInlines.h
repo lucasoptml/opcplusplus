@@ -365,6 +365,7 @@ inline bool context::Category<Parent>::Parse()
 		this->CleanAll();
 		this->FindDataModifiers();
 		this->FindFunctionModifiers();
+		this->FindCategoryModifiers();
 		this->FindCategoryLocations();
 		this->FindDisallows();
 

@@ -196,6 +196,7 @@ struct DialectMapExpression
 	bool Evaluate(ModifierSupportBase* statement);
 
 	bool Validate(DialectExpressionMap* map);
+	bool IsCategoryOnly(DialectCategory* category);
 
 	void BuildValuedModifiers(opSet<opString>& modifiers);
 
@@ -221,6 +222,7 @@ struct DialectExpressionMap : public DialectNoteBase
 	void				  BuildValuedModifiers(vector<opString>& modifiernames);
 
 	bool				  IsMapped(ModifierSupportBase* statement);
+	bool				  IsCategoryMapped(ModifierSupportBase* categoryobject);
 
 	DialectMapExpression* RegisterCriteria(CriteriaNodeBase* node);
 
@@ -722,6 +724,7 @@ struct DialectCategory : public DialectTypeBase
 	
 	void			 RegisterDataModifier(DataModifierNode* node);
 	void			 RegisterFunctionModifier(FunctionModifierNode* node);
+	void			 RegisterCategoryModifier(CategoryModifierNode* node);
 		
 	void			 RegisterNote(NoteDefinitionNode* node);
 
@@ -733,19 +736,24 @@ struct DialectCategory : public DialectTypeBase
 	
 	DataModifierNode*	  FindDataModifier(const opString& name);
 	FunctionModifierNode* FindFunctionModifier(const opString& name);
+	CategoryModifierNode* FindCategoryModifier(const opString& name);
 	bool			      HasBasicModifier(const opString& name);
 	
 	DataModifierNode*	  FindValueDataModifier(const opString& name);
 	FunctionModifierNode* FindValueFunctionModifier(const opString& name);
+	CategoryModifierNode* FindValueCategoryModifier(const opString& name);
 	bool				  HasValueModifier(const opString& name);
 	
 	void GetDataModifiers(opArray<opString>& modifiernames);
 	void GetFunctionModifiers(opArray<opString>& modifiernames);
+	void GetCategoryModifiers(opArray<opString>& modifiernames);
 
 	void GetBasicDataModifiers(opArray<opString>& modifiers);
 	void GetBasicFunctionModifiers(opArray<opString>& modifiers);
+	void GetBasicCategoryModifiers(opArray<opString>& modifiers);
 	void GetValueDataModifiers(opArray<opString>& modifiers);
 	void GetValueFunctionModifiers(opArray<opString>& modifiers);
+	void GetValueCategoryModifiers(opArray<opString>& modifiers);
 	
 	/**** validation ****/
 	
@@ -791,6 +799,11 @@ private:
 	typedef opMap<opString,FunctionModifierNode*>	FunctionModifierMap;
 	FunctionModifierMap								FunctionModifiers;
 	FunctionModifierMap								ValueFunctionModifiers;
+
+	//category modifiers
+	typedef opMap<opString,CategoryModifierNode*>	CategoryModifierMap;
+	CategoryModifierMap								CategoryModifiers;
+	CategoryModifierMap								ValueCategoryModifiers;
 	
 	//category note definitions
 	DialectNote			IdentifierNote;

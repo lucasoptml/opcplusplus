@@ -63,6 +63,9 @@ public:
 	// Is the current statement a functionmodifier statement?
 	bool FunctionModifierStatement(stacked<opNode>& stuff);
 
+	// Is the current statement a categorymodifier statement?
+	bool CategoryModifierStatement(stacked<opNode>& stuff);
+
 	// Is the current statement a category location statement?
 	bool CategoryLocationStatement(stacked<opNode>& stuff);
 

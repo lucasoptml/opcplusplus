@@ -243,6 +243,12 @@ opinclude "compact/pod.doh"
 
 expand add_compact_opstruct_pod();
 
+//==========================================
+// Structure-of-Arrays (SoA) opstruct support
+//==========================================
+
+opinclude "soa.doh"
+
 code heading
 {
 	#endif //OPCPP_STANDARD_DIALECT

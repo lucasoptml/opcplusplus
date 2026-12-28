@@ -41,10 +41,17 @@ void OPObjectNode::PrintLocationNotes(DialectLocation* location, opSectionStream
 		}
 		else if(DialectMap* mapitem = item->ToMap())
 		{
-			//print a map
-			PrintMap(*location,*mapitem,stream);
+			if(mapitem->IsCategoryMapped(this))
+			{
+				//print a map
+				PrintMap(*location,*mapitem,stream);
 
-			bPrintVisibility = !mapitem->IsAllNotesEmpty();
+				bPrintVisibility = !mapitem->IsAllNotesEmpty();
+			}
+			else
+			{
+				bPrintVisibility = false;
+			}
 		}
 
 		if (bPrintVisibility)
@@ -635,6 +642,9 @@ void OPObjectNode::PrintDataMap(opSectionStream& stream,
 								DialectLocation& location, 
 								DialectMap& mapinfo)
 {
+	if(!mapinfo.IsCategoryMapped(this))
+		return;
+
 	const opParameters& p = opParameters::Get();
 
 	iterator i       = Body->GetBegin();
@@ -882,6 +892,9 @@ void OPObjectNode::PrintFunctionMap(opSectionStream& stream,
 									DialectLocation& location, 
 									DialectMap& mapinfo)
 {
+	if(!mapinfo.IsCategoryMapped(this))
+		return;
+
 	const opParameters& p = opParameters::Get();
 	
 	iterator i       = Body->GetBegin();

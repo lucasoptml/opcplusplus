@@ -156,6 +156,46 @@ public:
 };
 
 ///==========================================
+/// CategoryModifierStatementNode
+///==========================================
+
+class CategoryModifierStatementNode : public DialectStatementBase
+{
+public:
+	DECLARE_NODE(CategoryModifierStatementNode,DialectStatementBase,G_CATEGORYMODIFIER_STATEMENT);
+
+	bool Parse()
+	{
+		PARSE_START;
+		{
+			if (Modifiers)
+			{
+				Modifiers->FindValuedDialectModifier<G_ERROR, ErrorNode>();
+				Modifiers->FindValuedDialectModifier<G_DESCRIPTION, DescriptionNode>();
+			}
+		}
+		PARSE_END;
+	}
+
+	bool PostParse()
+	{
+		POSTPARSE_START;
+		{
+			if (Modifiers)
+			{
+				Modifiers->AllowOnly(G_ERROR,G_DESCRIPTION);
+			}
+		}
+		POSTPARSE_END;
+	}
+
+	void PrintDialectNode(opDialectStream& stream)
+	{
+		PrintNodeChildren(stream);
+	}
+};
+
+///==========================================
 /// CategoryLocationStatementNode
 ///==========================================
 

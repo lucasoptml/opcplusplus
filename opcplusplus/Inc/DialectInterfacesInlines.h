@@ -329,6 +329,53 @@ inline void FunctionModifiers<Parent>::FindFunctionModifiers()
 }
 
 //
+// CategoryModifiers
+//
+
+template<class Parent>
+inline bool interfaces::CategoryModifiers<Parent>::Parse()
+{
+	PARSE_START;
+	{
+		FindCategoryModifiers();
+	}
+	PARSE_END;
+}
+
+template<class Parent>
+inline void CategoryModifiers<Parent>::FindCategoryModifiers()
+{
+	LOOP_START(G_CATEGORYMODIFIER)
+	{
+		HIT(T_CATEGORYMODIFIER)
+		{
+			stackedcontext<CategoryModifierNode> newNode = opNode::Make<CategoryModifierNode>(T_CATEGORYMODIFIER);
+
+			opNode::Erase(T_CATEGORYMODIFIER);
+
+			stacked<TerminalNode> name = opNode::Expect<TerminalNode>(T_ID);
+
+			newNode->SetName(*name);
+			newNode->AppendNode(name);
+
+			if (opNode::IsCurrent(G_PAREN_BLOCK))
+			{
+				stacked<ParenBlockNode> paren = opNode::Expect<ParenBlockNode>(G_PAREN_BLOCK);
+				stacked<ModifierArgumentNode> args = opNode::Transform<ModifierArgumentNode>(paren);
+
+				newNode->SetArgument(*args);
+				newNode->AppendNode(args);
+			}
+
+			opNode::Erase(T_SEMICOLON);
+
+			opNode::InsertNodeAtCurrent(newNode);
+		}
+	}
+	LOOP_END;
+}
+
+//
 // CriteriaExpressions
 //
 

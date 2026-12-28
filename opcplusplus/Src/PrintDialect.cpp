@@ -143,6 +143,32 @@ void FunctionModifierNode::PrintXml(opXmlStream& stream)
 	PrintXmlChildren(stream);
 }
 
+void CategoryModifierNode::PrintXml(opXmlStream& stream)
+{
+	opXmlTag notetag(stream,"Modifier");
+
+	{
+		opXmlTextTag nametag(stream,"Name");
+		stream << Name->GetValue();
+	}
+
+	{
+		opXmlTextTag nametag(stream,"Type");
+		stream << "Category";
+	}
+
+	if(Arguments)
+	{
+		opXmlTextTag valuetag(stream,"Value");
+
+		if(TerminalNode* condition = Arguments->GetCondition())
+			stream << condition->GetValue();
+	}
+
+	PrintXmlDescription(stream);
+	PrintXmlChildren(stream);
+}
+
 void CategoryDatamapNode::PrintXml(opXmlStream& stream)
 {
 	opXmlTag notetag(stream,"Map");

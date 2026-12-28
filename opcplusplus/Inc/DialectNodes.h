@@ -594,6 +594,25 @@ public:
 };
 
 ///==========================================
+/// CategoryModifierNode
+///==========================================
+
+class CategoryModifierNode : public ModifierNodeBase
+{
+public:
+	DECLARE_NODE(CategoryModifierNode,ModifierNodeBase,G_CATEGORYMODIFIER);
+
+	void PrintDialectNode(opDialectStream& stream);
+
+	void PrintString(opString& s);
+
+	void Register(DialectCategory* categorynode);
+	void PrintXml(opXmlStream& stream);
+
+	opString ErrorName();
+};
+
+///==========================================
 /// CriteriaNodeBase
 ///==========================================
 
@@ -612,6 +631,7 @@ public:
 	virtual void GetKnownModifiers(opSet<opString>& modifiers) = 0;
 	
 	virtual bool Validate(DialectExpressionMap* map) = 0;
+	virtual bool IsCategoryOnly(DialectCategory* category) { return false; }
 };
 
 class CriteriaArgumentNode : public opNode
@@ -679,6 +699,7 @@ public:
 	{}
 
 	virtual bool Validate(DialectExpressionMap* map);
+	virtual bool IsCategoryOnly(DialectCategory* category);
 
 private:
 	IsBodyNode* Body;
@@ -785,6 +806,8 @@ public:
 	
 	bool Validate(DialectExpressionMap* map);
 	bool ValidateOperand(opNode* operand, DialectExpressionMap* map);
+	bool IsCategoryOnly(DialectCategory* category);
+	bool IsCategoryOnlyOperand(opNode* operand, DialectCategory* category);
 	
 protected:
 	opArray<opNode*>  Operands;

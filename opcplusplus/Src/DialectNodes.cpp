@@ -75,6 +75,12 @@ void CategoryBodyNode::Register(DialectCategory* categoryinfo)
 			if(node)
 				node->Register(categoryinfo);
 		}
+		else if(CategoryModifierStatementNode* statement = node_cast<CategoryModifierStatementNode>(currentnode))
+		{
+			CategoryModifierNode* node = node_cast<CategoryModifierNode>(statement->GetStatement());
+			if(node)
+				node->Register(categoryinfo);
+		}
 		else if(DisallowStatementNode* statement = node_cast<DisallowStatementNode>(currentnode))
 		{
 			DisallowNode* node = node_cast<DisallowNode>(statement->GetStatement());
@@ -124,6 +130,12 @@ void DataModifierNode::Register(DialectCategory* categorynode)
 {
 	Validate();
 	categorynode->RegisterDataModifier(this);
+}
+
+void CategoryModifierNode::Register(DialectCategory* categorynode)
+{
+	Validate();
+	categorynode->RegisterCategoryModifier(this);
 }
 
 void DisallowNode::Register(DialectTypeBase* typeinfo)
@@ -796,6 +808,61 @@ bool IsNode::Evaluate(ModifierSupportBase* statement)
 bool IsNode::Validate(DialectExpressionMap* map)
 {
 	return Body->Validate(map);
+}
+
+bool IsNode::IsCategoryOnly(DialectCategory* category)
+{
+	return Body ? Body->IsCategoryOnly(category) : false;
+}
+
+bool CriteriaBodyNode::IsCategoryOnly(DialectCategory* category)
+{
+	int numoperands = Operands.Size();
+	if (numoperands <= 0)
+		return false;
+	for (int i = 0; i < numoperands; i++)
+	{
+		if (!IsCategoryOnlyOperand(Operands[i], category))
+			return false;
+	}
+	return true;
+}
+
+bool CriteriaBodyNode::IsCategoryOnlyOperand(opNode* operand, DialectCategory* category)
+{
+	if (TerminalNode* modifier = node_cast<TerminalNode>(operand))
+	{
+		const opString& name = modifier->GetValue();
+		if (CategoryModifierSet::HasBasicModifier(name))
+			return true;
+		if (category && category->FindCategoryModifier(name) != NULL
+		&& !category->FindDataModifier(name)
+		&& !category->FindFunctionModifier(name)
+		&& !DataModifierSet::HasBasicModifier(name)
+		&& !FunctionModifierSet::HasBasicModifier(name)
+		&& !StatementModifierSet::HasBasicModifier(name))
+			return true;
+		return false;
+	}
+	else if (CriteriaValueModifierNode* valuemod = node_cast<CriteriaValueModifierNode>(operand))
+	{
+		const opString& name = valuemod->GetName()->GetValue();
+		if (CategoryModifierSet::HasValueModifier(name))
+			return true;
+		if (category && category->FindValueCategoryModifier(name) != NULL
+		&& !category->FindValueDataModifier(name)
+		&& !category->FindValueFunctionModifier(name)
+		&& !DataModifierSet::HasValueModifier(name)
+		&& !FunctionModifierSet::HasValueModifier(name)
+		&& !StatementModifierSet::HasValueModifier(name))
+			return true;
+		return false;
+	}
+	else if (CriteriaGroupNode* group = node_cast<CriteriaGroupNode>(operand))
+	{
+		return group->IsCategoryOnly(category);
+	}
+	return false;
 }
 
 ///==========================================

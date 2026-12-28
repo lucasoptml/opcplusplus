@@ -20,6 +20,13 @@ inline bool interfaces::DialectStatementsBase<Parent>::FunctionModifierStatement
 	return HandleStatement<G_FUNCTIONMODIFIER, FunctionModifierStatementNode, FunctionModifierNode>(stuff);
 }
 
+// Is the current statement a categorymodifier statement?
+template<class Parent>
+inline bool interfaces::DialectStatementsBase<Parent>::CategoryModifierStatement(stacked<opNode>& stuff)
+{
+	return HandleStatement<G_CATEGORYMODIFIER, CategoryModifierStatementNode, CategoryModifierNode>(stuff);
+}
+
 // Is the current statement a category location statement?
 template<class Parent>
 inline bool interfaces::DialectStatementsBase<Parent>::CategoryLocationStatement(stacked<opNode>& stuff)
@@ -195,6 +202,7 @@ inline void interfaces::DialectCategoryStatements<Parent>::FindDialectCategorySt
 		stacked<opNode> stuff = opNode::PushUntilOr<opNode>(T_SEMICOLON,
 			G_DATAMODIFIER,
 			G_FUNCTIONMODIFIER,
+			G_CATEGORYMODIFIER,
 			G_CATEGORY_LOCATION,
 			G_DISALLOW,
 			false);
@@ -206,6 +214,7 @@ inline void interfaces::DialectCategoryStatements<Parent>::FindDialectCategorySt
 
 		if (this->DataModifierStatement(stuff));
 		else if (this->FunctionModifierStatement(stuff));
+		else if (this->CategoryModifierStatement(stuff));
 		else if (this->CategoryLocationStatement(stuff));
 		else if (this->DisallowStatement(stuff));
 		else if (opNode::IsCurrent(T_SEMICOLON))
@@ -229,6 +238,7 @@ inline void interfaces::DialectCategoryStatements<Parent>::AllowOnlyDialectCateg
 {
 	opNode::AllowOnly(G_DATAMODIFIER_STATEMENT,
 		G_FUNCTIONMODIFIER_STATEMENT,
+		G_CATEGORYMODIFIER_STATEMENT,
 		G_CATEGORY_LOCATION_STATEMENT,
 		G_DISALLOW_STATEMENT);
 }

@@ -202,6 +202,12 @@ expand add_opstatic(opclass);
 // add opstatic to opstruct
 expand add_opstatic(opstruct);
 
+//==========================================
+// Structure-of-Arrays (SoA) opstruct support
+//==========================================
+
+opinclude "soa.doh"
+
 code heading
 {
 	#endif //OPCPP_STANDARD_DIALECT

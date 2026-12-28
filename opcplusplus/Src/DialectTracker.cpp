@@ -411,8 +411,8 @@ bool DialectTracker::RegisterGlobal(const opString& name, opNode* node)
 
 	// NOTE: Modifier validation happens elsewhere.  We do not want to error here if
 	//       modifiers collide.
-	if      ( (oldid == G_DATAMODIFIER || oldid == G_FUNCTIONMODIFIER)
-	&&        (newid == G_DATAMODIFIER || newid == G_FUNCTIONMODIFIER) );
+	if      ( (oldid == G_DATAMODIFIER || oldid == G_FUNCTIONMODIFIER || oldid == G_CATEGORYMODIFIER)
+	&&        (newid == G_DATAMODIFIER || newid == G_FUNCTIONMODIFIER || newid == G_CATEGORYMODIFIER) );
 	// NOTE: Prefixes have been validated at this point.  We want to allow prefixes of different
 	//       types to have the same name.
 	else if ( (oldid == G_CLASS_PREFIX || oldid == G_STRUCT_PREFIX || oldid == G_ENUM_PREFIX) 
@@ -866,6 +866,40 @@ void DialectCategory::RegisterDataModifier(DataModifierNode* node)
 	}
 }
 
+void DialectCategory::RegisterCategoryModifier(CategoryModifierNode* node)
+{
+	opString name = node->GetName()->GetValue();
+
+	if(node->GetArguments())
+	{
+		if(CategoryModifierNode* existing = FindValueCategoryModifier(name))
+		{
+			opString errname;
+			node->PrintString(errname);
+			opError::RedefinitionError(errname, existing, node);
+		}
+		else
+		{
+			DialectTracker::Register(name,node);
+			ValueCategoryModifiers.Insert(name,node);
+		}
+	}
+	else
+	{
+		if(CategoryModifierNode* existing = FindCategoryModifier(name))
+		{
+			opString errname;
+			node->PrintString(errname);
+			opError::RedefinitionError(errname, existing, node);
+		}
+		else
+		{
+			DialectTracker::Register(name,node);
+			CategoryModifiers.Insert(name,node);
+		}
+	}
+}
+
 DialectDisallow* DialectTypeBase::RegisterDisallow(DisallowNode* node)
 {
 	opString name = node->GetName()->GetValue();
@@ -937,10 +971,31 @@ FunctionModifierNode* DialectCategory::FindValueFunctionModifier(const opString&
 	return NULL;
 }
 
+CategoryModifierNode* DialectCategory::FindCategoryModifier(const opString& name)
+{
+	CategoryModifierMap::iterator it = CategoryModifiers.Find(name);
+	CategoryModifierMap::iterator end = CategoryModifiers.end();
+
+	if(it != end)
+		return it->second;
+	return NULL;
+}
+
+CategoryModifierNode* DialectCategory::FindValueCategoryModifier(const opString& name)
+{
+	CategoryModifierMap::iterator it = ValueCategoryModifiers.Find(name);
+	CategoryModifierMap::iterator end = ValueCategoryModifiers.end();
+
+	if(it != end)
+		return it->second;
+	return NULL;
+}
+
 bool DialectCategory::HasBasicModifier(const opString& name)
 {
 	if(FindFunctionModifier(name)
-	|| FindDataModifier(name))
+	|| FindDataModifier(name)
+	|| FindCategoryModifier(name))
 		return true;
 	return false;
 }
@@ -948,7 +1003,8 @@ bool DialectCategory::HasBasicModifier(const opString& name)
 bool DialectCategory::HasValueModifier(const opString& name)
 {
 	if(FindValueFunctionModifier(name)
-	|| FindValueDataModifier(name))
+	|| FindValueDataModifier(name)
+	|| FindValueCategoryModifier(name))
 		return true;
 	return false;
 }
@@ -988,6 +1044,11 @@ bool DialectMapExpression::Validate(DialectExpressionMap* map)
 	return Expression->Validate(map);
 }
 
+bool DialectMapExpression::IsCategoryOnly(DialectCategory* category)
+{
+	return Expression ? Expression->IsCategoryOnly(category) : false;
+}
+
 bool DialectExpressionMap::IsMapped(ModifierSupportBase* statement)
 {
 	int num = Expressions.Size();
@@ -1005,6 +1066,21 @@ bool DialectExpressionMap::IsMapped(ModifierSupportBase* statement)
 			return false;
 	}
 	
+	return true;
+}
+
+bool DialectExpressionMap::IsCategoryMapped(ModifierSupportBase* categoryobject)
+{
+	DialectCategory* category = GetCategory();
+	int num = Expressions.Size();
+	for(int i = 0; i < num; i++)
+	{
+		if(Expressions[i].IsCategoryOnly(category))
+		{
+			if(!Expressions[i].Evaluate(categoryobject))
+				return false;
+		}
+	}
 	return true;
 }
 
@@ -1216,7 +1292,26 @@ bool DialectNoteBase::GetModifierDescription(const opString& name, opString& des
 			return true;
 	}
 
-	//TODO: now ask the category about them
+	if(DialectCategory* cat = GetCategory())
+	{
+		if(name.EndsWith("()"))
+		{
+			if(CategoryModifierNode* node = cat->FindValueCategoryModifier(name.RLeft(2)))
+			{
+				if(node->GetDescription(description))
+					return true;
+			}
+		}
+		else
+		{
+			if(CategoryModifierNode* node = cat->FindCategoryModifier(name))
+			{
+				if(node->GetDescription(description))
+					return true;
+			}
+		}
+	}
+
 	return false;
 }
 
@@ -1436,7 +1531,8 @@ bool DialectMap::HasBasicModifier(const opString& name)
 		if(DataModifierSet::HasBasicModifier(name)
 		|| StatementModifierSet::HasBasicModifier(name)
 		|| CategoryModifierSet::HasBasicModifier(name)
-		|| GetCategory()->FindDataModifier(name))
+		|| GetCategory()->FindDataModifier(name)
+		|| GetCategory()->FindCategoryModifier(name))
 			return true;
 	}
 	else if(Mode == FunctionMap)
@@ -1444,7 +1540,8 @@ bool DialectMap::HasBasicModifier(const opString& name)
 		if(FunctionModifierSet::HasBasicModifier(name)
 		|| StatementModifierSet::HasBasicModifier(name)
 		|| CategoryModifierSet::HasBasicModifier(name)
-		|| GetCategory()->FindFunctionModifier(name))
+		|| GetCategory()->FindFunctionModifier(name)
+		|| GetCategory()->FindCategoryModifier(name))
 			return true;
 	}
 	
@@ -1458,7 +1555,8 @@ bool DialectMap::HasValueModifier(const opString& name)
 		if(DataModifierSet::HasValueModifier(name)
 		|| StatementModifierSet::HasValueModifier(name)
 		|| CategoryModifierSet::HasValueModifier(name)
-		|| GetCategory()->FindValueDataModifier(name))
+		|| GetCategory()->FindValueDataModifier(name)
+		|| GetCategory()->FindValueCategoryModifier(name))
 			return true;
 	}
 	else if(Mode == FunctionMap)
@@ -1466,7 +1564,8 @@ bool DialectMap::HasValueModifier(const opString& name)
 		if(FunctionModifierSet::HasValueModifier(name)
 		|| StatementModifierSet::HasValueModifier(name)
 		|| CategoryModifierSet::HasValueModifier(name)
-		|| GetCategory()->FindValueFunctionModifier(name))
+		|| GetCategory()->FindValueFunctionModifier(name)
+		|| GetCategory()->FindValueCategoryModifier(name))
 			return true;
 	}
 	
@@ -1486,6 +1585,7 @@ void DialectMap::GetModifiers(opArray<opString>& modifiers)
 		FunctionModifierSet::GetModifiers(modifiers);
 	}
 
+	GetCategory()->GetCategoryModifiers(modifiers);
 	StatementModifierSet::GetModifiers(modifiers);
 	CategoryModifierSet::GetModifiers(modifiers);
 }
@@ -1519,6 +1619,7 @@ void DialectDisallow::GetModifiers(opArray<opString>& modifiers)
 	{
 		GetCategory()->GetDataModifiers(modifiers);
 		GetCategory()->GetFunctionModifiers(modifiers);
+		GetCategory()->GetCategoryModifiers(modifiers);
 	}
 
 	DataModifierSet::GetModifiers(modifiers);
@@ -1547,6 +1648,8 @@ bool DialectNote::HasValueModifier(const opString& name)
 
 void DialectNote::GetModifiers(opArray<opString>& modifiers)
 {
+	if(GetCategory())
+		GetCategory()->GetCategoryModifiers(modifiers);
 	CategoryModifierSet::GetModifiers(modifiers);
 }
 
@@ -2314,6 +2417,12 @@ void DialectCategory::GetFunctionModifiers(opArray<opString>& modifiers)
 	GetValueFunctionModifiers(modifiers);
 }
 
+void DialectCategory::GetCategoryModifiers(opArray<opString>& modifiers)
+{
+	GetBasicCategoryModifiers(modifiers);
+	GetValueCategoryModifiers(modifiers);
+}
+
 void DialectCategory::GetBasicDataModifiers(opArray<opString>& modifiers)
 {
 	DataModifierMap::iterator it  = DataModifiers.begin();
@@ -2354,6 +2463,30 @@ void DialectCategory::GetValueFunctionModifiers(opArray<opString>& modifiers)
 {
 	FunctionModifierMap::iterator it  = ValueFunctionModifiers.begin();
 	FunctionModifierMap::iterator end = ValueFunctionModifiers.end(); 
+
+	while(it != end)
+	{
+		modifiers.push_back(it->first + "()");
+		++it;
+	}
+}
+
+void DialectCategory::GetBasicCategoryModifiers(opArray<opString>& modifiers)
+{
+	CategoryModifierMap::iterator it  = CategoryModifiers.begin();
+	CategoryModifierMap::iterator end = CategoryModifiers.end();
+
+	while(it != end)
+	{
+		modifiers.push_back(it->first);
+		++it;
+	}
+}
+
+void DialectCategory::GetValueCategoryModifiers(opArray<opString>& modifiers)
+{
+	CategoryModifierMap::iterator it  = ValueCategoryModifiers.begin();
+	CategoryModifierMap::iterator end = ValueCategoryModifiers.end();
 
 	while(it != end)
 	{

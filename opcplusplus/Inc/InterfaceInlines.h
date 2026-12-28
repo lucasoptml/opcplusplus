@@ -1563,6 +1563,37 @@ inline void OPObjects<Parent>::FindOPObjects()
 	{
 		HIT(T_OPOBJECT)
 		{
+			TerminalNode* catToken = node_cast<TerminalNode>(this->CurrentNode());
+			DialectCategory* catSettings = catToken ? DialectTracker::GetCategory(catToken->GetValue()) : NULL;
+
+			// Collect prefix category modifiers immediately before T_OPOBJECT (e.g. `soa opstruct Foo`).
+			stacked<ModifiersNode> catMods = NEWNODE(ModifiersNode);
+			if (catSettings)
+			{
+				iterator cur = this->GetPosition();
+				while (cur != this->GetBegin())
+				{
+					iterator prev = cur;
+					--prev;
+					if (prev->IsWhitespace() || prev->IsComment())
+					{
+						cur = prev;
+						continue;
+					}
+					if (TerminalNode* modTok = node_cast<TerminalNode>(*prev))
+					{
+						if (modTok->GetId() == T_ID && catSettings->FindCategoryModifier(modTok->GetValue()))
+						{
+							stacked<opNode> popped = this->PopNode(prev);
+							catMods->AddModifier(*popped);
+							catMods->PrependNode(popped);
+							continue;
+						}
+					}
+					break;
+				}
+			}
+
 			stackedcontext<OPObjectNode> newNode = opNode::Make<OPObjectNode>(T_OPOBJECT);
 
 			stacked<opNode> category = opNode::Expect(T_OPOBJECT);
@@ -1573,6 +1604,28 @@ inline void OPObjects<Parent>::FindOPObjects()
 			category.Delete();
 
 			this->EatWhitespaceAndComments();
+
+			// Collect category modifiers placed between category keyword and attributes/name (e.g. `opstruct soa Foo`).
+			while (catSettings && this->IsCurrent(T_ID))
+			{
+				TerminalNode* modTok = node_cast<TerminalNode>(this->CurrentNode());
+				if (!modTok || !catSettings->FindCategoryModifier(modTok->GetValue()))
+					break;
+				iterator next = this->GetPosition();
+				++next;
+				while (next != this->GetEnd() && (next->IsWhitespace() || next->IsComment()))
+					++next;
+				if (next == this->GetEnd())
+					break;
+				Token nextId = next->GetId();
+				if (nextId != T_ID && nextId != G_CPLUSPLUS && nextId != G_BRACKET_BLOCK
+				&&  nextId != T_ALIGNAS && nextId != G_CXX_ATTRIBUTE && nextId != G_ALIGNAS)
+					break;
+				stacked<opNode> popped = this->PopCurrentNode();
+				catMods->AddModifier(*popped);
+				catMods->AppendNode(popped);
+				this->EatWhitespaceAndComments();
+			}
 
 			// optional C++11 [[attributes]] or alignas(...) between category and class name
 			if (this->IsCurrent(G_BRACKET_BLOCK) || this->IsCurrent(T_ALIGNAS) || this->IsCurrent(G_CXX_ATTRIBUTE) || this->IsCurrent(G_ALIGNAS))
@@ -1646,6 +1699,35 @@ inline void OPObjects<Parent>::FindOPObjects()
 			}
 
 			this->EatWhitespaceAndComments();
+
+			// Also allow category modifiers after attributes/middle modifiers (e.g. `opstruct [[align]] soa Foo`).
+			while (catSettings && this->IsCurrent(T_ID))
+			{
+				TerminalNode* modTok = node_cast<TerminalNode>(this->CurrentNode());
+				if (!modTok || !catSettings->FindCategoryModifier(modTok->GetValue()))
+					break;
+				iterator next = this->GetPosition();
+				++next;
+				while (next != this->GetEnd() && (next->IsWhitespace() || next->IsComment()))
+					++next;
+				if (next == this->GetEnd() || next->GetId() != T_ID)
+					break;
+				stacked<opNode> popped = this->PopCurrentNode();
+				catMods->AddModifier(*popped);
+				catMods->AppendNode(popped);
+				this->EatWhitespaceAndComments();
+			}
+
+			if (!catMods->IsEmpty())
+			{
+				catMods->CopyBasics(*newNode);
+				newNode->SetModifiers(*catMods);
+				newNode->AppendNode(catMods);
+			}
+			else
+			{
+				catMods.Delete();
+			}
 
 			// add name
 			stacked<TerminalNode> name = opNode::Expect<TerminalNode>(T_ID);

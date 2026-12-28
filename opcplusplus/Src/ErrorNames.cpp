@@ -2043,6 +2043,25 @@ opString FunctionModifierNode::ErrorName()
 }
 
 ///
+/// CategoryModifierNode
+///
+
+opString CategoryModifierNode::ErrorName()
+{
+	if(!Name)
+		return "";
+
+	opString name;
+	name = "categorymodifier ";
+	name += Name->GetValue();
+
+	if(Arguments)
+		Arguments->PrintString(name);
+
+	return name;
+}
+
+///
 /// IsNode
 ///
 
@@ -2232,6 +2251,13 @@ opString ModifierArgumentNode::ErrorName()
 		return name;
 	}
 	else if(FunctionModifierNode* parent = node_cast<FunctionModifierNode>(GetParent()))
+	{
+		opString name;
+		parent->GetName()->PrintString(name);
+		name += "(" LCHEV " \"optional regex expression\" " RCHEV ")";
+		return name;
+	}
+	else if(CategoryModifierNode* parent = node_cast<CategoryModifierNode>(GetParent()))
 	{
 		opString name;
 		parent->GetName()->PrintString(name);

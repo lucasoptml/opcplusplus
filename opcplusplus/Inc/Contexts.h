@@ -276,11 +276,12 @@ namespace context
 	class Category : public DialectCategoryStatements<
 							CategoryLocations<
 							Disallows<
+							CategoryModifiers<
 							FunctionModifiers<
 							DataModifiers<
 							Clean<
 							Parent
-							> > > > > >
+							> > > > > > >
 	{
 	public:
 		IMPLEMENTS_INTERFACE(Category);

@@ -13,4 +13,6 @@ namespace nodes
 namespace dialect_nodes
 {
     class DataModifierStatementNode;
+    class CategoryModifierNode;
+    class CategoryModifierStatementNode;
 }

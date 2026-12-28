@@ -48,6 +48,7 @@ if(MSVC)
     target_compile_options(opcplusplus PRIVATE
         /W3
         /GR-
+        /bigobj
         /wd4996
         /wd4351
         /wd4103

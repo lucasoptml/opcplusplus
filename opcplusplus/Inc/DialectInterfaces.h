@@ -129,6 +129,21 @@ public:
 };
 
 ///==========================================
+/// CategoryModifiers Interface
+///==========================================
+
+template<class Parent>
+class CategoryModifiers : public Parent
+{
+public:
+	IMPLEMENTS_INTERFACE(CategoryModifiers);
+
+	bool Parse();
+
+	void FindCategoryModifiers();
+};
+
+///==========================================
 /// CriteriaExpressions
 ///==========================================
 

@@ -3489,6 +3489,19 @@ void FunctionModifierNode::PrintDialectNode(opDialectStream& stream)
 	}
 }
 
+void CategoryModifierNode::PrintDialectNode(opDialectStream& stream)
+{
+	stream.PrintComment("//categorymodifier " + Name->GetValue());
+	stream << endl;
+
+	if(opParameters::Get().Highlighting)
+	{
+		stream << "#if 0" << endl;
+		stream << "#define " << Name << " const" << endl;
+		stream << "#endif" << endl;
+	}
+}
+
 void CategoryLocationNode::PrintDialectNode(opDialectStream& stream)
 {
 	stream.PrintComment("//location " + Name->GetStringValue());
@@ -3639,6 +3652,15 @@ void DataModifierNode::PrintString(opString& s)
 void FunctionModifierNode::PrintString(opString& s)
 {
 	s += "functionmodifier ";
+	Name->PrintString(s);
+
+	if (Arguments)
+		Arguments->PrintString(s);
+}
+
+void CategoryModifierNode::PrintString(opString& s)
+{
+	s += "categorymodifier ";
 	Name->PrintString(s);
 
 	if (Arguments)

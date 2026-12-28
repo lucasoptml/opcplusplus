@@ -661,6 +661,371 @@ int main()
             Pop-Location
         }
     }
+
+    # Test 11: Blood-style `soa` opstruct across Standard, Compact, and Direct dialects
+    Invoke-TestCase "Blood-style soa opstruct across Standard, Compact, and Direct dialects" {
+        $soaDir = Join-Path $WorkRoot "SoaTest"
+        New-Item -ItemType Directory -Path $soaDir | Out-Null
+
+        [System.IO.File]::WriteAllText((Join-Path $soaDir "Particles.oh"), @'
+#include <array>
+#include <cstdint>
+#include <string>
+
+// Non-soa opstruct: must remain untouched (zero SoA code emitted)
+opstruct PlainPoint
+{
+public:
+    float x = 0.0f;
+    float y = 0.0f;
+};
+
+// Identifier named `soa` as a struct name must still work
+opstruct soa
+{
+public:
+    int value = 0;
+};
+
+// Prefix form with `op struct`
+soa op struct Star
+{
+public:
+    std::uint8_t x = 0;
+    std::uint8_t y = 0;
+    bool         bright = false;
+};
+
+// Middle form with `opstruct`
+opstruct soa Bullet
+{
+public:
+    float px = 0.0f;
+    float py = 0.0f;
+    int   damage = 0;
+};
+
+// Middle form with `op struct`
+op struct soa Marker
+{
+public:
+    int id = 0;
+    const char* label = nullptr;
+};
+
+namespace game
+{
+    namespace sim
+    {
+        // Prefix form with `opstruct`, nested enum, transient, static, native, bool, std::string, std::array, plus a private field
+        soa opstruct Particle
+        {
+        public:
+            enum Kind { Fire = 1, Smoke = 2, Spark = 3 };
+
+            float               x = 0.0f;
+            float               y = 0.0f;
+            float               z = 0.0f;
+            int                 id = 0;
+            bool                alive = true;
+            Kind                kind = Fire;
+            std::string         tag;
+            std::array<float, 3> color = {1.0f, 1.0f, 1.0f};
+            transient float     cached_speed = 0.0f;
+            static int          spawn_counter;
+            native int          native_only = 99;
+        private:
+            int                 secret_gen = 0;
+        public:
+            int GetSecret() const { return secret_gen; }
+            void SetSecret(int v) { secret_gen = v; }
+        };
+
+        // Immediately use Particle::soa_vector & opcpp::soa_vector<Particle> in the SAME .oh file!
+        opclass ParticleSystem
+        {
+        public:
+            native Particle::soa_vector             active;
+            native opcpp::soa_vector<Particle>      staging;
+            int                                     soa = 7;
+
+            void Advance(opcpp::soa_view<Particle> view, float dt)
+            {
+                for (auto p : view)
+                {
+                    if (p.alive)
+                    {
+                        p.x += dt;
+                        p.cached_speed = dt * 2.0f;
+                    }
+                }
+            }
+        };
+    }
+}
+
+// Nested C++17 namespace syntax with `soa opstruct`
+namespace physics::broadphase
+{
+    soa opstruct Aabb
+    {
+    public:
+        float min_x = 0.0f;
+        float max_x = 0.0f;
+        int   body_id = 0;
+    };
+}
+'@, (New-Object System.Text.UTF8Encoding($false)))
+
+        [System.IO.File]::WriteAllText((Join-Path $soaDir "main.cpp"), @'
+#include <algorithm>
+#include <cassert>
+#include <cmath>
+#include <iostream>
+#include <span>
+#include <stdexcept>
+#include <type_traits>
+#include "Generated/SoaOut/Generated.oohindex"
+#include "Generated/SoaOut/Generated.ocppindex"
+
+int game::sim::Particle::spawn_counter = 0;
+
+static void step_view(opcpp::soa_view<game::sim::Particle> v, float dx)
+{
+    for (size_t i = 0; i < v.size(); ++i)
+        v[i].x += dx;
+}
+
+static float sum_x(opcpp::soa_const_view<game::sim::Particle> cv)
+{
+    float total = 0.0f;
+    for (auto p : cv)
+        total += p.x;
+    return total;
+}
+
+int main()
+{
+    using game::sim::Particle;
+    using game::sim::ParticleSystem;
+    using physics::broadphase::Aabb;
+
+    // 1. Traits & type identity checks
+    static_assert(!opcpp::soa_traits<PlainPoint>::enabled, "PlainPoint must not be SoA");
+    static_assert(!opcpp::is_soa_v<PlainPoint>, "is_soa_v must be false for non-soa opstruct");
+    static_assert(!opcpp::is_soa_v<int>, "is_soa_v must be false for built-in types");
+    static_assert(!opcpp::is_soa_v<soa>, "struct literally named `soa` without modifier must not be SoA");
+
+    static_assert(opcpp::is_soa_v<Star>, "Star must be SoA");
+    static_assert(opcpp::is_soa_v<Bullet>, "Bullet must be SoA");
+    static_assert(opcpp::is_soa_v<Marker>, "Marker must be SoA");
+    static_assert(opcpp::is_soa_v<Particle>, "Particle must be SoA");
+    static_assert(opcpp::is_soa_v<Aabb>, "Aabb must be SoA");
+
+    static_assert(std::is_same_v<Particle::soa_vector, opcpp::soa_vector<Particle>>);
+    static_assert(std::is_same_v<Particle::soa_view, opcpp::soa_view<Particle>>);
+    static_assert(std::is_same_v<Particle::soa_const_view, opcpp::soa_const_view<Particle>>);
+    static_assert(std::is_same_v<Particle::soa_ref, opcpp::soa_ref<Particle>>);
+    static_assert(std::is_same_v<Particle::soa_const_ref, opcpp::soa_const_ref<Particle>>);
+    static_assert(opcpp::soa_traits<Particle>::field_count == 10); // excludes static + native, includes private secret_gen
+
+    // 2. Own container via ParticleSystem (proving in-header completeness)
+    ParticleSystem sys;
+    assert(sys.soa == 7);
+    auto& parts = sys.active;
+    parts.reserve(16);
+    assert(parts.empty() && parts.capacity() >= 16);
+
+    // Variadic per-column emplace_back (no temporary Particle needed!)
+    parts.emplace_back(3.0f, 1.0f, 0.0f, 10, true, Particle::Fire, "alpha", std::array<float, 3>{1.f, 0.f, 0.f}, 0.5f, 101);
+    parts.emplace_back(1.0f, 2.0f, 0.0f, 20, false, Particle::Smoke, "beta", std::array<float, 3>{0.f, 1.f, 0.f}, 1.5f, 202);
+
+    // push_back copy & move (including private field via friend access)
+    Particle p3;
+    p3.x = 2.0f; p3.y = 3.0f; p3.z = 4.0f; p3.id = 30;
+    p3.alive = true; p3.kind = Particle::Spark; p3.tag = "gamma";
+    p3.color = {0.f, 0.f, 1.f}; p3.cached_speed = 2.5f; p3.SetSecret(303);
+    parts.push_back(p3);
+
+    Particle p4 = p3;
+    p4.x = 0.5f; p4.id = 40; p4.tag = "delta"; p4.SetSecret(404);
+    parts.push_back(std::move(p4));
+
+    assert(parts.size() == 4);
+    assert(parts.x.size() == 4 && parts.alive.size() == 4 && parts.tag.size() == 4);
+    assert(parts[0].tag == "alpha" && parts[1].alive == false && parts[2].kind == Particle::Spark && parts[3].id == 40);
+    assert(parts[2].secret_gen == 303 && parts[3].secret_gen == 404);
+
+    // 3. Direct column std::span access
+    std::span<float> xs = parts.x_span();
+    assert(xs.size() == 4 && xs[0] == 3.0f && xs[3] == 0.5f);
+
+    // 4. Proxy ref mutation, structured bindings, materialization, assignment
+    {
+        auto [x, y, z, id, alive, kind, tag, color, speed, secret] = parts[1];
+        assert(id == 20 && !alive && tag == "beta" && secret == 202);
+        alive = true;
+        x = 5.0f;
+        secret = 222;
+    }
+    assert(parts[1].alive == true && parts[1].x == 5.0f && parts[1].secret_gen == 222);
+
+    Particle materialized = parts[2];
+    assert(materialized.id == 30 && materialized.tag == "gamma" && materialized.z == 4.0f && materialized.GetSecret() == 303);
+
+    // Bounds check throws out_of_range
+    bool caught = false;
+    try { (void)parts.at(99); } catch (const std::out_of_range&) { caught = true; }
+    assert(caught);
+
+    // 5. View & const_view, subview, Advance, std::sort on SoA iterators!
+    Particle::soa_view v = parts;
+    step_view(v.subview(1, 2), 10.0f); // affects indices 1 and 2
+    assert(parts[0].x == 3.0f && parts[1].x == 15.0f && parts[2].x == 12.0f && parts[3].x == 0.5f);
+
+    sys.Advance(parts, 1.0f);
+    assert(parts[0].x == 4.0f && parts[0].cached_speed == 2.0f);
+
+    float sx = sum_x(parts);
+    assert(std::fabs(sx - (4.0f + 16.0f + 13.0f + 1.5f)) < 1e-4f);
+
+    // std::sort directly on SoA random-access proxy iterators!
+    std::sort(parts.begin(), parts.end(), [](const auto& a, const auto& b) { return a.x < b.x; });
+    assert(parts[0].id == 40 && parts[1].id == 10 && parts[2].id == 30 && parts[3].id == 20);
+    assert(parts[0].tag == "delta" && parts[3].tag == "beta");
+
+    // Iterator arrow proxy
+    auto it = parts.begin();
+    assert(it->id == 40 && (it + 2)->id == 30);
+
+    // 6. swap_remove, insert, erase, resize, pop_back
+    parts.swap_remove(1); // moves index 3 (id=20) into index 1, pops back
+    assert(parts.size() == 3 && parts[0].id == 40 && parts[1].id == 20 && parts[2].id == 30);
+
+    parts.insert(1, p3);
+    assert(parts.size() == 4 && parts[1].id == 30 && parts[2].id == 20);
+    parts.erase(1);
+    assert(parts.size() == 3 && parts[1].id == 20);
+    parts.emplace_back();
+    assert(parts.size() == 4);
+    parts.pop_back();
+    assert(parts.size() == 3);
+
+    // 7. Blood-style Star raw external parallel arrays via soa_view (zero std::vector allocation!)
+    std::uint8_t raw_x[3] = { 10, 20, 30 };
+    std::uint8_t raw_y[3] = { 40, 50, 60 };
+    opcpp::soa_detail::soa_bool raw_b[3] = { true, false, true };
+    Star::soa_view ext_view(raw_x, raw_y, raw_b, 3);
+    assert(ext_view.size() == 3 && ext_view[1].x == 20 && !ext_view[1].bright);
+    ext_view[1].bright = true;
+    ext_view[1].y = 99;
+    assert(raw_b[1] == true && raw_y[1] == 99);
+    Star::soa_const_view ext_cview = ext_view.last(2);
+    assert(ext_cview.size() == 2 && ext_cview[0].y == 99 && ext_cview[1].x == 30);
+
+    // 8. Middle-modifier structs (`opstruct soa Bullet`, `op struct soa Marker`)
+    Bullet::soa_vector bullets;
+    bullets.emplace_back(1.0f, 2.0f, 50);
+    bullets.emplace_back(3.0f, 4.0f, 75);
+    assert(bullets.size() == 2 && bullets.damage[1] == 75);
+
+    Marker::soa_vector markers;
+    markers.emplace_back(1, "spawn");
+    markers.emplace_back(2, "goal");
+    assert(markers.size() == 2 && std::string(markers[1].label) == "goal");
+
+    // 9. Nested C++17 namespace `soa opstruct` via template aliases
+    opcpp::soa_vector<Aabb> boxes;
+    boxes.emplace_back(5.0f, 10.0f, 7);
+    boxes.emplace_back(-2.0f, 3.0f, 2);
+    opcpp::soa_view<Aabb> bv = boxes;
+    assert(bv.size() == 2 && bv[0].body_id == 7 && bv[1].max_x == 3.0f);
+    std::sort(bv.begin(), bv.end(), [](const auto& a, const auto& b) { return a.min_x < b.min_x; });
+    assert(boxes[0].body_id == 2 && boxes[1].body_id == 7);
+
+    // 10. Coexistence with opC++ reflection
+    assert(opcpp::registration::get_struct_type<Particle>::get() != nullptr);
+    assert(&p3.get_type() == opcpp::registration::get_struct_type<Particle>::get());
+#ifdef OPCPP_DIRECT_DIALECT
+    const opcpp::direct::type_desc* desc = opcpp::direct::get_type_desc<Bullet>();
+    assert(desc != nullptr && desc->field_count == 3);
+#endif
+
+    std::cout << "opC++ SoA test passed" << std::endl;
+    return 0;
+}
+'@, (New-Object System.Text.UTF8Encoding($false)))
+
+        foreach ($tier in @(
+            @{ Name = "Standard"; Doh = "opc++dialect.doh"; ExtraDir = "" },
+            @{ Name = "Compact";  Doh = "opc++compactdialect.doh"; ExtraDir = "" },
+            @{ Name = "Direct";   Doh = "opc++directdialect.doh"; ExtraDir = "" }
+        )) {
+            $genRel = "Generated/SoaOut"
+            $genAbs = Join-Path $WorkRoot $genRel
+            if (Test-Path $genAbs) { Remove-Item $genAbs -Recurse -Force }
+
+            Push-Location $WorkRoot
+            try {
+                $out1 = & $ExePath -ohd "SoaTest" -gd $genRel -d "." -d $DialectDir -doh $tier.Doh -force 2>&1
+                Assert-True ($LASTEXITCODE -eq 0) "SoA ($($tier.Name)) ohd compile failed:`n$($out1 -join "`n")"
+                $out2 = & $ExePath -globmode -gd $genRel -d "." -d $DialectDir -doh $tier.Doh -force 2>&1
+                Assert-True ($LASTEXITCODE -eq 0) "SoA ($($tier.Name)) globmode failed:`n$($out2 -join "`n")"
+
+                # Verify non-soa opstruct emitted ZERO SoA code
+                $oohText = Get-Content (Join-Path $genAbs "SoaTest/Particles.oh.ooh") -Raw
+                Assert-True ($oohText -notmatch "PlainPoint::soa_") "PlainPoint unexpectedly got SoA code in $($tier.Name)!"
+                Assert-True ($oohText -match "Particle::soa_vector") "Particle::soa_vector missing in $($tier.Name)!"
+
+                if ($CppCompiler -or $RequireCppCompile) {
+                    Assert-True ($null -ne $CppCompiler) "C++ compiler not found in PATH"
+                    $exe20 = Join-Path $WorkRoot ("soa_" + $tier.Name.ToLower() + "_20" + $ExeExt)
+                    Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "SoaTest/main.cpp" -OutExe $exe20 `
+                        -IncludeDirs @(".", $genRel) -Standard "c++20" `
+                        -ExpectedOutput "opC++ SoA test passed"
+
+                    if ($tier.Name -eq "Direct") {
+                        $exe23 = Join-Path $WorkRoot ("soa_direct_23" + $ExeExt)
+                        Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "SoaTest/main.cpp" -OutExe $exe23 `
+                            -IncludeDirs @(".", $genRel) -Standard "c++23" `
+                            -ExpectedOutput "opC++ SoA test passed"
+                    }
+                }
+            }
+            finally {
+                Pop-Location
+            }
+        }
+    }
+
+    # Test 12: Compile-time disallow validation for invalid `soa opstruct` constructs
+    Invoke-TestCase "SoA compile-time disallow diagnostics (inheritance, bitfields, refs, C-arrays, const)" {
+        $badCases = @(
+            @{ Name = "Inherit"; Code = "opstruct Base { int a; };`nsoa opstruct Bad : public Base { int b; };`n"; Expect = "cannot use inheritance" },
+            @{ Name = "Bits";    Code = "soa opstruct Bad { int flags : 4; };`n"; Expect = "Bitfield members are not supported" },
+            @{ Name = "Ref";     Code = "soa opstruct Bad { int& r; };`n"; Expect = "Reference members are not supported" },
+            @{ Name = "Array";   Code = "soa opstruct Bad { float a[3]; };`n"; Expect = "C-style array members are not supported" },
+            @{ Name = "Const";   Code = "soa opstruct Bad { const int c; };`n"; Expect = "Const data members are not supported" }
+        )
+
+        foreach ($bc in $badCases) {
+            $dir = Join-Path $WorkRoot ("SoaBad_" + $bc.Name)
+            New-Item -ItemType Directory -Path $dir | Out-Null
+            $ohPath = Join-Path $dir "Bad.oh"
+            [System.IO.File]::WriteAllText($ohPath, $bc.Code, (New-Object System.Text.UTF8Encoding($false)))
+
+            Push-Location $WorkRoot
+            try {
+                $out = & $ExePath -oh "SoaBad_$($bc.Name)/Bad.oh" -gd "Generated/SoaBad_$($bc.Name)" -d "." -d $DialectDir -doh "opc++dialect.doh" -force 2>&1
+                $text = ($out -join "`n")
+                Assert-True ($LASTEXITCODE -ne 0) "Expected SoA disallow error for $($bc.Name), but compiler succeeded"
+                Assert-True ($text -match [regex]::Escape($bc.Expect)) "Expected '$($bc.Expect)' for $($bc.Name), got:`n$text"
+            }
+            finally {
+                Pop-Location
+            }
+        }
+    }
 }
 finally {
     if (Test-Path $WorkRoot) {
