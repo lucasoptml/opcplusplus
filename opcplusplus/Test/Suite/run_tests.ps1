@@ -1292,18 +1292,23 @@ int main()
                                   "fast-opc++dialect.doh", "fast-opc++compactdialect.doh", "fast-opc++directdialect.doh") {
                 $entry = $variant -replace '^fast-', ''
                 $generated = "Generated/$variant"
-                $roots = "Project.doh"
                 $defines = @("OPCPP_SIMDJSON_SOURCE")
+                $visitors = @("visitors/json_archiver.doh", "visitors/xml_archiver.doh")
                 if ($variant.StartsWith("fast-")) {
-                    $roots += ",visitors/fast_json_arrays.doh"
+                    $visitors = @("features/fast_json.doh", "features/fast_xml.doh")
                     $defines += "OPCPP_VERIFY_ARRAYS"
+                    $defines += "OPCPP_VERIFY_TAGS"
                     if ($entry -eq "opc++directdialect.doh") {
-                        $roots += ",direct/fast_fields.doh"
                         $defines += "OPCPP_VERIFY_FAST"
                     }
                 }
-                $dialect = "opinclude `"$entry`"`nopinclude `"visitors/json_archiver.doh`"`nopinclude `"visitors/xml_archiver.doh`"`nopinclude `"Adapters.doh`"`n"
-                [IO.File]::WriteAllText((Join-Path $archiveDir "Project.doh"), $dialect)
+                $layers = @($entry) + $visitors + @("Adapters.doh")
+                $roots = $layers -join ","
+                if ($variant -ne "fast-opc++directdialect.doh") {
+                    $dialect = ($layers | ForEach-Object { 'opinclude "' + $_ + '"' }) -join "`n"
+                    [IO.File]::WriteAllText((Join-Path $archiveDir "Project.doh"), $dialect + "`n")
+                    $roots = "Project.doh"
+                }
                 $log = & $ExePath -d $DialectDir -doh $roots -oh Example.oh -force -globmode -gd $generated 2>&1
                 Assert-True ($LASTEXITCODE -eq 0) "Archive generation failed for $variant`n$($log -join "`n")"
                 if ($CppCompiler) {

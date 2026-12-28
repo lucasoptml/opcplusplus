@@ -175,6 +175,16 @@ int main(int argc, char** argv)
         xml_load_archiver broken(invalid.data(),invalid.size(),"Record");
         CHECK(!broken.load(d) && broken.Error() && *broken.ErrorDescription());
     }
+#ifdef OPCPP_VERIFY_TAGS
+    static_assert(OPCPP_FAST_XML_TAGS == 1);
+    for (const auto& key : {std::string("item"), std::string(300, 'x')}) {
+        std::ostringstream out;
+        int number = 17;
+        { xml_save_archiver archive(out, "Root"); archive.save(number, key.c_str()); }
+        CHECK(out.str() == "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\n<Root>\n\t<" +
+              key + ">17</" + key + ">\n</Root>\n\n");
+    }
+#endif
     std::stringstream tagged;
     { xml_save_archiver save(tagged, "Tagged"); save.save(a.child, "particle"); }
     xml_load_archiver read_tagged(tagged, "Tagged");

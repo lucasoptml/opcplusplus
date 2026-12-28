@@ -747,12 +747,37 @@ namespace opcpp
 				--indention;
 			}
 
-			void printindent()
+			// Value tags keep their text on the same line. Container tags
+			// terminate the line and indent the next level.
+			void write_tag(const char* name, bool closing, bool value)
 			{
-				for(int i = 0; i < indention; i++)
-					file << "\t";
+				const int tabs = closing && value ? 0 : indention;
+				const bool newline = closing || !value;
+			#ifdef OPCPP_FAST_XML_TAGS
+				char buf[256];
+				const size_t len = std::strlen(name);
+				if (tabs >= 0 && size_t(tabs) <= sizeof(buf) - 4 &&
+				    len <= sizeof(buf) - 4 - size_t(tabs))
+				{
+					std::memset(buf, '\t', size_t(tabs));
+					char* p = buf + tabs;
+					*p++ = '<';
+					if (closing) *p++ = '/';
+					std::memcpy(p, name, len);
+					p += len;
+					*p++ = '>';
+					if (newline) *p++ = '\n';
+					file.write(buf, p - buf);
+					return;
+				}
+			#endif
+				for (int i = 0; i < tabs; ++i) file << "\t";
+				if (closing) file << "</";
+				else file << '<';
+				file << name << '>';
+				if (newline) file << '\n';
 			}
-			
+
 			friend struct detail::xml_save_tag;
 			friend struct detail::xml_save_value;
 			
@@ -783,8 +808,7 @@ namespace opcpp
 			tag = info.member_name();
 			tag = tag ? tag : "Value";
 
-			visitor.printindent();
-			visitor.file << '<' << tag << '>';
+			visitor.write_tag(tag, false, true);
 		}
 
 		inline xml_save_value::xml_save_value(xml_save_archiver& v, const char* t)
@@ -792,13 +816,12 @@ namespace opcpp
 			tag(t),
 			visitor(v)
 		{
-			visitor.printindent();
-			visitor.file << '<' << tag << '>';
+			visitor.write_tag(tag, false, true);
 		}
 
 		inline xml_save_value::~xml_save_value()
 		{
-			visitor.file << "</" << tag << '>' << '\n';
+			visitor.write_tag(tag, true, true);
 		}
 
 		inline xml_save_tag::xml_save_tag(xml_save_archiver& v, member_info& info) : visitor(v)
@@ -806,15 +829,13 @@ namespace opcpp
 			tag = info.member_name();
 			tag = tag ? tag : "Value";
 
-			visitor.printindent();
-			visitor.file << '<' << tag << '>' << '\n';
+			visitor.write_tag(tag, false, false);
 			visitor.indent();
 		}
 
 		inline xml_save_tag::xml_save_tag(xml_save_archiver& v, const char* t) : tag(t), visitor(v)
 		{
-			visitor.printindent();
-			visitor.file << '<' << tag << '>' << '\n';
+			visitor.write_tag(tag, false, false);
 			visitor.indent();
 
 		}
@@ -822,8 +843,7 @@ namespace opcpp
 		inline xml_save_tag::~xml_save_tag()
 		{
 			visitor.deindent();
-			visitor.printindent();
-			visitor.file << "</" << tag << '>' << '\n';
+			visitor.write_tag(tag, true, false);
 		}
 
 		//struct
