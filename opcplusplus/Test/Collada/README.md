@@ -1,24 +1,102 @@
-# COLLADA archive benchmark
+# Reflected XML benchmark
 
-This C++20 example uses the Direct dialect. It reads real COLLADA 1.4.1 and 1.5.0 documents, writes a DAE and reads it back, then exercises the opC++ JSON and sequential binary visitors on the same tree. [Collada.oh](Collada.oh) and parts of the adapter follow the opcplusplusFTL COLLADA sample. See [NOTICE](NOTICE).
+The default [runner](benchmark.py) compiles [Oh/Collada.oh](../../Oh/Collada.oh) with
+[Collada.doh](Collada.doh). The C++20 sample binds the document to the nested
+`ColladaFile1_4_1` declarations. Both the field bindings and the fast numeric
+list path are part of [the shared XML feature](../../Documentation/Archives.md#bind-an-xml-document-to-a-reflected-type).
+[The benchmark](reflected.cpp) supplies a root name, checks the mesh counts and
+uses the same object for XML, JSON and sequential Direct binary.
 
-Run from the repository root with an existing opC++ executable and Python 3.9+. On Windows use an x64 MSVC developer shell.
-
-```powershell
-python opcplusplus/Test/Collada/benchmark.py --opcpp opcplusplus/Distribution/bin/win32/Release/opcplusplus.exe C:/assets/scan.dae C:/assets/animation.dae
+```cpp
+ColladaFile1_4_1 scene;
+opcpp::xml::load_xml(input, "COLLADA", scene);
+std::string output;
+opcpp::xml::save_xml(output, "COLLADA", scene);
 ```
 
-On Linux, use `python3 opcplusplus/Test/Collada/benchmark.py --opcpp build/opcplusplus /path/to/asset.dae`. Set `--cxx` to select the host compiler. The runner uses a temporary build directory. No asset is bundled. Only run this experiment on trusted local data.
+From the repository root in an x64 MSVC developer shell, use a current compiler
+build with the nested-type fixes. Supply a trusted local asset and Python 3.9+.
 
-See the [mapped cache experiment](MAPPED.md) for a standalone reader, writer, file layout and comparison against the existing sequential format.
+```powershell
+python opcplusplus/Test/Collada/benchmark.py --opcpp opcplusplus/Distribution/bin/win32/Release/opcplusplus.exe --runs 6 C:/assets/painting-4.dae
+```
 
-## What is timed
+On Linux use `python3`, `--opcpp build/opcplusplus` and your local input path.
+Set `--cxx` to select a C++ compiler. All generated files and the verification
+export are kept in a temporary directory.
+
+## Model and validation
+
+The modernized sample keeps the nested geometry, source, accessor, vertices,
+polylist and visual scene structure. It adds repeated triangle groups, images,
+effects, materials, cameras and bindings used by the painting. The original
+engine-specific [source and conversion helpers](../../Oh/Legacy/Collada.oh.in)
+are preserved for reference. [HugeCollada.oh](../../Oh/HugeCollada.oh) remains
+the compiler stress input. It repeats the original declarations 29 times.
+
+This is a **1.4.1 example schema for the painting**. It does not cover arbitrary
+COLLADA content, including the legacy animation and skinning libraries. Unknown
+fields are rejected. The sample does not perform full XSD validation, resolve
+scene references, or load external textures.
+
+Each process warms up once, then alternates which numeric reader loads the
+original DAE first. Both create a fresh DOM and typed object. The standard
+mode uses `std::from_chars` for every list number. The fast mode handles
+short integers and exactly representable decimal operands directly and falls
+back to the same standard routine for the other tokens. File I/O, comparisons
+and scene checks are outside the timings. Each XML, JSON and binary round trip
+has to reproduce the same canonical XML bytes. The binary reader must also
+consume the entire buffer.
+
+[An independent Python check](verify_xml.py) parses the input and exported
+files with ElementTree and compares the ordered elements, attributes and
+content. It allows whitespace between tokens and equivalent integer and
+binary32 spellings. Comments and processing instructions are outside the model.
+
+## Whole painting
+
+The 138,621,876-byte file has 6,462 elements, 449 cameras, 450 top-level scene
+nodes and 18 triangle groups. The geometry contains 1,753,529 triangles,
+7,075,446 source floats and 10,521,174 indices. These are local medians in
+milliseconds for six measured runs with MSVC 2022 x64, C++20 and `/O2`.
+
+| Build | Standard XML in | Fast XML in | XML out | JSON in | JSON out | Binary in | Binary out |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Development run | 665.47 | 294.02 | 259.64 | 242.77 | 255.53 | 21.56 | 43.25 |
+| Clean runner | 1,456.78 | 781.19 | 471.32 | 434.80 | 436.07 | 23.96 | 57.53 |
+
+The short-number path reduced median whole-document import time by 56% and
+46% respectively. It won each of the twelve measured pairs. Absolute times
+varied widely between sessions. Compare columns within a row. These numbers
+do not isolate a difference between compilers or XML parsers. Both runs used
+the same TinyXML-2 library, reflected schema and data. In the clean run, the
+fast path spent 234.05 ms in the initial parse and 525.01 ms in binding,
+including lazy text processing. Total import also includes DOM destruction.
+
+The exported XML, JSON and binary were 137,740,489, 137,741,586 and 70,485,358
+bytes respectively. A clean local build took 0.47 s for opC++ generation and
+64.30 s for one C++ compile and link including simdjson. A separate Linux GCC
+correctness run under WSL produced identical XML bytes.
+
+## Earlier handwritten comparison
+
+`--tree` selects the older [element tree](ElementTree.oh) and [handwritten DAE
+adapter](dae.hpp). That implementation was adapted from the opcplusplusFTL
+example. See [NOTICE](NOTICE). The [mapped cache experiment](MAPPED.md) and
+the [earlier field-dispatch comparison](FAST_FIELDS.md) use this implementation.
+Both `--mapped` and `--save-cache` automatically select it.
+
+```powershell
+python opcplusplus/Test/Collada/benchmark.py --tree --opcpp opcplusplus/Distribution/bin/win32/Release/opcplusplus.exe C:/assets/painting-4.dae
+```
+
+### What the comparison measures
 
 Each run imports the original input into a fresh owned tree. Export and import timers use memory buffers. File reading is reported separately. Each exported representation is decoded into another fresh tree, then every attribute, child, string, index and float bit pattern is compared outside the timers. Binary input must be fully consumed. JSON input includes copying into padded storage. Buffer reservation is inside each export timer. The generated C++ and executable are built once before timing.
 
 COLLADA uses tag names, optional attributes and whitespace-separated arrays. The XML adapter uses the visitor's bundled TinyXML-2, Direct descriptors for common attributes, the XML escaping helpers, and batched numeric conversion. It produces a DAE, distinct from a generic XML dump of the C++ fields. The tree retains explicit default attributes and extra attributes. It decodes `float_array`, `int_array`, `p`, `v` and `vcount`. It validates numeric array and triangle counts. It skips layout, comments and processing instructions, rejects mixed element/text content and does not implement complete XSD validation or scene resolution.
 
-## Optional archive layers
+### Optional archive layers
 
 See [the whole-painting comparison](FAST_FIELDS.md) for the ordered `-doh` list, the equivalent project wrapper, and the measured runtime and code size of generated field access and batched JSON vectors. Run [compare_fields.py](compare_fields.py) to repeat the six-way test on a single file.
 
@@ -29,7 +107,7 @@ See [the whole-painting comparison](FAST_FIELDS.md) for the ordered `-doh` list,
 3. **Text output.** Measure a pre-sized output buffer, bulk integer formatting and float conversion separately. For large independent arrays, test per-worker chunks with deterministic concatenation. Include temporary memory, code size and final copy time in the comparison.
 4. **CPU-specific code.** Inspect [compiler vectorization reports](https://llvm.org/docs/Vectorizers.html) and generated code first. Test SIMD only on a measured hot loop such as delimiter scanning or batches of decimal integers. Compare scalar, x86 AVX2 and Arm NEON implementations with a portable fallback. Preserve overflow checks, exact float round trips, malformed input behavior and safe tails. [MSVC inline assembly](https://learn.microsoft.com/en-us/cpp/assembler/inline/inline-assembler?view=msvc-170) is unavailable for x64 and Arm.
 
-## Local baseline
+### Historical element-tree timings
 
 Windows x64 MSVC 2022 `/O2`, five iterations per asset, medians in ms. Sizes are decimal MB. Import in the XML column uses the original DAE. Exported XML is independently imported and compared in every run.
 
