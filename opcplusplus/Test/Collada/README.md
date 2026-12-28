@@ -22,6 +22,13 @@ COLLADA uses tag names, optional attributes and whitespace-separated arrays. The
 
 See [the whole-painting comparison](FAST_FIELDS.md) for the ordered `-doh` list, the equivalent project wrapper, and the measured runtime and code size of generated field access and batched JSON vectors. Run [compare_fields.py](compare_fields.py) to repeat the six-way test on a single file.
 
+## Where to optimize next
+
+1. **Repeated loads.** Convert interchange data once. Open the mapped cache for selective, read-only access. Use [explicit array ownership](MAPPED.md#edit-one-array) for sparse edits and Direct binary for fully editable loads. Measure cold storage, warm opening, first useful access and full traversal separately.
+2. **First import.** Split the painting's XML time into parsing, DOM traversal, number conversion and allocation. Compare a streaming reader that fills reserved ranges directly with the current TinyXML-2 adapter. Check identical values, invalid inputs and retained metadata before timing. Profile JSON with the same breakdown, including input padding and parser reuse.
+3. **Text output.** Measure a pre-sized output buffer, bulk integer formatting and float conversion separately. For large independent arrays, test per-worker chunks with deterministic concatenation. Include temporary memory, code size and final copy time in the comparison.
+4. **CPU-specific code.** Inspect [compiler vectorization reports](https://llvm.org/docs/Vectorizers.html) and generated code first. Test SIMD only on a measured hot loop such as delimiter scanning or batches of decimal integers. Compare scalar, x86 AVX2 and Arm NEON implementations with a portable fallback. Preserve overflow checks, exact float round trips, malformed input behavior and safe tails. [MSVC inline assembly](https://learn.microsoft.com/en-us/cpp/assembler/inline/inline-assembler?view=msvc-170) is unavailable for x64 and Arm.
+
 ## Local baseline
 
 Windows x64 MSVC 2022 `/O2`, five iterations per asset, medians in ms. Sizes are decimal MB. Import in the XML column uses the original DAE. Exported XML is independently imported and compared in every run.

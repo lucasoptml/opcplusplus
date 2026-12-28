@@ -211,6 +211,15 @@ void mapped_benchmark(const std::filesystem::path& path, int runs, std::filesyst
         });
         dc::require(sum == expected);
         dc::compare(view, 0, root);
+        // Exercise a sparse edit outside the read and scan timers.
+        if (!run && max_count) {
+            const auto source = view.indices(view.node(sample_node).indices);
+            auto owned = source.to_vector();
+            dc::require(owned == order[sample_node]->indices);
+            owned.back() ^= 1;
+            owned.push_back(0);
+            dc::require(source.size() == max_count && source[max_count - 1] == order[sample_node]->indices.back());
+        }
         std::cout << std::fixed << std::setprecision(4) << "run=" << run + 1 << " mapped_bytes=" << bytes
                   << " mapped_out_ms=" << encode << " direct_file_ms=" << direct
                   << " direct_mapped_ms=" << direct_mapped << " open_ms=" << ms(begin, opened) << " open_sample_ms=" << ms(begin, sampled)
