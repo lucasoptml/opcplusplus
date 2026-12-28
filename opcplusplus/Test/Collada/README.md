@@ -10,6 +10,8 @@ python opcplusplus/Test/Collada/benchmark.py --opcpp opcplusplus/Distribution/bi
 
 On Linux, use `python3 opcplusplus/Test/Collada/benchmark.py --opcpp build/opcplusplus /path/to/asset.dae`. Set `--cxx` to select the host compiler. The runner uses a temporary build directory. No asset is bundled. Only run this experiment on trusted local data.
 
+See the [mapped cache experiment](MAPPED.md) for a standalone reader, writer, file layout and comparison against the existing sequential format.
+
 ## What is timed
 
 Each run imports the original input into a fresh owned tree. Export and import timers use memory buffers. File reading is reported separately. Each exported representation is decoded into another fresh tree, then every attribute, child, string, index and float bit pattern is compared outside the timers. Binary input must be fully consumed. JSON input includes copying into padded storage. Buffer reservation is inside each export timer. The generated C++ and executable are built once before timing.
