@@ -283,3 +283,27 @@ resident image. Hashing at open time can bring otherwise lazy pages into memory.
 The animated, skinned banner produced a 6,007-byte package. Read-only open
 from memory took 0.018 ms and file mapping took 0.138 ms. For small inputs
 the cost of opening a file can exceed the cost of a simple editable load.
+
+## Lazy typed views with readonly.doh
+
+Run `python benchmark.py --opcpp <compiler> --readonly --runs 5 [asset.dae]`
+from this directory. This adds `features/readonly.doh` to the temporary Direct
+dialect and uses the unchanged reflected COLLADA model. The standalone test
+has no dependency on EASTL or a staged package SDK.
+
+Windows x64 MSVC /O2 medians over five measured runs after warm-up follow.
+The full comparison visits every stored field, including optional children,
+string arrays, animation and skin records, and compares all numeric buffers
+against the XML-loaded scene. No reconstructed object tree is needed.
+
+| Asset | OPR1 bytes | Save | Warm map and root | First mesh sample | Full comparison |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| HingedBanner | 17,280 | 0.019 ms | 0.100 ms | 0.0017 ms | 0.011 ms |
+| Painting | 70,803,200 | 12.631 ms | 0.127 ms | 0.0039 ms | 20.845 ms |
+
+The sample checks the version and follows the first geometry's first source
+to a single float when present. The full comparison includes reading the
+reference scene. The warm open excludes the full checksum pass and any cold
+storage latency. Save time measures the in-memory writer. This proof of
+concept favors sparse reads. Its field directories can outweigh the data
+itself for small scenes.

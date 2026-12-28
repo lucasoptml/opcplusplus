@@ -40,6 +40,10 @@ covers writable instances, typed read-only file mappings and per-level integrity
 checks. Enable package-backed numeric arrays with one include in the Direct dialect. The [example](opcplusplus/Test/Package/) uses ordinary
 C++ vector declarations. Only the package SDK needs the two optional EA submodules.
 
+The [lazy read-only proof of concept](opcplusplus/Documentation/Packages.md#lazy-read-only-image-proof-of-concept)
+generates data-only accessors with `features/readonly.doh`. It can map a scene
+and read selected fields without constructing a scene tree or linking EASTL.
+
 ## Reflection for existing C++ projects
 
 [External reflection design and working sidecar example](opcplusplus/Documentation/ExternalReflection.md)
