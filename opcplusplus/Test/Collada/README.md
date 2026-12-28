@@ -251,27 +251,35 @@ Windows x64 MSVC 2022 `/O2`, five iterations per asset, medians in ms. Sizes are
 
 The scan contained 6,462 nodes, 7,075,446 floats and 10,521,174 indices. Its arrays account for 70.39 MB of 32-bit payloads. The animation contained only 30,704 floats and 29,206 indices. Repeating the fixed element schema dominates that file. Each result is local to this workload, compiler and machine.
 
-## Editable numeric packages
+## Editable and read-only numeric packages
 
 With a [staged package SDK](../../Documentation/Packages.md), pass
 `--package-sdk <sdk>` and `--opcpp <sdk>/bin/opcplusplus` to `benchmark.py`.
-This adds the package feature to the temporary Direct dialect and compares
-sequential binary, Direct binary and editable packages on the same model.
-Each path verifies the reconstructed scene by exporting XML. The package
-path also checks that mesh source floats and triangle indices remain attached.
+The benchmark adds the package feature to the temporary Direct dialect. It
+verifies each reconstructed scene by exporting XML, and checks that mesh
+source floats and triangle indices stay attached to package storage.
 
-On a local Windows x64 MSVC /O2 run, five measured iterations after warm-up
-on the 138,621,876-byte painting produced these in-memory medians. All three
-paths used the same package-enabled field types and input-size reserve hint.
-File I/O and verification are outside the measured archive calls.
+On Windows x64 with MSVC /O2, five iterations after warm-up on the
+138,621,876-byte painting gave these medians for a 70,545,954-byte v2
+package. All paths used the same reflected model and unchanged .oh file.
 
-| Archive | Save (ms) | Load (ms) |
-| --- | ---: | ---: |
-| Sequential | 13.31 | 20.56 |
-| Direct | 12.80 | 24.24 |
-| Editable package | 15.32 | 15.92 |
+| Operation | Median (ms) |
+| --- | ---: |
+| Sequential binary save / load | 14.22 / 21.12 |
+| Direct binary save / load | 13.38 / 22.11 |
+| Package save / editable load | 14.18 / 13.76 |
+| Read-only open from resident bytes | 0.38 |
+| Read-only open from a warm file mapping | 0.50 |
+| Instantiate an editable scene from that mapping | 13.49 |
+| Additional CRC32C pass (x64 SSE4.2) | 7.28 |
+| Additional SHA-256 pass (Windows CNG) | 32.20 |
 
-The package was 70,545,946 bytes and the sequential archive was 70,538,106
-bytes. On the small animated banner the package and Direct load medians
-were both about 0.015 ms. These samples measure this implementation and
-specific inputs. The editable package still reconstructs object metadata.
+Open times include structural validation and object metadata reconstruction.
+They exclude the subsequent full traversal, cold disk I/O, export checks
+and optional integrity passes. The mapping is backed by a temporary file
+written during warm-up. Both checksum measurements cover every byte of the
+resident image. Hashing at open time can bring otherwise lazy pages into memory.
+
+The animated, skinned banner produced a 6,007-byte package. Read-only open
+from memory took 0.018 ms and file mapping took 0.138 ms. For small inputs
+the cost of opening a file can exceed the cost of a simple editable load.

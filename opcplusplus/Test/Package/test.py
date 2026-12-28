@@ -30,7 +30,7 @@ def test(sdk, cxx):
         else:
             flags = ["-std=c++20", "-I.", "-IGenerated", f"-I{headers}", "-o", exe]
         subprocess.run([cxx, *flags, "main.cpp"], cwd=work, check=True)
-        subprocess.run([exe], cwd=work, check=True)
+        subprocess.run([exe, work / "mapped.opk"], cwd=work, check=True)
 
         # Verify the generic membertype note independently from the package policy.
         (work / "Project.doh").write_text('''opinclude "opc++directdialect.doh"

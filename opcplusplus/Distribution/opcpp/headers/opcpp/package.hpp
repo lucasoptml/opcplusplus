@@ -2,9 +2,11 @@
 // Editable numeric arrays backed by a private, native-format package copy.
 #include <cassert>
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <new>
 #include <span>
 #include <stdexcept>
@@ -30,6 +32,7 @@
 
 namespace opcpp {
 namespace package_detail {
+struct reader;
 template<class T>
 inline constexpr bool eligible = (std::is_integral_v<T> && !std::is_same_v<T, bool>)
                              || std::is_same_v<T, float> || std::is_same_v<T, double>;
@@ -37,9 +40,9 @@ inline constexpr bool eligible = (std::is_integral_v<T> && !std::is_same_v<T, bo
 // The alias points to this vector's slice, while its control block owns
 // the entire allocation. EASTL swaps allocators together with storage.
 struct allocator {
-    std::shared_ptr<void> slice;
+    std::shared_ptr<const void> slice;
     allocator(const char* = nullptr) noexcept {}
-    explicit allocator(std::shared_ptr<void> storage) noexcept : slice(std::move(storage)) {}
+    explicit allocator(std::shared_ptr<const void> storage) noexcept : slice(std::move(storage)) {}
     const char* get_name() const noexcept { return "opcpp.package"; }
     void set_name(const char*) noexcept {}
     void* allocate(std::size_t bytes, int = 0) { return ::operator new(bytes); }
@@ -62,11 +65,12 @@ class package_vector : public eastl::vector<T, package_detail::allocator> {
     static_assert(package_detail::eligible<T>);
     using base = eastl::vector<T, package_detail::allocator>;
     friend class package_block;
+    friend struct package_detail::reader;
 
     // This is the only code dependent on EASTL's protected vector layout.
-    // Bind a fresh vector. The byte copy has already started T lifetimes.
-    package_vector(const std::shared_ptr<std::byte[]>& owner, T* start, std::size_t count)
-        : base(package_detail::allocator(std::shared_ptr<void>(owner, start))) {
+    // Bind a fresh vector to a native numeric slice. The owner pins its storage.
+    package_vector(const std::shared_ptr<const void>& owner, T* start, std::size_t count)
+        : base(package_detail::allocator(std::shared_ptr<const void>(owner, start))) {
         this->mpBegin = start;
         this->mpEnd = this->internalCapacityPtr() = start + count;
     }
@@ -125,10 +129,32 @@ public:
     }
 };
 namespace package_detail {
-inline constexpr std::size_t header_size = 16;
+inline constexpr std::size_t header_size = 24;
 struct reader {
-    package_block block;
+    std::optional<package_block> writable;
+    std::shared_ptr<const void> owner;
+    std::span<const unsigned char> payload;
     std::size_t used = 0;
+
+    explicit reader(std::span<const unsigned char> bytes, std::shared_ptr<const void> backing)
+        : owner(std::move(backing)), payload(bytes) {
+        if (!owner) writable.emplace(std::as_bytes(payload));
+    }
+
+    template<class T>
+    bool attach(package_vector<T>& target, std::size_t offset, std::size_t count) const {
+        if (writable) {
+            writable->attach(target, offset, count);
+        } else {
+            auto* start = payload.data() + offset;
+            if (reinterpret_cast<std::uintptr_t>(start) % alignof(T)) return false;
+            // EASTL stores T* even for const access. This path is private to
+            // a const-only root and never writes or destroys scalar payloads.
+            target = package_vector<T>(owner,
+                const_cast<T*>(reinterpret_cast<const T*>(start)), count);
+        }
+        return true;
+    }
 };
 }
 } // namespace opcpp
