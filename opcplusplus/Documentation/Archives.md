@@ -16,6 +16,13 @@ opinclude "visitors/json_archiver.doh"
 opinclude "visitors/xml_archiver.doh"
 ```
 
+For the two optional fast paths, replace the two visitor lines above with
+`opinclude "features/fast_json.doh"` and `opinclude "features/fast_xml.doh"`.
+Either works alone. Standard and Compact get batched JSON vector and XML tag
+output. Direct also generates typed field access. See the
+[feature guide and measurements](../Test/Collada/FAST_FIELDS.md) for the
+difference between ordinary reflected XML and application-specific schemas.
+
 For JSON, use C++17 or newer and add
 [`Distribution/opcpp/headers`](../Distribution/opcpp/headers/) to the C++
 include path. Regenerate the project. In a glob-mode build, put the following

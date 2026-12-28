@@ -1,33 +1,27 @@
-# Choosing archive layers for a whole COLLADA scan
+# Choosing archive features
 
-For the painting, use the existing Direct project with **only the numeric JSON writer**. It saved about 29 ms per export for 1,392 extra bytes of machine code. Generate typed field access separately when measuring another schema. Neither option changes the default dialect or requires different archive calls.
-
-## Select one base, then add layers
-
-From this directory, with the rebuilt compiler on PATH, choose one of these invocations. [Collada.doh](Collada.doh) already includes Direct, binary, JSON and XML.
-
-```powershell
-opcplusplus -d ../../Distribution/opcpp/dialects -doh "Collada.doh,visitors/fast_json_arrays.doh" -oh Collada.oh -gd Generated -globmode
-opcplusplus -d ../../Distribution/opcpp/dialects -doh "Collada.doh,visitors/fast_json_arrays.doh,direct/fast_fields.doh" -oh Collada.oh -gd Generated -globmode
-```
-
-Alternatively, keep the same selection in a project file and pass just `-doh Project.doh`. This also avoids depending on multi-file ordering in older compilers.
+Use one main dialect and either or both features. Each feature includes its own visitor. Here is a complete project dialect for Direct with fast JSON and XML.
 
 ```cpp
 opinclude "opc++directdialect.doh"
-opinclude "visitors/binary_archiver.doh"
-opinclude "visitors/json_archiver.doh"
-opinclude "visitors/xml_archiver.doh"
-opinclude "visitors/fast_json_arrays.doh"
-opinclude "direct/fast_fields.doh"
+opinclude "features/fast_json.doh"
+opinclude "features/fast_xml.doh"
 ```
 
-| Layer | Standard | Compact | Direct | Prerequisite |
-| --- | --- | --- | --- | --- |
-| [Batched vector output](../../Distribution/opcpp/dialects/visitors/fast_json_arrays.doh) | Yes | Yes | Yes | JSON visitor first |
-| [Generated field access](../../Distribution/opcpp/dialects/direct/fast_fields.doh) | No | No | Yes | Place last, after the intended visitors |
+Or pass exactly those roots on the command line.
 
-The matrix covers the archive layers. The COLLADA adapter itself uses Direct. For another project choose **one** of `opc++dialect.doh`, `opc++compactdialect.doh` or `opc++directdialect.doh`. Use the same layer selection and C++ defines throughout a program.
+```powershell
+opcplusplus -d path/to/dialects -doh "opc++directdialect.doh,features/fast_xml.doh,features/fast_json.doh" -oh Example.oh -gd Generated -globmode
+```
+
+The features work in either order after the base. Use C++17 or newer and keep the [same single-translation-unit library setup](../../Documentation/Archives.md#add-the-visitors). A binary archive still needs `visitors/binary_archiver.doh`. Replace an existing visitor include when enabling that format's feature. In particular, [Collada.doh](Collada.doh) already includes both plain visitors.
+
+| Main dialect | [Fast JSON](../../Distribution/opcpp/dialects/features/fast_json.doh) | [Fast XML](../../Distribution/opcpp/dialects/features/fast_xml.doh) |
+| --- | --- | --- |
+| Standard or Compact | Batched numeric vectors | Batched output of ordinary XML tags |
+| Direct | Same, plus generated object field dispatch | Same, plus typed attribute access for custom adapters |
+
+The Direct features share one compiled member walk. Both can generate guarded source for it since opC++ macros are scoped to each root. Keep the same feature configuration across translation units. The older `visitors/fast_json_arrays.doh` and `direct/fast_fields.doh` entry points still support the controlled experiment below. Use those only with plain visitors.
 
 The compiler now follows command-line order, resolving each root locally first and then through `-d`. Repeated normalized top-level paths keep their first position. An `opinclude` remains an explicit inclusion, so include each layer only once. A multi-root build records the selection in `Generated.dialects` alongside the generated files. Reordering or removing roots invalidates the previous selection, including when returning to a single root. Use a separate output directory for each configuration built concurrently.
 
@@ -37,8 +31,14 @@ A project wrapper or an ordered list is enough for these layers. A separate base
 
 - The numeric writer batches digits and separators into a 4 KiB buffer for vectors of integers up to 64 bits, floats and doubles. It uses the scalar number format, writes nonfinite values as `null` and leaves booleans and nonnumeric types on the original path. Floating-point batching depends on the library's `to_chars` support. Readers are unchanged.
 - The Direct layer generates typed member visits for reflected classes and structs. JSON uses them for eligible objects while retaining descriptor names, transient-field handling and the existing scalar codecs. Parents or field-count mismatches, including unsupported field layouts, fall back to the table implementation. Incoming keys are matched against the generated field walk. This may cost more for wide objects than the table reader's expected-order cursor.
-- For XML, [the DAE adapter](dae.hpp) maps the nine known attributes directly into typed members and uses the same visits on output. Unknown attributes stay in the extra list. TinyXML-2, numeric text conversion and the general-purpose XML visitor are unchanged. An application with its own XML schema must call the mapping helper to use it.
-- Define `OPCPP_NO_FAST_JSON` or `OPCPP_NO_FAST_XML` before including the generated headers to isolate one field path. The numeric writer is independently selected by its own file. XML attribute lookup needs reflected names.
+- For XML, [the DAE adapter](dae.hpp) maps the nine known attributes directly into typed members and uses the same visits on output. Unknown attributes stay in the extra list. Both DAE paths use the same TinyXML-2 parser, numeric conversion and DAE writer. An application with its own XML schema must call the mapping helper to use it.
+- Define `OPCPP_NO_FAST_JSON` or `OPCPP_NO_FAST_XML` before including the generated headers to isolate one field path. These defines leave numeric vector batching and ordinary XML tag batching enabled when selected through the features. XML attribute lookup needs reflected names.
+
+## Generic XML and COLLADA are different tests
+
+The standard XML visitor serializes reflected members with their own tags. The fast XML feature groups indentation, delimiters and a name into a single stream write for common tags, with a fallback for long names or deep nesting. On the [10,000-particle fixture](../Suite/Archives/main.cpp), the 614,516-byte generic XML document took **7.47 ms to write with the plain visitors and 3.23 ms with both features**. Loading took 10.45 ms in each case. The old field mapping plus JSON batching took 7.39 ms to write. This was a local MSVC x64 `/O2` test with six rotated measurements following one warm-up per build. Each measurement was the median of the fixture's seven iterations. See the [fixture build instructions](../../Documentation/Archives.md) and substitute the feature includes for the plain visitors.
+
+COLLADA stores named elements, optional attributes and whitespace-separated numeric arrays such as `<float_array>` and `<p>`. The [adapter](dae.hpp) understands that layout, preserves unknown attributes and checks counts. It builds the same owned [Element tree](Collada.oh) on every run. The **XML fields** experiment switches only how nine common attributes are read and written. The DAE writer already batches numbers and emits its own tags. The generic tag speedup above does not predict a DAE speedup.
 
 ## Reproduce the comparison
 
