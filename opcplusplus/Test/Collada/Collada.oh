@@ -1,0 +1,35 @@
+// COLLADA 1.5 (also reads 1.4.1). Each XML element owns its children.
+// Direct reflection maps common XML attributes to the members below.
+namespace dae {
+opstruct Attributes {
+public:
+    opreflect("id")       std::string Id;
+    opreflect("name")     std::string Name;
+    opreflect("source")   std::string Source;
+    opreflect("semantic") std::string Semantic;
+    opreflect("material") std::string Material;
+    opreflect("url")      std::string Url;
+    opreflect("count")    unsigned int Count = 0;
+    opreflect("offset")   unsigned int Offset = 0;
+    opreflect("stride")   unsigned int Stride = 1;
+};
+
+opstruct Extra {
+public:
+    std::string key;
+    std::string value;
+};
+
+opstruct Element {
+public:
+    std::string tag;
+    dae::Attributes attributes;
+    // Preserve explicitly specified default values on XML export.
+    unsigned int present = 0;
+    std::vector<dae::Extra> extra;
+    std::vector<dae::Element> children;
+    std::vector<float> floats;
+    std::vector<int> indices;
+    std::string text;
+};
+}
