@@ -304,7 +304,9 @@ template<class T> void emit_text(std::string& out, const T& v, size_t count = Te
                 }
                 if (!first) *p++ = ' ';
                 first = false;
-                p = digits(p, buf + sizeof(buf), x);
+                if constexpr (::opcpp::archive_detail::integer32<decltype(x)>)
+                    p = ::opcpp::archive_detail::write_integer32(p, x);
+                else p = digits(p, buf + sizeof(buf), x);
             }
             out.append(buf, size_t(p - buf));
         }

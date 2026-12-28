@@ -40,6 +40,32 @@ int main(int argc, char** argv)
         expected += save_json(v);
     }
     CHECK(save_json(special) == expected + "]");
+    // Exercise every digit boundary, signed fallback, leading zero pairs, and buffer flushes.
+    std::vector<int> keys{(std::numeric_limits<int>::min)(), -1, 0, 1, 9, 10, 99, 100,
+                          999, 1000, 9999, 10000, 99999, 100000, 999999, 1000000, 9999999,
+                          10000000, 99999999, 100000000, (std::numeric_limits<int>::max)()};
+    for (int k = 0; k < 4096; ++k) keys.push_back(k * 17381);
+    std::string xml_numbers, json_numbers;
+    for (auto n : keys) {
+        if (!xml_numbers.empty()) {
+            xml_numbers += ' ';
+            json_numbers += ',';
+        }
+        xml_numbers += std::to_string(n);
+        json_numbers += std::to_string(n);
+    }
+    CHECK(save_json(keys) == "[" + json_numbers + "]");
+    CHECK(save_json(std::vector<unsigned int>{0, 900001, 30000001, 4294967295u})
+          == "[0,900001,30000001,4294967295]");
+#ifdef OPCPP_VERIFY_TAGS
+    {
+        fixture::Document numbers;
+        numbers.offsets = keys;
+        std::string saved;
+        opcpp::xml::save_xml(saved, "doc", numbers);
+        CHECK(saved.find("<offsets>" + xml_numbers + "</offsets>") != std::string::npos);
+    }
+#endif
 #endif
 #ifdef OPCPP_VERIFY_FAST
     static_assert(OPCPP_DIRECT_FAST_JSON && OPCPP_DIRECT_FAST_XML);

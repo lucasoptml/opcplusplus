@@ -2,6 +2,7 @@
 verbatim code heading
 {
     #ifdef OPCPP_CXX17
+    opinclude "array_chars.hpp"
     opinclude "xml_schema.hpp"
     #endif
 };
