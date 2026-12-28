@@ -1135,12 +1135,8 @@ code heading
 					}
 				};
 
-				// Embedded opstruct or opclass value
 				template<typename T>
-				struct json_codec_ops<T, typename std::enable_if<
-					(::opcpp::metadata::is_opstruct<T>::value != 0 || ::opcpp::metadata::is_opclass<T>::value != 0)
-					&& !std::is_pointer<T>::value
-				>::type>
+				struct table_object_json
 				{
 					static void write(write_ctx& ctx, const T& v)
 					{
@@ -1163,6 +1159,18 @@ code heading
 						return read_object(ctx, obj, &out, *td);
 					}
 				};
+
+				// An optional dialect layer can specialize object dispatch while
+				// retaining the same schema, fallback codecs and archive API.
+				template<class T, class Enable = void>
+				struct object_json : table_object_json<T> {};
+
+				// Embedded opstruct or opclass value
+				template<typename T>
+				struct json_codec_ops<T, typename std::enable_if<
+					(::opcpp::metadata::is_opstruct<T>::value != 0 || ::opcpp::metadata::is_opclass<T>::value != 0)
+					&& !std::is_pointer<T>::value
+				>::type> : object_json<T> {};
 
 				// Raw opclass* pointer (polymorphic via "$type" + class_tracker)
 				template<typename T>
@@ -1338,8 +1346,8 @@ code heading
 				};
 
 				// std::vector<T>
-				template<typename T, typename Alloc>
-				struct json_codec_ops<std::vector<T, Alloc>, void>
+				template<typename T, typename Alloc, class Enable = void>
+				struct vector_writer
 				{
 					static void write(write_ctx& ctx, const std::vector<T, Alloc>& vec)
 					{
@@ -1355,7 +1363,11 @@ code heading
 						}
 						ctx.write_char(']');
 					}
+				};
 
+				template<typename T, typename Alloc>
+				struct json_codec_ops<std::vector<T, Alloc>, void> : vector_writer<T, Alloc>
+				{
 					template<class Input>
 					static bool read(read_ctx& ctx, Input& val, std::vector<T, Alloc>& vec)
 					{

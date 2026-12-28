@@ -1,4 +1,6 @@
 #include <algorithm>
+#include <limits>
+#include <cstdint>
 #include <stdexcept>
 #include <iostream>
 #include <sstream>
@@ -19,6 +21,39 @@ using namespace sample;
 
 int main(int argc, char** argv)
 {
+#ifdef OPCPP_VERIFY_ARRAYS
+    static_assert(OPCPP_FAST_JSON_ARRAYS == 1);
+    CHECK(save_json(std::vector<bool>{true, false}) == "[true,false]");
+    CHECK(save_json(std::vector<float>{}) == "[]");
+    const auto min_int = (std::numeric_limits<std::int64_t>::min)();
+    std::vector<std::int64_t> dense(2049, min_int);
+    dense.back() = (std::numeric_limits<std::int64_t>::max)();
+    std::vector<std::int64_t> back;
+    CHECK(load_json(save_json(dense), back) && dense == back);
+    const std::vector<double> special = {
+        -0., (std::numeric_limits<double>::min)(), (std::numeric_limits<double>::max)(),
+        std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()
+    };
+    std::string expected = "[";
+    for (double v : special) {
+        if (expected.size() > 1) expected += ',';
+        expected += save_json(v);
+    }
+    CHECK(save_json(special) == expected + "]");
+#endif
+#ifdef OPCPP_VERIFY_FAST
+    static_assert(OPCPP_DIRECT_FAST_JSON && OPCPP_DIRECT_FAST_XML);
+    CHECK(opcpp::json::detail::object_json<Record>::eligible(get_json_type_desc<Record>()));
+    CHECK(!opcpp::json::detail::object_json<NamedEntry>::eligible(get_json_type_desc<NamedEntry>()));
+    Particle xml_particle;
+    const auto& schema = *opcpp::direct::get_type_desc<Particle>();
+    const auto set_id = [](unsigned, auto& value) {
+        if constexpr (std::is_same_v<decltype(value), int&>) value = 73;
+    };
+    CHECK(opcpp::direct::visit_xml_attribute(schema, xml_particle, "id", set_id));
+    CHECK(xml_particle.id == 73);
+    CHECK(!opcpp::direct::visit_xml_attribute(schema, xml_particle, "absent", set_id));
+#endif
     // A sidecar can reflect an unmodified, non-standard-layout C++ class.
     engine::Mesh mesh(41), copy_mesh(42);
     mesh.name = "wing";

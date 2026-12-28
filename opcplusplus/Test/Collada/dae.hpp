@@ -33,6 +33,18 @@ struct Loader {
     const type_desc* schema = get_type_desc<dae::Attributes>();
 
     void attribute(Element& e, const char* name, const char* value) {
+#ifdef OPCPP_DIRECT_FAST_XML
+        if (visit_xml_attribute(*schema, e.attributes, name, [&](unsigned i, auto& member) {
+                using T = std::remove_reference_t<decltype(member)>;
+                if constexpr (std::is_same_v<T, std::string>) member = value;
+                else {
+                    const char* end = value + std::strlen(value);
+                    member = number<T>(value, end);
+                    if (value != end) throw std::runtime_error("invalid unsigned attribute");
+                }
+                e.present |= 1u << i;
+            })) return;
+#else
         const field_desc* field = schema->find_local_field(name);
         if (field && field->get_kind() == FK_StdString) {
             auto* dest = field->as<std::string>(&e.attributes);
@@ -44,13 +56,15 @@ struct Loader {
             const char* end = value + std::strlen(value);
             *dest = number<unsigned>(value, end);
             if (value != end) throw std::runtime_error("invalid unsigned attribute");
-        } else {
-            auto& item = e.extra.emplace_back();
-            item.key = name;
-            item.value = value;
+        } else field = nullptr;
+        if (field) {
+            e.present |= 1u << (field - schema->fields);
             return;
         }
-        e.present |= 1u << (field - schema->fields);
+#endif
+        auto& item = e.extra.emplace_back();
+        item.key = name;
+        item.value = value;
     }
 
     void load(const tinyxml2::XMLElement& node, Element& e, size_t expected = 0) {
@@ -100,6 +114,10 @@ void import_dae(std::string_view bytes, Element& root) {
         throw std::runtime_error("invalid or unsupported COLLADA root");
     Loader loader;
     if (!loader.schema || loader.schema->field_count > 32) throw std::runtime_error("invalid attribute schema");
+#ifdef OPCPP_DIRECT_FAST_XML
+    if (loader.schema->field_count != fast_fields<dae::Attributes>::count)
+        throw std::runtime_error("unsupported DAE attribute layout");
+#endif
     loader.load(*node, root);
 }
 
@@ -129,6 +147,16 @@ void write_element(std::ostream& out, const Element& e) {
     using opcpp::visitors::detail::xml_write_number;
     out << '<' << e.tag;
     const auto* d = get_type_desc<dae::Attributes>();
+#ifdef OPCPP_DIRECT_FAST_XML
+    fast_fields<dae::Attributes>::each(e.attributes, [&](unsigned i, const auto& member) {
+        if (!(e.present & (1u << i))) return true;
+        out << ' ' << d->field_name(i) << "=\"";
+        if constexpr (std::is_same_v<std::decay_t<decltype(member)>, std::string>) xml_write_text(out, member);
+        else xml_write_number(out, member);
+        out << '"';
+        return true;
+    });
+#else
     for (unsigned i = 0; i < d->field_count; ++i) {
         if (!(e.present & (1u << i))) continue;
         out << ' ' << d->field_name(i) << "=\"";
@@ -137,6 +165,7 @@ void write_element(std::ostream& out, const Element& e) {
         else xml_write_number(out, *f.as<unsigned>(&e.attributes));
         out << '"';
     }
+#endif
     for (const auto& attr : e.extra) {
         out << ' ' << attr.key << "=\"";
         xml_write_text(out, attr.value);
