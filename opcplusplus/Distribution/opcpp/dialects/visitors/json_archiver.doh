@@ -987,7 +987,19 @@ code heading
 						double d = 0.0;
 						if (val.get_double().get(d)) OPCPP_UNLIKELY
 							return false;
-						if (std::abs(d) > (std::numeric_limits<float>::max)()) return false;
+						constexpr auto limit = (std::numeric_limits<float>::max)();
+						const double magnitude = std::abs(d);
+						if (magnitude > limit) OPCPP_UNLIKELY
+						{
+							// A shortest decimal such as 3.4028235e38 can exceed FLT_MAX
+							// as a double but still round to it. Never cast beyond the
+							// finite range. The midpoint itself rounds to infinity.
+							const double half_ulp = std::ldexp(1.0, std::numeric_limits<float>::max_exponent
+																   - std::numeric_limits<float>::digits - 1);
+							if (magnitude >= static_cast<double>(limit) + half_ulp) return false;
+							out = d < 0 ? -limit : limit;
+							return true;
+						}
 						out = static_cast<float>(d);
 						return true;
 					}

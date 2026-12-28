@@ -95,6 +95,17 @@ int main(int argc, char** argv)
     CHECK(copy_mesh.indices.size() == 1 && copy_mesh.indices[0] == 12 && copy_mesh.name == "new");
     CHECK(copy_mesh.cache_slot == 33 && copy_mesh.owner() == 42);
 
+    // A shortest decimal for the largest float is just above its exact
+    // value as a double, but still rounds to the finite float.
+    {
+        constexpr float limit = (std::numeric_limits<float>::max)();
+        const std::vector<float> extremes{limit, -limit, std::numeric_limits<float>::denorm_min()};
+        std::vector<float> read;
+        CHECK(load_json(save_json(extremes), read) && read == extremes);
+        CHECK(!load_json(std::string("[3.4028236e38]"), read));
+        CHECK(!load_json(std::string("[-3.4028236e38]"), read));
+    }
+
     int scalar = 0;
     CHECK(load_json("42", scalar) && scalar == 42);
     CHECK(!load_json("42 2", scalar));
