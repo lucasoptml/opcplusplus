@@ -10,6 +10,12 @@
 #include "Generated.oohindex"
 #define OPCPP_TINYXML2_SOURCE
 #include "Generated.ocppindex"
+#ifdef OPCPP_PACKAGE_ADAPTERS
+#include <opcpp/package_file.hpp>
+#if defined(_WIN32) || defined(__APPLE__) || defined(OPCPP_TEST_OPENSSL)
+#include <opcpp/package_sha256.hpp>
+#endif
+#endif
 
 namespace {
 using Scene = ColladaFile1_4_1;
@@ -153,6 +159,10 @@ void run(const std::string& input, int iteration, const char* export_path) {
     }
 #ifdef OPCPP_PACKAGE_ADAPTERS
     double package_save, package_load, direct_save, direct_load;
+    double readonly_load, mapped_load, instantiate, crc_time;
+#if defined(_WIN32) || defined(__APPLE__) || defined(OPCPP_TEST_OPENSSL)
+    double sha_time;
+#endif
     size_t package_bytes;
     {
         std::vector<unsigned char> buffer;
@@ -165,6 +175,14 @@ void run(const std::string& input, int iteration, const char* export_path) {
         std::vector<unsigned char> buffer;
         package_save = timed([&] { buffer.reserve(input.size()); opcpp::save_package(buffer, scene); });
         package_bytes = buffer.size();
+        const auto file = std::filesystem::path(export_path).concat(".opk");
+        if (!iteration) {
+            check(!std::filesystem::exists(file), "package output exists");
+            std::ofstream out(file, std::ios::binary);
+            out.write(reinterpret_cast<const char*>(buffer.data()), buffer.size());
+            out.close();
+            check(bool(out), "package file write failed");
+        }
         Scene copy;
         package_load = timed([&] { check(opcpp::load_package(buffer, copy), "package load failed"); });
         check_copy(copy, xml);
@@ -175,6 +193,24 @@ void run(const std::string& input, int iteration, const char* export_path) {
             for (const auto& t : geo.mesh.triangles)
                 if (!t.p.empty()) check(t.p.attached(), "detached indices");
         }
+        auto image = std::make_shared<const std::vector<unsigned char>>(std::move(buffer));
+        opcpp::readonly_package<Scene> view, mapped;
+        readonly_load = timed([&] { view = opcpp::load_package_readonly<Scene>(image); });
+        check(bool(view), "read-only load failed");
+        check_copy(*view, xml);
+        mapped_load = timed([&] { mapped = opcpp::map_package_readonly<Scene>(file); });
+        check(bool(mapped), "file mapping failed");
+        check_copy(*mapped, xml);
+        Scene instance;
+        instantiate = timed([&] { check(mapped.instantiate(instance), "instantiation failed"); });
+        check_copy(instance, xml);
+        // Measure only the additional full-image pass on resident input.
+        const auto crc = opcpp::require_crc32c(opcpp::package_crc32c(*image));
+        crc_time = timed([&] { check(crc(*image), "CRC32C mismatch"); });
+#if defined(_WIN32) || defined(__APPLE__) || defined(OPCPP_TEST_OPENSSL)
+        const auto sha = opcpp::require_sha256(opcpp::package_sha256(*image));
+        sha_time = timed([&] { check(sha(*image), "SHA-256 mismatch"); });
+#endif
     }
 #endif
     std::cout << "run=" << iteration << " reference_in_ms=" << reference_in << " xml_in_ms=" << load_xml << " parse_ms=" << parse
@@ -185,6 +221,11 @@ void run(const std::string& input, int iteration, const char* export_path) {
 #ifdef OPCPP_PACKAGE_ADAPTERS
               << " direct_out_ms=" << direct_save << " direct_in_ms=" << direct_load
               << " package_out_ms=" << package_save << " package_in_ms=" << package_load
+              << " readonly_ms=" << readonly_load << " mapped_open_ms=" << mapped_load
+              << " instantiate_ms=" << instantiate << " crc32c_ms=" << crc_time
+#if defined(_WIN32) || defined(__APPLE__) || defined(OPCPP_TEST_OPENSSL)
+              << " sha256_ms=" << sha_time
+#endif
               << " package_bytes=" << package_bytes
 #endif
               << " binary_bytes=" << bin_bytes << " verified=yes" << std::endl;
@@ -201,7 +242,7 @@ int main(int argc, char** argv) try {
     in.seekg(0);
     check(bool(in.read(input.data(), input.size())), "incomplete read");
     std::cout << std::fixed << std::setprecision(4) << "input_bytes=" << input.size() << '\n';
-    for (int i = 0; i <= runs; ++i) run(input, i, i ? nullptr : argv[3]);
+    for (int i = 0; i <= runs; ++i) run(input, i, argv[3]);
 } catch (const std::exception& e) {
     std::cerr << e.what() << std::endl;
     return 1;
