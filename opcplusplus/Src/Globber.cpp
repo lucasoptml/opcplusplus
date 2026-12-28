@@ -289,8 +289,8 @@ void Globber::WriteIndex(const vector<ohfileinfo>& files, const path& indexpath,
 		vector<opString> dialects;
 
 		//dialect output paths
-		opSet<path> pdialects = opDriver::GetDialectFiles();
-		typedef opSet<path>::iterator diterator;
+		const auto& pdialects = opDriver::GetDialectFiles();
+		typedef vector<path>::const_iterator diterator;
 
 		diterator dend = pdialects.end();
 		
