@@ -148,58 +148,58 @@ code heading
 					aux(in_aux)
 				{}
 
-				bool is_transient() const
+				[[nodiscard]] bool is_transient() const
 				{
 					return (flags & FF_Transient) != 0u;
 				}
 
-				bool is_pod() const
+				[[nodiscard]] bool is_pod() const
 				{
 					return (flags & FF_Pod) != 0u;
 				}
 
-				bool is_pointer() const
+				[[nodiscard]] bool is_pointer() const
 				{
 					return (flags & FF_Pointer) != 0u;
 				}
 
-				bool has_direct_offset() const
+				[[nodiscard]] bool has_direct_offset() const
 				{
 					return (flags & (FF_Bitfield | FF_Reference | FF_Static)) == 0u;
 				}
 
-				field_kind get_kind() const
+				[[nodiscard]] field_kind get_kind() const
 				{
 					return static_cast<field_kind>(kind);
 				}
 
-				const type_desc* sub_type() const
+				[[nodiscard]] const type_desc* sub_type() const
 				{
 					if (kind != static_cast<unsigned int>(FK_OpStruct) && kind != static_cast<unsigned int>(FK_OpClass))
 						return NULL;
 					return aux.get_sub_type ? (*aux.get_sub_type)() : NULL;
 				}
 
-				::opcpp::registration::enum_type* enum_type_info() const
+				[[nodiscard]] ::opcpp::registration::enum_type* enum_type_info() const
 				{
 					if (kind != static_cast<unsigned int>(FK_Openum))
 						return NULL;
 					return aux.get_enum_type ? (*aux.get_enum_type)() : NULL;
 				}
 
-				const field_codec* get_codec() const
+				[[nodiscard]] const field_codec* get_codec() const
 				{
 					return (kind == static_cast<unsigned int>(FK_Codec)) ? aux.codec : NULL;
 				}
 
-				void* raw_ptr(void* owner_subobject) const
+				[[nodiscard]] void* raw_ptr(void* owner_subobject) const
 				{
 					if (!owner_subobject || !has_direct_offset())
 						return NULL;
 					return reinterpret_cast<char*>(owner_subobject) + offset;
 				}
 
-				const void* raw_ptr(const void* owner_subobject) const
+				[[nodiscard]] const void* raw_ptr(const void* owner_subobject) const
 				{
 					if (!owner_subobject || !has_direct_offset())
 						return NULL;
@@ -207,7 +207,7 @@ code heading
 				}
 
 				template<typename T>
-				T* as(void* owner_subobject) const
+				[[nodiscard]] T* as(void* owner_subobject) const
 				{
 					if (!has_direct_offset() || sizeof(T) != byte_size)
 						return NULL;
@@ -215,7 +215,7 @@ code heading
 				}
 
 				template<typename T>
-				const T* as(const void* owner_subobject) const
+				[[nodiscard]] const T* as(const void* owner_subobject) const
 				{
 					if (!has_direct_offset() || sizeof(T) != byte_size)
 						return NULL;
@@ -264,37 +264,37 @@ code heading
 					to_class_base(in_to_class_base)
 				{}
 
-				bool is_pod() const
+				[[nodiscard]] bool is_pod() const
 				{
 					return (flags & TF_IsPod) != 0u;
 				}
 
-				bool is_class() const
+				[[nodiscard]] bool is_class() const
 				{
 					return (flags & TF_IsClass) != 0u;
 				}
 
-				bool is_struct() const
+				[[nodiscard]] bool is_struct() const
 				{
 					return (flags & TF_IsStruct) != 0u;
 				}
 
-				bool is_serializable() const
+				[[nodiscard]] bool is_serializable() const
 				{
 					return (flags & TF_IsSerializable) != 0u;
 				}
 
-				const type_desc* parent() const
+				[[nodiscard]] const type_desc* parent() const
 				{
 					return get_parent ? (*get_parent)() : NULL;
 				}
 
-				const char* field_name(unsigned int index) const
+				[[nodiscard]] const char* field_name(unsigned int index) const
 				{
 					return (legacy_fields && index < field_count) ? legacy_fields[index].member_name() : NULL;
 				}
 
-				const field_desc* find_local_field(const char* in_field_name) const
+				[[nodiscard]] const field_desc* find_local_field(const char* in_field_name) const
 				{
 					if (!in_field_name || !fields || !legacy_fields || field_count == 0u)
 						return NULL;
@@ -312,7 +312,7 @@ code heading
 				}
 
 				/// Walk inheritance hierarchy to locate a named field and compute its exact owning subobject pointer.
-				const field_desc* find_field(const char* in_field_name, void* obj, void** out_owner) const
+				[[nodiscard]] const field_desc* find_field(const char* in_field_name, void* obj, void** out_owner) const
 				{
 					if (!in_field_name)
 						return NULL;
@@ -569,7 +569,7 @@ code heading
 
 				inline void write_bytes(const void* src, size_t n)
 				{
-					if (n == 0u)
+					if (n == 0u) OPCPP_UNLIKELY
 						return;
 					if (!flat_buf && n <= static_cast<size_t>(kScratchSize) - scratch_used)
 					{
@@ -656,24 +656,24 @@ code heading
 					failed(false)
 				{}
 
-				inline bool is_flat() const
+				[[nodiscard]] inline bool is_flat() const
 				{
 					return cur != NULL;
 				}
 
-				inline size_t flat_remaining() const
+				[[nodiscard]] inline size_t flat_remaining() const
 				{
 					return cur ? static_cast<size_t>(end - cur) : 0u;
 				}
 
-				inline bool ok() const
+				[[nodiscard]] inline bool ok() const
 				{
 					return !failed;
 				}
 
 				OPCPP_NOINLINE bool read_bytes_external(void* dst, size_t n)
 				{
-					if (!read_fn || !(*read_fn)(ctx, dst, n))
+					if (!read_fn || !(*read_fn)(ctx, dst, n)) OPCPP_UNLIKELY
 					{
 						failed = true;
 						return false;
@@ -683,13 +683,13 @@ code heading
 
 				inline bool read_bytes(void* dst, size_t n)
 				{
-					if (n == 0u)
+					if (n == 0u) OPCPP_UNLIKELY
 						return !failed;
-					if (failed)
+					if (failed) OPCPP_UNLIKELY
 						return false;
 					if (cur)
 					{
-						if (static_cast<size_t>(end - cur) < n)
+						if (static_cast<size_t>(end - cur) < n) OPCPP_UNLIKELY
 						{
 							failed = true;
 							return false;
@@ -710,9 +710,9 @@ code heading
 				OPCPP_NOINLINE bool read_string(std::string& s)
 				{
 					size_t len = 0u;
-					if (!read_pod(len))
+					if (!read_pod(len)) OPCPP_UNLIKELY
 						return false;
-					if (cur && len > static_cast<size_t>(end - cur))
+					if (cur && len > static_cast<size_t>(end - cur)) OPCPP_UNLIKELY
 					{
 						failed = true;
 						return false;
@@ -725,12 +725,12 @@ code heading
 
 				inline bool read_bytes_view(size_t n, const unsigned char*& out_ptr)
 				{
-					if (n == 0u)
+					if (n == 0u) OPCPP_UNLIKELY
 					{
 						out_ptr = NULL;
 						return !failed;
 					}
-					if (failed || !cur || static_cast<size_t>(end - cur) < n)
+					if (failed || !cur || static_cast<size_t>(end - cur) < n) OPCPP_UNLIKELY
 					{
 						out_ptr = NULL;
 						failed = true;
@@ -744,10 +744,10 @@ code heading
 				OPCPP_NOINLINE bool read_wstring(std::wstring& s)
 				{
 					size_t len = 0u;
-					if (!read_pod(len))
+					if (!read_pod(len)) OPCPP_UNLIKELY
 						return false;
 					const size_t elem_sz = sizeof(std::wstring::value_type);
-					if (cur && len > static_cast<size_t>(end - cur) / elem_sz)
+					if (cur && len > static_cast<size_t>(end - cur) / elem_sz) OPCPP_UNLIKELY
 					{
 						failed = true;
 						return false;
@@ -865,7 +865,7 @@ code heading
 			/// Retrieve the constant-initialized direct type_desc for any opclass or opstruct.
 			/// Safe to call even during static initialization (zero dynamic init dependency).
 			template<typename T>
-			inline const type_desc* get_type_desc()
+			[[nodiscard]] inline const type_desc* get_type_desc()
 			{
 				return detail::type_desc_accessor< typename ::opcpp::metafunction::remove_cv<T>::type >::get();
 			}
@@ -916,7 +916,7 @@ code heading
 
 			/// Direct typed field lookup by name (FNV-1a hashed, zero virtual calls, zero allocations).
 			template<typename FieldT, typename ObjT>
-			inline FieldT* find_field_ptr(ObjT& obj, const char* field_name)
+			[[nodiscard]] inline FieldT* find_field_ptr(ObjT& obj, const char* field_name)
 			{
 				const type_desc* desc = get_type_desc<ObjT>();
 				if (!desc)
@@ -927,7 +927,7 @@ code heading
 			}
 
 			template<typename FieldT, typename ObjT>
-			inline const FieldT* find_field_ptr(const ObjT& obj, const char* field_name)
+			[[nodiscard]] inline const FieldT* find_field_ptr(const ObjT& obj, const char* field_name)
 			{
 				const type_desc* desc = get_type_desc<ObjT>();
 				if (!desc)
@@ -940,7 +940,7 @@ code heading
 			/// Direct schema-table object serializer with contiguous POD-run coalescing.
 			OPCPP_NOINLINE inline void save_object(archive_write_ctx& ctx, const void* obj, const type_desc& desc)
 			{
-				if (!obj)
+				if (!obj) OPCPP_UNLIKELY
 					return;
 				if (desc.is_pod())
 				{
@@ -1028,7 +1028,7 @@ code heading
 			/// Direct schema-table object deserializer with contiguous POD-run coalescing.
 			OPCPP_NOINLINE inline bool load_object(archive_read_ctx& ctx, void* obj, const type_desc& desc)
 			{
-				if (!obj)
+				if (!obj) OPCPP_UNLIKELY
 					return false;
 				if (desc.is_pod())
 					return ctx.source.read_bytes(obj, desc.total_size);
@@ -3711,7 +3711,7 @@ code footer
 
 			/// High-level structured entry point: deserialize any reflected value from a flat byte buffer.
 			template<typename T>
-			inline bool load_binary(const unsigned char* data, size_t size, T& value)
+			[[nodiscard]] inline bool load_binary(const unsigned char* data, size_t size, T& value)
 			{
 				read_source src(data, size);
 				archive_read_ctx ctx(src);
@@ -3721,7 +3721,7 @@ code footer
 			}
 
 			template<typename T>
-			inline bool load_binary(const std::vector<unsigned char>& in_buffer, T& value)
+			[[nodiscard]] inline bool load_binary(const std::vector<unsigned char>& in_buffer, T& value)
 			{
 				return load_binary(in_buffer.empty() ? NULL : &in_buffer[0], in_buffer.size(), value);
 			}
@@ -3749,19 +3749,19 @@ code footer
 			}
 
 			template<typename T>
-			inline bool load_binary(const std::byte* data, size_t size, T& value)
+			[[nodiscard]] inline bool load_binary(const std::byte* data, size_t size, T& value)
 			{
 				return load_binary(reinterpret_cast<const unsigned char*>(data), size, value);
 			}
 
 			template<typename T>
-			inline bool load_binary(const std::vector<std::byte>& in_buffer, T& value)
+			[[nodiscard]] inline bool load_binary(const std::vector<std::byte>& in_buffer, T& value)
 			{
 				return load_binary(in_buffer.empty() ? NULL : in_buffer.data(), in_buffer.size(), value);
 			}
 
 			template<typename T>
-			inline bool load_binary(std::string_view in_buffer, T& value)
+			[[nodiscard]] inline bool load_binary(std::string_view in_buffer, T& value)
 			{
 				return load_binary(reinterpret_cast<const unsigned char*>(in_buffer.data()), in_buffer.size(), value);
 			}
@@ -3772,7 +3772,7 @@ code footer
 			requires (std::is_same_v<std::remove_const_t<ByteT>, std::byte>
 			       || std::is_same_v<std::remove_const_t<ByteT>, unsigned char>
 			       || std::is_same_v<std::remove_const_t<ByteT>, char>)
-			inline bool load_binary(std::span<ByteT, Extent> in_buffer, T& value)
+			[[nodiscard]] inline bool load_binary(std::span<ByteT, Extent> in_buffer, T& value)
 			{
 				return load_binary(reinterpret_cast<const unsigned char*>(in_buffer.data()), in_buffer.size(), value);
 			}

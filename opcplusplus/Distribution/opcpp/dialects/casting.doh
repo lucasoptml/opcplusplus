@@ -32,7 +32,7 @@ namespace opcpp
 			template<class type>
 			struct no_class_cast
 			{
-				static type* run(opcpp::base::class_base* object)
+				static type* run(OPCPP_MAYBE_UNUSED opcpp::base::class_base* object)
 				{
 					return NULL;
 				}			
@@ -43,7 +43,7 @@ namespace opcpp
 			{
 				static type* run(opcpp::base::class_base* object)
 				{
-					if(!object)
+					if(!object) OPCPP_UNLIKELY
 						return NULL;
 					
 					//typedef typename opcpp::registration::get_class_type<type>::type class_type;
@@ -54,7 +54,7 @@ namespace opcpp
 					//NOTE: might be worth restoring type to header to get inlining here?
 					bool bresult = opcpp::registration::get_class_type<type>::get()->contains_id(object_id);
 					
-					if(!bresult)
+					if(!bresult) OPCPP_UNLIKELY
 						return NULL;
 					
 					return static_cast<type*>(object);
@@ -89,7 +89,7 @@ namespace opcpp
 		/// \endcode
 		/// 
 		template<class type>
-		type* class_cast(opcpp::base::class_base* object)
+		[[nodiscard]] type* class_cast(opcpp::base::class_base* object)
 		{
 			return select_class_cast<type>::select::run(object);
 		}

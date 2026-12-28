@@ -41,6 +41,19 @@ code heading
 	#if (defined(_MSVC_LANG) && _MSVC_LANG > 202302L) || __cplusplus > 202302L
 		#define OPCPP_CXX26 1
 	#endif
+
+	#if defined(OPCPP_CXX17) && !defined(OPCPP_NO_ATTRIBUTES)
+		#define OPCPP_MAYBE_UNUSED [[maybe_unused]]
+	#else
+		#define OPCPP_MAYBE_UNUSED
+	#endif
+	#if defined(OPCPP_CXX20) && !defined(OPCPP_NO_ATTRIBUTES)
+		#define OPCPP_LIKELY [[likely]]
+		#define OPCPP_UNLIKELY [[unlikely]]
+	#else
+		#define OPCPP_LIKELY
+		#define OPCPP_UNLIKELY
+	#endif
 }
 
 opdefine NULL

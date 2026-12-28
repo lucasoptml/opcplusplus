@@ -31,13 +31,13 @@ code heading
 		namespace functions
 		{
 			template<class type>
-			inline type* clone_object(type* object)
+			[[nodiscard]] inline type* clone_object(type* object)
 			{
-				if (!object)
+				if (!object) OPCPP_UNLIKELY
 					return NULL;
 
 				// can only clone objects that are serializable
-				if (!object->get_type().is_serializable())
+				if (!object->get_type().is_serializable()) OPCPP_UNLIKELY
 					return NULL;
 
 				// serialize into a flat memory buffer (zero std::stringstream overhead)
@@ -47,7 +47,7 @@ code heading
 
 				// instantiate the runtime derived type
 				type* newobject = opcpp::casting::class_cast<type>(object->get_type().new_instance());
-				if (!newobject)
+				if (!newobject) OPCPP_UNLIKELY
 					return NULL;
 
 				opcpp::visitors::binary_buffer_reader reader(writer);

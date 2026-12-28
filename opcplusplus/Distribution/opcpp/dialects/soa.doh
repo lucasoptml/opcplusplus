@@ -556,7 +556,7 @@ opmacro emit_soa_types(loc, inner_expr, soa_hdr)
 
 	note opstruct::loc::soa_cref_to_value::start(scope, class_name)
 	{
-				inline scope::class_name to_value() const
+				[[nodiscard]] inline scope::class_name to_value() const
 				+{}
 					scope::class_name _v;
 	}
@@ -648,7 +648,7 @@ opmacro emit_soa_types(loc, inner_expr, soa_hdr)
 
 	note opstruct::loc::soa_ref_to_value::start(scope, class_name)
 	{
-				inline scope::class_name to_value() const
+				[[nodiscard]] inline scope::class_name to_value() const
 				+{}
 					scope::class_name _v;
 	}
@@ -836,8 +836,8 @@ opmacro emit_soa_types(loc, inner_expr, soa_hdr)
 					count_(_in_count)
 				{}
 
-				inline size_t size() const { return count_; }
-				inline bool   empty() const { return count_ == 0; }
+				[[nodiscard]] inline size_t size() const { return count_; }
+				[[nodiscard]] inline bool   empty() const { return count_ == 0; }
 	}
 
 	note opstruct::loc::soa_cview_index::start()
@@ -859,7 +859,7 @@ opmacro emit_soa_types(loc, inner_expr, soa_hdr)
 
 				inline ConstRef at(size_t _i) const
 				{
-					if (_i >= count_)
+					if (_i >= count_) OPCPP_UNLIKELY
 						throw ::std::out_of_range("SoA::ConstView::at");
 					return (*this)[_i];
 				}
@@ -870,7 +870,7 @@ opmacro emit_soa_types(loc, inner_expr, soa_hdr)
 
 	note opstruct::loc::soa_cview_subview::start()
 	{
-				inline ConstView subview(size_t _offset, size_t _count) const
+				[[nodiscard]] inline ConstView subview(size_t _offset, size_t _count) const
 				+{}
 					if (_offset > count_)
 						_offset = count_;
@@ -890,13 +890,13 @@ opmacro emit_soa_types(loc, inner_expr, soa_hdr)
 					-();
 				-{}
 
-				inline ConstView subview(size_t _offset) const
+				[[nodiscard]] inline ConstView subview(size_t _offset) const
 				{
 					return (_offset >= count_) ? subview(count_, 0) : subview(_offset, count_ - _offset);
 				}
 
-				inline ConstView first(size_t _count) const { return subview(0, _count); }
-				inline ConstView last(size_t _count) const
+				[[nodiscard]] inline ConstView first(size_t _count) const { return subview(0, _count); }
+				[[nodiscard]] inline ConstView last(size_t _count) const
 				{
 					return (_count >= count_) ? subview(0, count_) : subview(count_ - _count, _count);
 				}
@@ -914,7 +914,7 @@ opmacro emit_soa_types(loc, inner_expr, soa_hdr)
 
 	note opstruct::loc::soa_cview_spans::mapping(data_full_type, member_name)
 	{
-				inline ::std::span< const ::opcpp::soa_detail::column_storage< data_full_type >::element_type > member_name@_span() const
+				[[nodiscard]] inline ::std::span< const ::opcpp::soa_detail::column_storage< data_full_type >::element_type > member_name@_span() const
 				{
 					return ::std::span< const ::opcpp::soa_detail::column_storage< data_full_type >::element_type >(member_name, count_);
 				}
@@ -1005,13 +1005,13 @@ opmacro emit_soa_types(loc, inner_expr, soa_hdr)
 					count_(_in_count)
 				{}
 
-				inline size_t size() const { return count_; }
-				inline bool   empty() const { return count_ == 0; }
+				[[nodiscard]] inline size_t size() const { return count_; }
+				[[nodiscard]] inline bool   empty() const { return count_ == 0; }
 	}
 
 	note opstruct::loc::soa_view_to_cview::start()
 	{
-				inline ConstView const_view() const
+				[[nodiscard]] inline ConstView const_view() const
 				+{}
 					return ConstView+()
 	}
@@ -1052,7 +1052,7 @@ opmacro emit_soa_types(loc, inner_expr, soa_hdr)
 
 				inline Ref at(size_t _i) const
 				{
-					if (_i >= count_)
+					if (_i >= count_) OPCPP_UNLIKELY
 						throw ::std::out_of_range("SoA::View::at");
 					return (*this)[_i];
 				}
@@ -1072,7 +1072,7 @@ opmacro emit_soa_types(loc, inner_expr, soa_hdr)
 
 	note opstruct::loc::soa_view_subview::start()
 	{
-				inline View subview(size_t _offset, size_t _count) const
+				[[nodiscard]] inline View subview(size_t _offset, size_t _count) const
 				+{}
 					if (_offset > count_)
 						_offset = count_;
@@ -1092,13 +1092,13 @@ opmacro emit_soa_types(loc, inner_expr, soa_hdr)
 					-();
 				-{}
 
-				inline View subview(size_t _offset) const
+				[[nodiscard]] inline View subview(size_t _offset) const
 				{
 					return (_offset >= count_) ? subview(count_, 0) : subview(_offset, count_ - _offset);
 				}
 
-				inline View first(size_t _count) const { return subview(0, _count); }
-				inline View last(size_t _count) const
+				[[nodiscard]] inline View first(size_t _count) const { return subview(0, _count); }
+				[[nodiscard]] inline View last(size_t _count) const
 				{
 					return (_count >= count_) ? subview(0, count_) : subview(count_ - _count, _count);
 				}
@@ -1116,7 +1116,7 @@ opmacro emit_soa_types(loc, inner_expr, soa_hdr)
 
 	note opstruct::loc::soa_view_spans::mapping(data_full_type, member_name)
 	{
-				inline ::std::span< ::opcpp::soa_detail::column_storage< data_full_type >::element_type > member_name@_span() const
+				[[nodiscard]] inline ::std::span< ::opcpp::soa_detail::column_storage< data_full_type >::element_type > member_name@_span() const
 				{
 					return ::std::span< ::opcpp::soa_detail::column_storage< data_full_type >::element_type >(member_name, count_);
 				}
@@ -1170,9 +1170,9 @@ opmacro emit_soa_types(loc, inner_expr, soa_hdr)
 
 	note opstruct::loc::soa_vec_size::end()
 	{
-			inline size_t size() const { return _soa_size_impl(::opcpp::soa_detail::index_tag<0>()); }
-			inline size_t capacity() const { return _soa_cap_impl(::opcpp::soa_detail::index_tag<0>()); }
-			inline bool   empty() const { return size() == 0; }
+			[[nodiscard]] inline size_t size() const { return _soa_size_impl(::opcpp::soa_detail::index_tag<0>()); }
+			[[nodiscard]] inline size_t capacity() const { return _soa_cap_impl(::opcpp::soa_detail::index_tag<0>()); }
+			[[nodiscard]] inline bool   empty() const { return size() == 0; }
 	}
 
 	note opstruct::loc::soa_vec_reserve::start()
@@ -1476,7 +1476,7 @@ opmacro emit_soa_types(loc, inner_expr, soa_hdr)
 
 			inline Ref at(size_t _i)
 			{
-				if (_i >= size())
+				if (_i >= size()) OPCPP_UNLIKELY
 					throw ::std::out_of_range("SoA::at");
 				return (*this)[_i];
 			}
@@ -1504,7 +1504,7 @@ opmacro emit_soa_types(loc, inner_expr, soa_hdr)
 
 			inline ConstRef at(size_t _i) const
 			{
-				if (_i >= size())
+				if (_i >= size()) OPCPP_UNLIKELY
 					throw ::std::out_of_range("SoA::at");
 				return (*this)[_i];
 			}
@@ -1515,7 +1515,7 @@ opmacro emit_soa_types(loc, inner_expr, soa_hdr)
 
 	note opstruct::loc::soa_vec_view::start()
 	{
-			inline View view()
+			[[nodiscard]] inline View view()
 			+{}
 				return View+()
 	}
@@ -1533,15 +1533,15 @@ opmacro emit_soa_types(loc, inner_expr, soa_hdr)
 
 			inline operator View() { return view(); }
 
-			inline View subview(size_t _offset, size_t _count) { return view().subview(_offset, _count); }
-			inline View subview(size_t _offset) { return view().subview(_offset); }
-			inline View first(size_t _count) { return view().first(_count); }
-			inline View last(size_t _count) { return view().last(_count); }
+			[[nodiscard]] inline View subview(size_t _offset, size_t _count) { return view().subview(_offset, _count); }
+			[[nodiscard]] inline View subview(size_t _offset) { return view().subview(_offset); }
+			[[nodiscard]] inline View first(size_t _count) { return view().first(_count); }
+			[[nodiscard]] inline View last(size_t _count) { return view().last(_count); }
 	}
 
 	note opstruct::loc::soa_vec_cview::start()
 	{
-			inline ConstView const_view() const
+			[[nodiscard]] inline ConstView const_view() const
 			+{}
 				return ConstView+()
 	}
@@ -1557,13 +1557,13 @@ opmacro emit_soa_types(loc, inner_expr, soa_hdr)
 				-();
 			-{}
 
-			inline ConstView view() const { return const_view(); }
+			[[nodiscard]] inline ConstView view() const { return const_view(); }
 			inline operator ConstView() const { return const_view(); }
 
-			inline ConstView subview(size_t _offset, size_t _count) const { return const_view().subview(_offset, _count); }
-			inline ConstView subview(size_t _offset) const { return const_view().subview(_offset); }
-			inline ConstView first(size_t _count) const { return const_view().first(_count); }
-			inline ConstView last(size_t _count) const { return const_view().last(_count); }
+			[[nodiscard]] inline ConstView subview(size_t _offset, size_t _count) const { return const_view().subview(_offset, _count); }
+			[[nodiscard]] inline ConstView subview(size_t _offset) const { return const_view().subview(_offset); }
+			[[nodiscard]] inline ConstView first(size_t _count) const { return const_view().first(_count); }
+			[[nodiscard]] inline ConstView last(size_t _count) const { return const_view().last(_count); }
 
 			inline iterator       begin() { return iterator(view(), 0); }
 			inline iterator       end() { return iterator(view(), size()); }
@@ -1580,13 +1580,13 @@ opmacro emit_soa_types(loc, inner_expr, soa_hdr)
 
 	note opstruct::loc::soa_vec_spans::mapping(data_full_type, member_name)
 	{
-			inline ::std::span< ::opcpp::soa_detail::column_storage< data_full_type >::element_type > member_name@_span()
+			[[nodiscard]] inline ::std::span< ::opcpp::soa_detail::column_storage< data_full_type >::element_type > member_name@_span()
 			{
 				return ::std::span< ::opcpp::soa_detail::column_storage< data_full_type >::element_type >(
 					::opcpp::soa_detail::column_storage< data_full_type >::data_ptr(member_name), member_name.size());
 			}
 
-			inline ::std::span< const ::opcpp::soa_detail::column_storage< data_full_type >::element_type > member_name@_span() const
+			[[nodiscard]] inline ::std::span< const ::opcpp::soa_detail::column_storage< data_full_type >::element_type > member_name@_span() const
 			{
 				return ::std::span< const ::opcpp::soa_detail::column_storage< data_full_type >::element_type >(
 					::opcpp::soa_detail::column_storage< data_full_type >::data_ptr(member_name), member_name.size());

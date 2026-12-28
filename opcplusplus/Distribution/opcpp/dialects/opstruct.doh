@@ -78,7 +78,7 @@ namespace opcpp
 			/// 
 			/// \brief Non-virtual, re-implemented versions will visit all data members.
 			///
-			void visit_data_members(visitor_base& visitor)
+			void visit_data_members(OPCPP_MAYBE_UNUSED visitor_base& visitor)
 			{
 			}
 
@@ -179,7 +179,7 @@ namespace opcpp
 				}
 
 				template<class type>
-				static void static_visit(type* object, visitor_base& visitor)
+				static void static_visit(OPCPP_MAYBE_UNUSED type* object, OPCPP_MAYBE_UNUSED visitor_base& visitor)
 				{
 				}
 
@@ -194,8 +194,8 @@ namespace opcpp
 			{
 				//visible scaffold access to the struct type.
 				static struct_type*	get() { return NULL; }
-				static void			static_visit( struct_base* object, visitor_base& visitor ) {}
-				static data_field*	static_get_field(size_t index) { return NULL; }
+				static void			static_visit( OPCPP_MAYBE_UNUSED struct_base* object, OPCPP_MAYBE_UNUSED visitor_base& visitor ) {}
+				static data_field*	static_get_field(OPCPP_MAYBE_UNUSED size_t index) { return NULL; }
 				typedef no_struct_type type;
 			};
 		}

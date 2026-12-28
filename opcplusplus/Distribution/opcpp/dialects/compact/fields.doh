@@ -36,12 +36,12 @@ namespace opcpp
 
 		namespace detail
 		{
-			inline bool no_visit_class(class_base* object, visitor_base& visitor)
+			inline bool no_visit_class(OPCPP_MAYBE_UNUSED class_base* object, OPCPP_MAYBE_UNUSED visitor_base& visitor)
 			{
 				return false;
 			}
 
-			inline bool no_visit_struct(const boxed_struct& boxed, visitor_base& visitor)
+			inline bool no_visit_struct(OPCPP_MAYBE_UNUSED const boxed_struct& boxed, OPCPP_MAYBE_UNUSED visitor_base& visitor)
 			{
 				return false;
 			}

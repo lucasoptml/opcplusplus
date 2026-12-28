@@ -71,7 +71,7 @@ namespace opcpp
 			/// 
 			/// Visits all members, pass in a visitor instance.
 			/// 
-			virtual void visit_data_members(visitor_base& visitor)
+			virtual void visit_data_members(OPCPP_MAYBE_UNUSED visitor_base& visitor)
 			{}
 			
 			/// 
@@ -136,7 +136,7 @@ namespace opcpp
 				}
 
 				template<class type>
-				static void static_visit(type* object, visitor_base& visitor)
+				static void static_visit(OPCPP_MAYBE_UNUSED type* object, OPCPP_MAYBE_UNUSED visitor_base& visitor)
 				{
 				}
 
@@ -154,8 +154,8 @@ namespace opcpp
 				//visible scaffold access to a class type.
 				static class_type*	get() { return NULL; }
 				static class_type*  get_class() { return NULL; }
-				static void			static_visit( class_base* object, visitor_base& visitor ) {}
-				static data_field*	static_get_field(size_t index) { return NULL; }
+				static void			static_visit( OPCPP_MAYBE_UNUSED class_base* object, OPCPP_MAYBE_UNUSED visitor_base& visitor ) {}
+				static data_field*	static_get_field(OPCPP_MAYBE_UNUSED size_t index) { return NULL; }
 				typedef no_class_type type;
 			};
 		}

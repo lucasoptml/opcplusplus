@@ -69,7 +69,7 @@ namespace opcpp
 			{
 				info_cast_visitor(member_info* info);
 
-				void visit(type& info)
+				void visit(OPCPP_MAYBE_UNUSED type& info)
 				{
 					bresult = true;
 				}
@@ -249,7 +249,7 @@ namespace opcpp
 		{
 			struct no_member_cast
 			{
-				static bool can_cast(member_info* info)
+				static bool can_cast(OPCPP_MAYBE_UNUSED member_info* info)
 				{
 					return false;
 				}

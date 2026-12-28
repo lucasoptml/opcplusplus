@@ -73,7 +73,9 @@ function Compile-And-Run-Cpp {
     )
     if ($Compiler.Kind -eq "msvc") {
         $args = @("/nologo", "/EHsc", "/W3")
-        if ($Standard -eq "c++20") { $args += "/std:c++20" }
+        if ($Standard -eq "c++14") { $args += "/std:c++14" }
+        elseif ($Standard -eq "c++17") { $args += "/std:c++17" }
+        elseif ($Standard -eq "c++20") { $args += "/std:c++20" }
         elseif ($Standard -eq "c++23") { $args += "/std:c++latest" }
         foreach ($def in $Defines) { $args += "/D$def" }
         foreach ($inc in $IncludeDirs) { $args += "/I"; $args += $inc }
@@ -83,7 +85,9 @@ function Compile-And-Run-Cpp {
     }
     else {
         $args = @("-Wall", "-Wno-unused-function", "-Wno-unused-variable")
-        if ($Standard -eq "c++20") { $args += "-std=c++20" }
+        if ($Standard -eq "c++14") { $args += "-std=c++14" }
+        elseif ($Standard -eq "c++17") { $args += "-std=c++17" }
+        elseif ($Standard -eq "c++20") { $args += "-std=c++20" }
         elseif ($Standard -eq "c++23") { $args += "-std=c++23" }
         foreach ($def in $Defines) { $args += "-D$def" }
         foreach ($inc in $IncludeDirs) { $args += "-I$inc" }
@@ -1166,6 +1170,8 @@ int main()
             Assert-True ($dohOoh.Contains("[[nodiscard]]")) "Missing [[nodiscard]] in .doh.ooh default mode"
             Assert-True ($dohOoh.Contains("[[maybe_unused]]")) "Missing [[maybe_unused]] in .doh.ooh default mode"
             Assert-True ($dohOoh.Contains("[[unlikely]]")) "Missing [[unlikely]] in .doh.ooh default mode"
+            Assert-True ($dohOoh.Contains("OPCPP_UNLIKELY")) "Missing OPCPP_UNLIKELY macro in .doh.ooh default mode"
+            Assert-True ($ooh.Contains("[[nodiscard]] inline View view()")) "Missing [[nodiscard]] on generated SoA::view()"
             Assert-True ($ooh.Contains("[[opcpp::generated, opcpp::tagged_type(::AttrParticle)]]")) "Missing expanded .doh note [[opcpp::tagged_type(::AttrParticle)]]"
             Assert-True ($ooh.Contains("[[opcpp::openum]]")) "Missing [[opcpp::openum]]"
             Assert-True ($ooh.Contains("[[opcpp::opstruct, opcpp::SoA]]")) "Missing [[opcpp::opstruct, opcpp::SoA]]"
@@ -1185,6 +1191,11 @@ int main()
                 Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "AttrTest/main.cpp" -OutExe $exe1 `
                     -IncludeDirs @(".", $genRel) -Standard "c++20" `
                     -ExpectedOutput "opC++ attributes test passed"
+
+                $exe17 = Join-Path $WorkRoot ("attr_default_17" + $ExeExt)
+                Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "AttrTest/main.cpp" -OutExe $exe17 `
+                    -IncludeDirs @(".", $genRel) -Standard "c++17" `
+                    -ExpectedOutput "opC++ attributes test passed"
             }
 
             # 2) -noattributes mode: suppresses ALL [[...]] attributes & pragma in .oh AND .doh outputs for C++98 compatibility
@@ -1195,17 +1206,15 @@ int main()
             Assert-True ($LASTEXITCODE -eq 0) "AttrTest -noattributes globmode failed:`n$($out4 -join "`n")"
 
             $oohNoAttr = Get-Content (Join-Path $genAbs "AttrTest/Attrs.oh.ooh") -Raw
-            $ocppNoAttr = Get-Content (Join-Path $genAbs "AttrTest/Attrs.oh.ocpp") -Raw
             $dohOohNoAttr = Get-Content (Join-Path $genAbs "AttrTest/custom_attr.doh.ooh") -Raw
-            $dohOcppNoAttr = Get-Content (Join-Path $genAbs "AttrTest/custom_attr.doh.ocpp") -Raw
             Assert-True (!$oohNoAttr.Contains("OPCPP_ATTRIBUTES_PRAGMA")) "OPCPP_ATTRIBUTES_PRAGMA must not appear in .oh.ooh under -noattributes"
             Assert-True (!$dohOohNoAttr.Contains("OPCPP_ATTRIBUTES_PRAGMA")) "OPCPP_ATTRIBUTES_PRAGMA must not appear in .doh.ooh under -noattributes"
             Assert-True ($oohNoAttr.Contains("OPCPP_NO_ATTRIBUTES")) "OPCPP_NO_ATTRIBUTES must be defined in .oh.ooh under -noattributes"
             Assert-True ($dohOohNoAttr.Contains("OPCPP_NO_ATTRIBUTES")) "OPCPP_NO_ATTRIBUTES must be defined in .doh.ooh under -noattributes"
-            Assert-True (!$oohNoAttr.Contains("[[")) "No [[...]] attributes may appear in .oh.ooh under -noattributes"
-            Assert-True (!$ocppNoAttr.Contains("[[")) "No [[...]] attributes may appear in .oh.ocpp under -noattributes"
-            Assert-True (!$dohOohNoAttr.Contains("[[")) "No [[...]] attributes may appear in .doh.ooh under -noattributes"
-            Assert-True (!$dohOcppNoAttr.Contains("[[")) "No [[...]] attributes may appear in .doh.ocpp under -noattributes"
+            foreach ($genFile in (Get-ChildItem -Path $genAbs -Recurse -File -Include *.ooh,*.ocpp)) {
+                $genContent = Get-Content $genFile.FullName -Raw
+                Assert-True (!$genContent.Contains("[[")) "Found unstripped [[ in $($genFile.FullName) under -noattributes"
+            }
             Assert-True ($oohNoAttr -match "struct\s+AttrParticle::SoA") "[[opcpp::SoA]] input must still activate SoA under -noattributes"
             Assert-True ($dohOohNoAttr.Contains("table[i]")) "Normal array subscript table[i] must remain intact under -noattributes"
 

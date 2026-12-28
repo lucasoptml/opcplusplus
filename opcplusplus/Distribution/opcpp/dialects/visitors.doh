@@ -141,7 +141,7 @@ namespace opcpp
 			/// All the other info classes inherit from this class.  Overriding the 
 			/// visit method for member_info will catch any data members not caught by more
 			/// specific visit methods.
-			virtual void visit(member_info& info)
+			virtual void visit(OPCPP_MAYBE_UNUSED member_info& info)
 			{
 
 			}
