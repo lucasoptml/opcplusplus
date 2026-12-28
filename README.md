@@ -25,8 +25,9 @@ supports reflection of stl data structures.
 simdjson and TinyXML-2. The guide covers the Standard, Compact and Direct
 dialects, SoA rows and columns, migration from TinyXML 1 and a runnable benchmark.
 
-The [COLLADA benchmark](opcplusplus/Test/Collada/README.md) compares real DAE,
-JSON and Direct binary round trips. Its [mapped cache prototype](opcplusplus/Test/Collada/MAPPED.md)
+The [COLLADA benchmark](opcplusplus/Test/Collada/README.md) uses the nested
+[reflected model](opcplusplus/Oh/Collada.oh) to compare XML numeric conversion,
+JSON and Direct binary round trips. The separate [mapped cache prototype](opcplusplus/Test/Collada/MAPPED.md)
 includes a standalone C++20 read-only consumer for Windows and POSIX.
 [Combining dialect files](opcplusplus/Test/Collada/FAST_FIELDS.md) shows how to
 add batched JSON output to any reflection tier or generated field access to Direct,

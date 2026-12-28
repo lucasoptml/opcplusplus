@@ -14,7 +14,7 @@ Or pass exactly those roots on the command line.
 opcplusplus -d path/to/dialects -doh "opc++directdialect.doh,features/fast_xml.doh,features/fast_json.doh" -oh Example.oh -gd Generated -globmode
 ```
 
-The features work in either order after the base. Use C++17 or newer and keep the [same single-translation-unit library setup](../../Documentation/Archives.md#add-the-visitors). A binary archive still needs `visitors/binary_archiver.doh`. Replace an existing visitor include when enabling that format's feature. In particular, [Collada.doh](Collada.doh) already includes both plain visitors.
+The features work in either order after the base. Use C++17 or newer and keep the [same single-translation-unit library setup](../../Documentation/Archives.md#add-the-visitors). A binary archive still needs `visitors/binary_archiver.doh`. Replace an existing visitor include when enabling that format's feature. In particular, [ElementTree.doh](ElementTree.doh) already includes both plain visitors.
 
 | Main dialect | [Fast JSON](../../Distribution/opcpp/dialects/features/fast_json.doh) | [Fast XML](../../Distribution/opcpp/dialects/features/fast_xml.doh) |
 | --- | --- | --- |
@@ -34,11 +34,11 @@ A project wrapper or an ordered list is enough for these layers. A separate base
 - For XML, [the DAE adapter](dae.hpp) maps the nine known attributes directly into typed members and uses the same visits on output. Unknown attributes stay in the extra list. Both DAE paths use the same TinyXML-2 parser, numeric conversion and DAE writer. An application with its own XML schema must call the mapping helper to use it.
 - Define `OPCPP_NO_FAST_JSON` or `OPCPP_NO_FAST_XML` before including the generated headers to isolate one field path. These defines leave numeric vector batching and ordinary XML tag batching enabled when selected through the features. XML attribute lookup needs reflected names.
 
-## Generic XML and COLLADA are different tests
+## Generic XML and the older element-tree test
 
 The standard XML visitor serializes reflected members with their own tags. The fast XML feature groups indentation, delimiters and a name into a single stream write for common tags, with a fallback for long names or deep nesting. On the [10,000-particle fixture](../Suite/Archives/main.cpp), the 614,516-byte generic XML document took **7.47 ms to write with the plain visitors and 3.23 ms with both features**. Loading took 10.45 ms in each case. The old field mapping plus JSON batching took 7.39 ms to write. This was a local MSVC x64 `/O2` test with six rotated measurements following one warm-up per build. Each measurement was the median of the fixture's seven iterations. See the [fixture build instructions](../../Documentation/Archives.md) and substitute the feature includes for the plain visitors.
 
-COLLADA stores named elements, optional attributes and whitespace-separated numeric arrays such as `<float_array>` and `<p>`. The [adapter](dae.hpp) understands that layout, preserves unknown attributes and checks counts. It builds the same owned [Element tree](Collada.oh) on every run. The **XML fields** experiment switches only how nine common attributes are read and written. The DAE writer already batches numbers and emits its own tags. The generic tag speedup above does not predict a DAE speedup.
+The [default benchmark](README.md) now uses reflected document bindings. The earlier field-dispatch test below still uses a handwritten comparison. COLLADA stores named elements, optional attributes and whitespace-separated numeric arrays such as `<float_array>` and `<p>`. The [adapter](dae.hpp) understands that layout, preserves unknown attributes and checks counts. It builds the same owned [Element tree](ElementTree.oh) on every run. The **XML fields** experiment switches only how nine common attributes are read and written. The DAE writer already batches numbers and emits its own tags. The generic tag speedup above does not predict a DAE speedup.
 
 ## Reproduce the comparison
 
@@ -50,7 +50,7 @@ python opcplusplus/Test/Collada/compare_fields.py --opcpp opcplusplus/Distributi
 
 [The script](compare_fields.py) builds six executables with one shared simdjson object. Compile-time checks verify the selected paths. Every process reads the **entire** DAE, decodes it, exports and reimports XML, exports and imports JSON, and saves and loads sequential Direct binary. Each round trip compares the full tree, including all indices and float bits. It also checks totals and output lengths across variants. File reads and validation are outside the archive timers. The script warms up each executable once, then rotates the starting variant across six measured rounds. The report retains individual samples.
 
-## Painting results
+## Earlier element-tree painting results
 
 Windows x64, MSVC 2022, C++20, `/O2`. All 42 processes verified. The 138,621,876-byte input contained 1,753,529 triangles, 6,462 elements, 7,075,446 floats and 10,521,174 indices. Output lengths were identical across variants at 137,743,111 bytes for XML, 138,915,762 for JSON and 71,235,607 for binary.
 

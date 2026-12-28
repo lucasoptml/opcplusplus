@@ -80,16 +80,16 @@ def main():
             # All variants use identical source files, library object and optimization flags.
             target = work / f"v{index}"
             target.mkdir()
-            for file in ("main.cpp", "dae.hpp", "Collada.oh", "Collada.doh", "mapped_file.hpp",
+            for file in ("main.cpp", "dae.hpp", "ElementTree.oh", "ElementTree.doh", "mapped_file.hpp",
                          "mapped_view.hpp", "mapped_writer.hpp", "mapped_checks.hpp"):
                 shutil.copyfile(here / file, target / file)
-            roots = "Collada.doh"
+            roots = "ElementTree.doh"
             if arrays:
                 roots += ",visitors/fast_json_arrays.doh"
             if fields:
                 roots += ",direct/fast_fields.doh"
             subprocess.run([str(args.opcpp.resolve()), "-d", str(dist / "dialects"), "-doh", roots,
-                            "-oh", "Collada.oh", "-gd", "Generated", "-force", "-globmode", "-silent"],
+                            "-oh", "ElementTree.oh", "-gd", "Generated", "-force", "-globmode", "-silent"],
                            check=True, cwd=target)
             generated = sum(p.stat().st_size for p in (target / "Generated").rglob("*")
                             if p.suffix in (".ooh", ".ocpp", ".oohindex", ".ocppindex"))

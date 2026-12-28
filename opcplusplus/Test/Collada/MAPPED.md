@@ -1,6 +1,6 @@
 # A read-only mapped archive for COLLADA
 
-The [benchmark](README.md) found that 70.39 MB of the scan's 71.24 MB Direct archive is float and index data. The prototype keeps those arrays in the file. A reader can use a node ID to read one value without materializing the preceding elements. The existing Direct binary format remains available for programs that need a writable tree.
+This prototype uses the [handwritten element-tree comparison](README.md#earlier-handwritten-comparison). The earlier benchmark found that 70.39 MB of the scan's 71.24 MB Direct archive is float and index data. The prototype keeps those arrays in the file. A reader can use a node ID to read one value without materializing the preceding elements. The existing Direct binary format remains available for programs that need a writable tree.
 
 ## Use it
 

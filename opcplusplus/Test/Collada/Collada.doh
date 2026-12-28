@@ -1,4 +1,4 @@
 opinclude "opc++directdialect.doh"
+opinclude "features/fast_xml.doh"
+opinclude "features/fast_json.doh"
 opinclude "visitors/binary_archiver.doh"
-opinclude "visitors/json_archiver.doh"
-opinclude "visitors/xml_archiver.doh"
