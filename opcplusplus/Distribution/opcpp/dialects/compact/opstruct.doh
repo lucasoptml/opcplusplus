@@ -19,11 +19,6 @@ note opstruct::identifier()
 	struct
 }
 
-note opstruct::default()
-{
-	public:
-}
-
 extension struct_base_body;
 
 namespace opcpp

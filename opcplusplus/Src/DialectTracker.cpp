@@ -2114,11 +2114,19 @@ void DialectEnumeration::GenerateDefaultNotes()
 
 void DialectCategory::GenerateDefaultNotes()
 {
+	bool isStructPrefix = (GetPrefix() != NULL && GetPrefix()->GetId() == G_STRUCT_PREFIX);
+
 	DefaultIdentifierNote = GenerateDefaultNote(GetName(),"identifier");
-	DefaultIdentifierNote->GetBody()->AppendTerminalNode("class",T_CLASS);
+	if (isStructPrefix)
+		DefaultIdentifierNote->GetBody()->AppendTerminalNode("struct",T_STRUCT);
+	else
+		DefaultIdentifierNote->GetBody()->AppendTerminalNode("class",T_CLASS);
 	
 	DefaultDefaultNote = GenerateDefaultNote(GetName(),"default");
-	DefaultDefaultNote->GetBody()->AppendTerminalNode("private",T_PRIVATE);
+	if (isStructPrefix)
+		DefaultDefaultNote->GetBody()->AppendTerminalNode("public",T_PUBLIC);
+	else
+		DefaultDefaultNote->GetBody()->AppendTerminalNode("private",T_PRIVATE);
 	DefaultDefaultNote->GetBody()->AppendTerminalNode(":",T_COLON);
 
 	//empty default notes
