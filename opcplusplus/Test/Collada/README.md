@@ -4,8 +4,8 @@ The default [runner](benchmark.py) compiles [Oh/Collada.oh](../../Oh/Collada.oh)
 [Collada.doh](Collada.doh). The C++20 sample binds the document to the nested
 `ColladaFile1_4_1` declarations. Both the field bindings and the fast numeric
 list path are part of [the shared XML feature](../../Documentation/Archives.md#bind-an-xml-document-to-a-reflected-type).
-[The benchmark](reflected.cpp) supplies a root name, checks geometry and skinning and
-uses the same object for XML, JSON and sequential Direct binary.
+[The benchmark](reflected.cpp) supplies a root name, checks geometry and skinning,
+and uses the same object for XML, JSON and sequential Direct binary.
 
 ```cpp
 ColladaFile1_4_1 scene;
@@ -74,6 +74,65 @@ XML trees in order. It accepts whitespace between tokens and equivalent integer
 and binary32 spellings, including the clip start and end times. Other attributes
 must match exactly. Comments and processing instructions are outside the model.
 
+## Restored schema measurements
+
+Local medians in milliseconds from five measured runs on Windows x64, MSVC
+2022, C++20, `/O2`. All timed processes in this comparison were restricted to
+the same logical processor. The default runner leaves CPU affinity alone.
+The painting is the complete 138,621,876-byte scan with 1,753,529 triangles,
+7,075,446 geometry floats and 10,521,174 indices. The local Beakiez animation
+has 14,641 elements, 536 channels, one clip and 10,962 skin influences.
+Only the banner is included in this repository.
+
+| Asset | Representation | XML in | XML out | JSON in | JSON out | Direct in | Direct out |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Painting | Reflected | 301.96 | 213.26 | 241.89 | 203.91 | 22.85 | 17.34 |
+| Painting | Handwritten tree | 673.91 | 298.01 | 229.52 | 316.72 | 23.24 | 14.79 |
+| Beakiez | Reflected | 10.02 | 2.10 | 4.55 | 2.30 | 1.42 | 0.921 |
+| Beakiez | Handwritten tree | 12.62 | 6.51 | 11.51 | 9.21 | 3.35 | 3.80 |
+| Banner | Reflected | 0.118 | 0.019 | 0.087 | 0.036 | 0.025 | 0.017 |
+| Banner | Handwritten tree | 0.118 | 0.060 | 0.153 | 0.101 | 0.030 | 0.050 |
+
+Both harnesses include reserving the input byte count in the Direct save timer.
+They consume the same DAE. The handwritten comparison builds a different C++
+tree, so the JSON and binary representations differ. Its XML adapter is handwritten. The handwritten tree uses the ordinary JSON and Direct visitors.
+These are end-to-end comparisons. They do not isolate reflection overhead.
+The reflected painting import took 684.62 ms with standard number conversion
+in the same executable. The fast import's median parse time was 86.18 ms and
+its median binding time was 211.54 ms. The total also includes DOM destruction.
+
+A separate clean build of the restored model before the integer writer change
+took 1.17 s for opC++ generation and 76.34 s for MSVC compile and link including
+simdjson. The corresponding tree times were 0.31 s and 54.51 s. Absolute times
+varied substantially between runs on this machine.
+
+### Text writers
+
+The fast XML and JSON features share a [decimal writer](../../Distribution/opcpp/dialects/features/detail/array_chars.hpp)
+for vectors of 32-bit `int` and `unsigned int`. It writes digit pairs into the
+existing block buffers. Floating-point values still use the standard library.
+With the same restored model, the previous painting XML export took
+263.71 ms and JSON took 247.43 ms.
+The measured medians fell by 19.1% and 17.6% respectively.
+Both versions emitted identical XML bytes. The new reflected painting export
+was 137,740,489 bytes for XML, 137,809,839 for JSON and 70,538,106 for Direct.
+
+### Mapped cache timings
+
+The [mapped cache](MAPPED.md) is still specific to the handwritten tree.
+Encode builds a contiguous image in memory. The file write is a single sample
+including close, without a durability flush. Open maps and validates the
+directory. Scan includes opening and reading every numeric value. The final
+column decodes the sequential Direct file through a mapping into a fresh,
+editable tree. The other read columns leave the arrays in the file. Recently
+written files may be warm in the OS cache.
+
+| Asset | Encode | First file write | Open | Open + scan | Direct mapped to owned |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Painting | 15.30 | 542.56 | 0.551 | 20.78 | 43.57 |
+| Beakiez | 2.06 | 3.20 | 1.06 | 1.31 | 4.23 |
+| Banner | 0.029 | 0.199 | 0.060 | 0.062 | 0.093 |
+
 ## Previous whole-painting measurements
 
 These measurements used the earlier, reduced model at `053feae`.
@@ -127,7 +186,7 @@ See [the whole-painting comparison](FAST_FIELDS.md) for the ordered `-doh` list,
 
 1. **Repeated loads.** Convert interchange data once. Open the mapped cache for selective, read-only access. Use [explicit array ownership](MAPPED.md#edit-one-array) for sparse edits and Direct binary for fully editable loads. Measure cold storage, warm opening, first useful access and full traversal separately.
 2. **First import.** Split the painting's XML time into parsing, DOM traversal, number conversion and allocation. Compare a streaming reader that fills reserved ranges directly with the current TinyXML-2 adapter. Check identical values, invalid inputs and retained metadata before timing. Profile JSON with the same breakdown, including input padding and parser reuse.
-3. **Text output.** Measure a pre-sized output buffer, bulk integer formatting and float conversion separately. For large independent arrays, test per-worker chunks with deterministic concatenation. Include temporary memory, code size and final copy time in the comparison.
+3. **Text output.** Profile floating-point arrays next. Test a faster shortest-round-trip conversion with the same finite-value policy and signed zero handling. Check byte compatibility with existing output and verify the decoded float bits. Include peak temporary storage, generated code size and final copy time when comparing parallel chunks.
 4. **CPU-specific code.** Inspect [compiler vectorization reports](https://llvm.org/docs/Vectorizers.html) and generated code first. Test SIMD only on a measured hot loop such as delimiter scanning or batches of decimal integers. Compare scalar, x86 AVX2 and Arm NEON implementations with a portable fallback. Preserve overflow checks, exact float round trips, malformed input behavior and safe tails. [MSVC inline assembly](https://learn.microsoft.com/en-us/cpp/assembler/inline/inline-assembler?view=msvc-170) is unavailable for x64 and Arm.
 
 ### Historical element-tree timings

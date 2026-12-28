@@ -19,7 +19,10 @@ opinclude "visitors/xml_archiver.doh"
 For the two optional fast paths, replace the two visitor lines above with
 `opinclude "features/fast_json.doh"` and `opinclude "features/fast_xml.doh"`.
 Either works alone. Standard and Compact get batched JSON vector and XML tag
-output. Direct also generates typed field access. See the
+output. In all three dialects, the fast JSON vector writer and XML document
+writer format 32-bit `int` and `unsigned int` arrays directly in blocks with
+a shared digit-pair table. Scalar values and floating-point arrays keep their
+existing formatters. Direct also generates typed field access. See the
 [feature guide and measurements](../Test/Collada/FAST_FIELDS.md) for the
 difference between ordinary reflected XML and application-specific schemas.
 
@@ -195,8 +198,7 @@ in JSON and binary and emits no extra XML element. When adding or deleting
 children, update the sequence too, or clear it for declaration order. A stale
 nonempty sequence raises an error.
 
-The
-reader checks required fields, duplicate singletons, unexpected attributes and
+The reader checks required fields, duplicate singletons, unexpected attributes and
 children, numeric syntax and range. Use a fresh object if the old value must
 survive an exception. Names must be valid trusted XML names. The API targets
 local data members and finite numbers. Mixed content, pointer graphs, inherited fields, bitfields and XML namespace

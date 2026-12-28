@@ -6,6 +6,7 @@ code heading
         #error "Include visitors/json_archiver.doh before the numeric vector writer"
     #endif
     #define OPCPP_FAST_JSON_ARRAYS 1
+    opinclude "array_chars.hpp"
 
     namespace opcpp { namespace json { namespace detail {
         template<class T, class Alloc>
@@ -42,6 +43,11 @@ code heading
                             p += 4;
                             continue;
                         }
+                    }
+                    if constexpr (::opcpp::archive_detail::integer32<T>)
+                    {
+                        p = ::opcpp::archive_detail::write_integer32(p, value);
+                        continue;
                     }
                     // Promote character types to the same integer types as the scalar codec.
                     auto result = std::to_chars(p, buf + sizeof(buf), +value);
