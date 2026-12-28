@@ -74,8 +74,52 @@ XML trees in order. It accepts whitespace between tokens and equivalent integer
 and binary32 spellings, including the clip start and end times. Other attributes
 must match exactly. Comments and processing instructions are outside the model.
 
+## Float array writer
+
+The XML document and JSON vector writers now share [binary32 formatting](../../Distribution/opcpp/dialects/features/detail/array_chars.hpp).
+This is a separate before/after run on the same three inputs. Both versions
+include the integer fast path. The baseline at `2a7a0f8` uses `std::to_chars`
+for every float. Measurements are medians in milliseconds over five runs after
+warm-up, MSVC 2022 x64 `/O2`, with both processes on the same logical processor.
+Each timer includes reservation of the output buffer.
+
+| Asset | XML before | XML after | JSON before | JSON after |
+| --- | ---: | ---: | ---: | ---: |
+| Painting | 217.83 | 149.69 | 214.01 | 151.00 |
+| Beakiez animation | 2.176 | 1.896 | 2.257 | 2.064 |
+| Hinged banner | 0.026 | 0.022 | 0.035 | 0.035 |
+
+The painting took 31.3% less time to export as XML and 29.4% less time as
+JSON. Both XML and JSON exports were byte-identical to their respective
+baselines on all three assets.
+JSON, binary and XML round trips all reproduced the same canonical XML.
+The painting's XML and JSON outputs remained 137,740,489 and 137,809,839 bytes.
+In this run, XML import took 300.81 ms, including a median 88.70 ms parsing
+and 207.33 ms binding. JSON import took 253.11 ms. A separate reader fix accepts
+the shortest decimal form of the largest finite float in JSON.
+
+The bundled [simdjson formatter](../../Distribution/opcpp/headers/simdjson/simdjson.cpp)
+accepts a `double`. Widening `0.1f` produces `0.10000000149011612`. In a separate
+test of just the painting's 7,075,446 floats, including a space after each token,
+simdjson took 131 ms versus 163 ms for the standard float formatter, but emitted
+136,837,397 bytes versus 65,205,151. The direct binary32 prototype took 97 ms
+and preserved the text. The shipping implementation uses no private simdjson
+APIs or additional dependencies.
+
+The [exhaustive test](../Suite/Archives/check_float_writer.cpp) checks all
+444,627,694 accelerated inputs, counting both signs, against the platform's
+`std::to_chars` and checks the fallback boundaries. It passed on MSVC and
+GCC under WSL. Run it separately from the normal suite in an x64 developer
+shell from the repository root.
+
+```powershell
+cl /nologo /std:c++17 /EHsc /O2 opcplusplus/Test/Suite/Archives/check_float_writer.cpp
+.\check_float_writer.exe
+```
+
 ## Restored schema measurements
 
+This earlier comparison at `2a7a0f8` predates the float array writer.
 Local medians in milliseconds from five measured runs on Windows x64, MSVC
 2022, C++20, `/O2`. All timed processes in this comparison were restricted to
 the same logical processor. The default runner leaves CPU affinity alone.
@@ -110,7 +154,7 @@ varied substantially between runs on this machine.
 
 The fast XML and JSON features share a [decimal writer](../../Distribution/opcpp/dialects/features/detail/array_chars.hpp)
 for vectors of 32-bit `int` and `unsigned int`. It writes digit pairs into the
-existing block buffers. Floating-point values still use the standard library.
+existing block buffers. Floating-point values used the standard library in this run.
 With the same restored model, the previous painting XML export took
 263.71 ms and JSON took 247.43 ms.
 The measured medians fell by 19.1% and 17.6% respectively.
@@ -186,7 +230,7 @@ See [the whole-painting comparison](FAST_FIELDS.md) for the ordered `-doh` list,
 
 1. **Repeated loads.** Convert interchange data once. Open the mapped cache for selective, read-only access. Use [explicit array ownership](MAPPED.md#edit-one-array) for sparse edits and Direct binary for fully editable loads. Measure cold storage, warm opening, first useful access and full traversal separately.
 2. **First import.** Split the painting's XML time into parsing, DOM traversal, number conversion and allocation. Compare a streaming reader that fills reserved ranges directly with the current TinyXML-2 adapter. Check identical values, invalid inputs and retained metadata before timing. Profile JSON with the same breakdown, including input padding and parser reuse.
-3. **Text output.** Profile floating-point arrays next. Test a faster shortest-round-trip conversion with the same finite-value policy and signed zero handling. Check byte compatibility with existing output and verify the decoded float bits. Include peak temporary storage, generated code size and final copy time when comparing parallel chunks.
+3. **Text output.** Keep the byte-compatibility test for float arrays. Measure parallel formatting of independent arrays only if export still dominates. Include peak temporary storage, code size and deterministic concatenation costs.
 4. **CPU-specific code.** Inspect [compiler vectorization reports](https://llvm.org/docs/Vectorizers.html) and generated code first. Test SIMD only on a measured hot loop such as delimiter scanning or batches of decimal integers. Compare scalar, x86 AVX2 and Arm NEON implementations with a portable fallback. Preserve overflow checks, exact float round trips, malformed input behavior and safe tails. [MSVC inline assembly](https://learn.microsoft.com/en-us/cpp/assembler/inline/inline-assembler?view=msvc-170) is unavailable for x64 and Arm.
 
 ### Historical element-tree timings

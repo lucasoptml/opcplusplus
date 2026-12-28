@@ -40,6 +40,51 @@ int main(int argc, char** argv)
         expected += save_json(v);
     }
     CHECK(save_json(special) == expected + "]");
+    // Ordinary decimals, integral floats, powers of two, fallback values and
+    // both neighbors of each formatting boundary. Force multiple block flushes.
+    {
+        std::vector<float> values{0.f, -0.f, 123.f, -10.f, 1.25f, -0.125f, 99999.99f,
+                                  (std::numeric_limits<float>::max)(), std::numeric_limits<float>::denorm_min()};
+        for (float f : {.0001f, .001f, .01f, .1f, .5f, 1.f, 2.f, 10.f, 1000.f, 100000.f}) {
+            for (float v : {std::nextafter(f, 0.f), f, std::nextafter(f, 2 * f)}) {
+                values.push_back(v);
+                values.push_back(-v);
+            }
+        }
+        for (int i = 0; i < 4096; ++i) values.push_back((i - 2048) / 997.f);
+        std::string text, json;
+        for (float f : values) {
+            if (!text.empty()) { text += ' '; json += ','; }
+            char buf[64];
+            auto r = std::to_chars(buf, buf + sizeof buf, f);
+            CHECK(r.ec == std::errc{});
+            text.append(buf, r.ptr);
+            json.append(buf, r.ptr);
+        }
+        CHECK(save_json(values) == "[" + json + "]");
+        std::vector<float> decoded;
+        CHECK(load_json(save_json(values), decoded) && decoded == values);
+#ifdef OPCPP_VERIFY_TAGS
+        fixture::Document doc;
+        auto& row = doc.row.emplace_back();
+        row.values = values;
+        row.count = static_cast<unsigned int>(values.size());
+        std::string xml_out;
+        opcpp::xml::save_xml(xml_out, "doc", doc);
+        CHECK(xml_out.find(">" + text + "</row>") != std::string::npos);
+        fixture::Document parsed;
+        opcpp::xml::load_xml(xml_out, "doc", parsed);
+        CHECK(parsed.row.size() == 1 && parsed.row[0].values == values);
+        CHECK(std::signbit(parsed.row[0].values[1]));
+        row.values[0] = std::numeric_limits<float>::infinity();
+        bool rejected = false;
+        try { opcpp::xml::save_xml(xml_out, "doc", doc); }
+        catch (const std::runtime_error&) { rejected = true; }
+        CHECK(rejected);
+#endif
+        CHECK(save_json(std::vector<float>{std::numeric_limits<float>::infinity(),
+                                           std::numeric_limits<float>::quiet_NaN()}) == "[null,null]");
+    }
     // Exercise every digit boundary, signed fallback, leading zero pairs, and buffer flushes.
     std::vector<int> keys{(std::numeric_limits<int>::min)(), -1, 0, 1, 9, 10, 99, 100,
                           999, 1000, 9999, 10000, 99999, 100000, 999999, 1000000, 9999999,
@@ -94,6 +139,17 @@ int main(int argc, char** argv)
     CHECK(load_json(R"({"indices":[12],"cache_slot":4,"label":"new"})", copy_mesh));
     CHECK(copy_mesh.indices.size() == 1 && copy_mesh.indices[0] == 12 && copy_mesh.name == "new");
     CHECK(copy_mesh.cache_slot == 33 && copy_mesh.owner() == 42);
+
+    // A shortest decimal for the largest float is just above its exact
+    // value as a double, but still rounds to the finite float.
+    {
+        constexpr float limit = (std::numeric_limits<float>::max)();
+        const std::vector<float> extremes{limit, -limit, std::numeric_limits<float>::denorm_min()};
+        std::vector<float> read;
+        CHECK(load_json(save_json(extremes), read) && read == extremes);
+        CHECK(!load_json(std::string("[3.4028236e38]"), read));
+        CHECK(!load_json(std::string("[-3.4028236e38]"), read));
+    }
 
     int scalar = 0;
     CHECK(load_json("42", scalar) && scalar == 42);

@@ -44,6 +44,14 @@ code heading
                             continue;
                         }
                     }
+                    if constexpr (std::is_same_v<T, float>)
+                    {
+                        if (auto* end = ::opcpp::archive_detail::try_write_float32(p, value))
+                        {
+                            p = end;
+                            continue;
+                        }
+                    }
                     if constexpr (::opcpp::archive_detail::integer32<T>)
                     {
                         p = ::opcpp::archive_detail::write_integer32(p, value);

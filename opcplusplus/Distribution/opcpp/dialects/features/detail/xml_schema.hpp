@@ -306,7 +306,10 @@ template<class T> void emit_text(std::string& out, const T& v, size_t count = Te
                 first = false;
                 if constexpr (::opcpp::archive_detail::integer32<decltype(x)>)
                     p = ::opcpp::archive_detail::write_integer32(p, x);
-                else p = digits(p, buf + sizeof(buf), x);
+                else if constexpr (std::is_same_v<decltype(x), float>) {
+                    auto* end = ::opcpp::archive_detail::try_write_float32(p, x);
+                    p = end ? end : digits(p, buf + sizeof(buf), x);
+                } else p = digits(p, buf + sizeof(buf), x);
             }
             out.append(buf, size_t(p - buf));
         }
