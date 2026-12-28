@@ -51,7 +51,70 @@ Ordinary construction, XML, JSON and sequential binary loading still work.
 Use `load_package` to get editable attached arrays. A non-empty attached vector has
 `v.attached() == true`. Re-saving captures edits to attached and detached arrays.
 
-## Choose how to load a level
+## Lazy read-only image proof of concept
+
+For scenes that use only a few assets at a time, generate a separate data-only
+view. This feature works on the original .oh declarations without the package
+dialect or EASTL. Use the Direct dialect and add one feature.
+
+```cpp
+opinclude "opc++directdialect.doh"
+opinclude "features/readonly.doh"
+```
+
+This generates `opcpp::readonly<Asset>` alongside the ordinary `Asset` type.
+The view has getters for stored fields. It has no source object constructors,
+mutators, game logic or runtime allocation hooks. Opening an image sets up a
+mapping and a small owner. It never constructs an `Asset` or its children.
+
+```cpp
+// After the generated headers
+#include <opcpp/readonly_file.hpp>
+
+// The asset tool writes these bytes to a new .opr file.
+std::vector<unsigned char> bytes;
+opcpp::save_readonly(bytes, asset);
+
+// The engine opens the file and reads only the requested fields.
+auto image = opcpp::map_readonly<Asset>("level.opr");
+const opcpp::readonly<Asset>& level = *image;
+if (!level.children().empty()) {
+    std::span<const float> xyz = level.children()[0].positions();
+    draw(xyz);
+}
+```
+
+Use `open_readonly<Asset>(std::move(bytes))` for resident bytes. Keep the
+owning image alive and its file immutable while using any borrowed result.
+Strings are `std::string_view`, numeric arrays are `std::span<const T>`, and
+nested records and object arrays are lightweight accessors. Optionals wrap
+the corresponding result type. Scalars are returned by value. Check array
+bounds before indexing, especially for numeric spans.
+
+The experimental OPR1 format stores field slots, child directories and strings
+in the metadata region and groups bulk numeric data at the end. Offset and
+length checks happen as fields are visited. A mismatched local record tag or
+invalid offset throws. Opening the root does not validate the whole tree.
+An optional second argument such as `require_sha256(expected)` verifies all
+bytes up front and touches the entire file. See the trust requirements below.
+
+Use same-schema, same-ABI value trees. This prototype covers reflected
+structures, strings, vectors, optionals and scalars up to eight bytes.
+Native, transient and static fields are omitted. Inheritance, pointers,
+bitfields, polymorphic graphs and schema migration are outside this experiment.
+For editable instances use the OPK format described below. OPR1 has no thaw
+operation. It is also separate from the old handwritten COLLADA tree cache.
+
+To try the shipped example in a Windows developer prompt, run these commands
+from the SDK's `example` directory with a fresh output filename.
+
+```bat
+..\bin\opcplusplus.exe -d ..\dialects -doh Readonly.doh -oh Example.oh -gd Generated -globmode -force
+cl /std:c++20 /EHsc /bigobj /utf-8 /I. /IGenerated /I..\headers readonly.cpp
+readonly.exe example.opr
+```
+
+## Choose how to load an editable package
 
 The same package bytes support three operations. No additional modifiers are needed.
 

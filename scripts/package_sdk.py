@@ -25,7 +25,7 @@ def stage(output, compiler):
     copy2(ROOT / "opcplusplus/Documentation/Packages.md", output / "README.md")
     example = output / "example"
     example.mkdir()
-    for name in ("Example.oh", "Project.doh", "main.cpp"):
+    for name in ("Example.oh", "Project.doh", "main.cpp", "Readonly.doh", "readonly.cpp"):
         copy2(ROOT / "opcplusplus/Test/Package" / name, example)
     for name, include in (("EASTL", "include"), ("EABase", "include/Common")):
         source = EA / name
