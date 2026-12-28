@@ -16,6 +16,7 @@
 #include "Generated.oohindex"
 #define OPCPP_TINYXML2_SOURCE
 #include "Generated.ocppindex"
+#include "mapped_checks.hpp"
 
 namespace {
 using Clock = std::chrono::steady_clock;
@@ -101,14 +102,110 @@ void benchmark(const std::filesystem::path& path, int runs) {
         std::cout << " verified=yes" << std::endl;
     }
 }
+
+// Time opening a warm mapping separately from faulting in the bulk payload.
+// Full byte-for-byte verification follows both timers.
+void mapped_benchmark(const std::filesystem::path& path, int runs, std::filesystem::path cache) {
+    namespace dc = dae_cache;
+    using namespace opcpp::visitors;
+    dc::check_failures();
+    Element root;
+    import_dae(read_file(path), root);
+    auto direct_path = cache;
+    direct_path += ".direct";
+    uint64_t expected = 0;
+    uint64_t sample_node = 0;
+    size_t max_count = 0;
+    std::vector<const Element*> order{&root};
+    for (size_t i = 0; i < order.size(); ++i) {
+        const auto& e = *order[i];
+        for (const auto& child : e.children) order.push_back(&child);
+        for (auto f : e.floats) expected += std::bit_cast<uint32_t>(f);
+        for (auto n : e.indices) expected += uint32_t(n);
+        if (e.indices.size() > max_count) {
+            sample_node = i;
+            max_count = e.indices.size();
+        }
+    }
+    {
+        binary_buffer_writer buffer;
+        binary_save_archiver<binary_buffer_writer> saver(buffer);
+        saver.save(root);
+        dc::write_new(direct_path, std::as_bytes(buffer.as_span()));
+    }
+    for (int run = 0; run < runs; ++run) {
+        size_t bytes;
+        double encode;
+        {
+            const auto start = Clock::now();
+            auto image = dc::encode(root);
+            encode = ms(start, Clock::now());
+            bytes = image.size;
+            if (!run) {
+                const double write = timed([&]{ dc::write_new(cache, image.bytes()); });
+                std::cout << "initial_write_ms=" << write << " nodes=" << order.size()
+                          << " sample_node=" << sample_node << " sample_indices=" << max_count << '\n';
+            }
+        }
+        auto decode = [](auto& copy, auto blob) {
+            binary_buffer_reader buffer(blob.data(), blob.size());
+            binary_load_archiver<binary_buffer_reader> loader(buffer);
+            if (!loader.load(copy) || !loader.ok() || !buffer.ok() || buffer.remaining())
+                throw std::runtime_error("Direct file decode failed");
+        };
+        double direct, direct_mapped;
+        {
+            Element copy;
+            direct = timed([&]{
+                auto blob = read_file(direct_path);
+                decode(copy, std::string_view(blob));
+            });
+            verify(root, copy, "Direct file");
+        }
+        {
+            Element copy;
+            direct_mapped = timed([&]{
+                dc::Mapping file(direct_path);
+                decode(copy, file.bytes());
+            });
+            verify(root, copy, "Direct mapped input");
+        }
+        const auto begin = Clock::now();
+        dc::Archive archive(cache);
+        const auto& view = archive.get();
+        const auto opened = Clock::now();
+        if (max_count) {
+            const auto indices = view.indices(view.node(sample_node).indices);
+            dc::require(indices.size() == max_count && indices[max_count - 1] == order[sample_node]->indices.back());
+        }
+        const auto sampled = Clock::now();
+        uint64_t sum = 0;
+        const double scan = timed([&]{
+            for (size_t k = 0; k < view.size(); ++k) {
+                auto n = view.node(k);
+                auto floats = view.floats(n.floats);
+                auto indices = view.indices(n.indices);
+                floats.for_each([&](float f){ sum += std::bit_cast<uint32_t>(f); });
+                indices.for_each([&](int i){ sum += uint32_t(i); });
+            }
+        });
+        dc::require(sum == expected);
+        dc::compare(view, 0, root);
+        std::cout << std::fixed << std::setprecision(4) << "run=" << run + 1 << " mapped_bytes=" << bytes
+                  << " mapped_out_ms=" << encode << " direct_file_ms=" << direct
+                  << " direct_mapped_ms=" << direct_mapped << " open_ms=" << ms(begin, opened) << " open_sample_ms=" << ms(begin, sampled)
+                  << " scan_ms=" << scan << " open_scan_ms=" << ms(begin, sampled) + scan << " verified=yes" << std::endl;
+    }
+}
 }
 
 int main(int argc, char** argv) {
     try {
-        if (argc < 2 || argc > 3) throw std::runtime_error("usage: archives ASSET.dae [runs]");
-        int runs = argc == 3 ? std::stoi(argv[2]) : 5;
+        if (argc < 2 || argc > 4) throw std::runtime_error("usage: archives ASSET.dae [runs [NEW.opdae]]");
+        int runs = argc >= 3 ? std::stoi(argv[2]) : 5;
         if (runs < 1 || runs > 100) throw std::runtime_error("runs must be 1 through 100");
-        benchmark(argv[1], runs);
+        if (argc == 4) mapped_benchmark(argv[1], runs, argv[3]);
+        else benchmark(argv[1], runs);
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';
         return 1;
