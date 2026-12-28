@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <string_view>
 #include <type_traits>
+#include <unordered_map>
 #include <vector>
 
 namespace opcpp { namespace xml {
@@ -15,7 +16,7 @@ enum class number_mode { fast, standard };
 namespace detail {
 using Element = ::tinyxml2::XMLElement;
 using Text = std::string_view;
-enum class role { attr, child, body, list };
+enum class role { attr, child, body, list, order };
 template<class T> struct schema;
 template<class Tag> struct binding { static constexpr role kind = role::child; };
 template<class Tag> struct alias { static constexpr const char* name = nullptr; };
@@ -114,7 +115,7 @@ template<class T> void parse_text(Text src, T& out, size_t count, const char* na
         out.assign(src);
     } else if constexpr (is_vector<T>::value) {
         using N = typename T::value_type;
-        static_assert(std::is_arithmetic_v<N> && !std::is_same_v<N, bool>, "XML lists need numeric elements");
+        static_assert(scalar<N> && !std::is_same_v<N, bool>, "XML lists need numbers or string tokens");
         out.clear();
         if (count != Text::npos && count > src.size()) invalid(name, "has an impossible count");
         // Reserve known sizes directly. Estimate uncounted lists from their first
@@ -133,7 +134,11 @@ template<class T> void parse_text(Text src, T& out, size_t count, const char* na
             auto parse = [&](auto fast) {
                 while (p != end) {
                     if (space(*p)) { ++p; continue; }
-                    if constexpr (decltype(fast)::value) out.push_back(list_number<N>(p, end, name));
+                    if constexpr (std::is_same_v<N, std::string>) {
+                        const char* token = p;
+                        while (p != end && !space(*p)) ++p;
+                        out.emplace_back(token, size_t(p - token));
+                    } else if constexpr (decltype(fast)::value) out.push_back(list_number<N>(p, end, name));
                     else out.push_back(number<N>(p, end, name));
                 }
             };
@@ -162,11 +167,18 @@ struct reader {
     const Element& node;
     number_mode mode;
     size_t attrs = 0, children = 0;
-    bool body = false;
+    bool body = false, ordered = false;
     bool attributes = true;
 
     template<role R, class T> void field(const char* name, T& v, size_t expected) {
-        if constexpr (is_optional<T>::value) {
+        if constexpr (R == role::order) {
+            static_assert(std::is_same_v<T, std::vector<std::string>>, "xml_order needs a vector of strings");
+            if (ordered) invalid(name, "duplicates the order binding");
+            ordered = true;
+            v.clear();
+            for (auto* c = node.FirstChildElement(); c; c = c->NextSiblingElement())
+                v.emplace_back(c->Name());
+        } else if constexpr (is_optional<T>::value) {
             static_assert(R != role::body, "XML body uses its containing element for presence");
             const bool present = R == role::attr ? node.Attribute(name) != nullptr :
                                                    node.FirstChildElement(name) != nullptr;
@@ -272,19 +284,30 @@ template<class T> void emit_text(std::string& out, const T& v, size_t count = Te
     else if constexpr (std::is_same_v<T,bool>) out += v ? "true" : "false";
     else if constexpr (is_vector<T>::value) {
         check_size(count, v.size(), "list");
-        char buf[8192];
-        char* p = buf;
-        bool first = true;
-        for (auto x : v) {
-            if (p > buf + sizeof(buf) - 64) {
-                out.append(buf, size_t(p - buf));
-                p = buf;
+        if constexpr (std::is_same_v<typename T::value_type, std::string>) {
+            bool first = true;
+            for (const auto& token : v) {
+                if (token.empty() || token.find_first_of(" \t\r\n") != std::string::npos)
+                    invalid("list", "needs nonempty tokens without whitespace");
+                if (!first) out += ' ';
+                first = false;
+                escape(out, token);
             }
-            if (!first) *p++ = ' ';
-            first = false;
-            p = digits(p, buf + sizeof(buf), x);
+        } else {
+            char buf[8192];
+            char* p = buf;
+            bool first = true;
+            for (auto x : v) {
+                if (p > buf + sizeof(buf) - 64) {
+                    out.append(buf, size_t(p - buf));
+                    p = buf;
+                }
+                if (!first) *p++ = ' ';
+                first = false;
+                p = digits(p, buf + sizeof(buf), x);
+            }
+            out.append(buf, size_t(p - buf));
         }
-        out.append(buf, size_t(p - buf));
     } else {
         char buf[64];
         out.append(buf, size_t(digits(buf, buf + sizeof(buf), v) - buf));
@@ -295,6 +318,11 @@ template<class T> void encode(std::string& out, const char* name, const T& v);
 
 template<bool Attributes> struct writer {
     std::string& out;
+    const std::vector<std::string>* order = nullptr;
+    size_t children = 0;
+    Text selected;
+    size_t occurrence = 0;
+    bool emitted = false;
 
     template<role R, class T> void field(const char* name, const T& v, size_t expected) {
         if constexpr (is_optional<T>::value) {
@@ -305,18 +333,48 @@ template<bool Attributes> struct writer {
             out += '"';
         } else if constexpr (R == role::body) {
             emit_text(out, v, expected);
+        } else if constexpr (R == role::child && is_vector<T>::value) {
+            if (selected.empty()) {
+                for (const auto& item : v) encode(out, name, item);
+            } else {
+                if (occurrence >= v.size()) invalid(name, "order exceeds child count");
+                encode(out, name, v[occurrence]);
+            }
+        } else if (occurrence) {
+            invalid(name, "order repeats a singleton");
         } else if constexpr (R == role::list) {
             out += '<'; out += name; out += '>';
             emit_text(out, v, expected);
             out += "</"; out += name; out += '>';
-        } else if constexpr (is_vector<T>::value) {
-            for (const auto& item : v) encode(out, name, item);
         } else encode(out, name, v);
     }
     template<class Tag, role R, class O, class T>
     void member(const O& obj, const char* name, const T& v) {
-        if constexpr ((R == role::attr) == Attributes)
-            field<R>(alias<Tag>::name ? alias<Tag>::name : name, v, length<Tag>::get(obj));
+        const char* key = alias<Tag>::name ? alias<Tag>::name : name;
+        if constexpr (R == role::order) {
+            if constexpr (Attributes) {
+                if (order) invalid(name, "duplicates the order binding");
+                order = &v;
+            }
+        } else if constexpr (Attributes) {
+            if constexpr (R == role::attr) field<R>(key, v, length<Tag>::get(obj));
+            else if constexpr (R == role::child && is_vector<T>::value) children += v.size();
+            else if constexpr (is_optional<T>::value) {
+                if constexpr (R == role::child && is_vector<typename T::value_type>::value)
+                    children += v ? v->size() : 0;
+                else children += v.has_value();
+            }
+            else if constexpr (R != role::body) ++children;
+        } else if constexpr (R != role::attr) {
+            if (!selected.empty()) {
+                if (selected != key) return;
+                if (emitted) invalid(key, "has ambiguous ordered bindings");
+                if constexpr (is_optional<T>::value)
+                    if (!v) invalid(key, "is absent from the ordered document");
+                emitted = true;
+            }
+            field<R>(key, v, length<Tag>::get(obj));
+        }
     }
 };
 
@@ -330,7 +388,18 @@ template<class T> void encode(std::string& out, const char* name, const T& v) {
         schema<T>::visit(v, attributes);
         out += '>';
         writer<false> elements{out};
-        schema<T>::visit(v, elements);
+        if (attributes.order && !attributes.order->empty()) {
+            check_size(attributes.children, attributes.order->size(), name);
+            std::unordered_map<Text, size_t> next;
+            for (const auto& key : *attributes.order) {
+                if (key.empty()) invalid(name, "has an empty ordered child name");
+                elements.selected = key;
+                elements.occurrence = next[key]++;
+                elements.emitted = false;
+                schema<T>::visit(v, elements);
+                if (!elements.emitted) invalid(name, "has an unknown ordered child name");
+            }
+        } else schema<T>::visit(v, elements);
     }
     out += "</"; out += name; out += '>';
 }

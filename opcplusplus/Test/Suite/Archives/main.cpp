@@ -211,6 +211,30 @@ int main(int argc, char** argv)
             CHECK(rejected);
         }
 
+        fixture::Ordered mixed;
+        const std::string content = "<item key=\"id\"><key>1</key><labels>a&amp;b c</labels><key>2</key></item>";
+        load_xml(content, "item", mixed);
+        CHECK(mixed.key == "id" && mixed.values.size() == 2 && mixed.labels.at(0) == "a&b");
+        CHECK(mixed.sequence.size() == 3 && mixed.sequence[1] == "labels");
+        save_xml(saved, "item", mixed);
+        CHECK(saved.find(content) != std::string::npos);
+        auto rejects_order = [&] {
+            try { save_xml(saved, "item", mixed); }
+            catch (const std::runtime_error&) { return true; }
+            return false;
+        };
+        mixed.sequence.back() = "labels";
+        CHECK(rejects_order());
+        mixed.sequence.back() = "unknown";
+        CHECK(rejects_order());
+        mixed.sequence.pop_back();
+        CHECK(rejects_order());
+        mixed.sequence.clear();
+        save_xml(saved, "item", mixed);
+        CHECK(saved.find("<key>1</key><key>2</key>") != std::string::npos);
+        mixed.labels[0] = "two words";
+        CHECK(rejects_order());
+
         std::string numbers;
         for (int i = 0; i < 2000; ++i)
             numbers += std::to_string(i * 19 - 123) + "." + std::to_string(i * 71) + " ";

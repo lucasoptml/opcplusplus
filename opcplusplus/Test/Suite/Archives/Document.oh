@@ -18,6 +18,13 @@ public:
     transient int scratch = 4;
 };
 
+opstruct Ordered {
+    xml_attribute std::string key;
+    xml_name("key") std::vector<int> values;
+    xml_order std::vector<std::string> sequence;
+    xml_list std::vector<std::string> labels;
+};
+
 opstruct Other {
     opstruct Row { int value = 0; };
     std::vector<Row> rows;
