@@ -12,11 +12,30 @@ public:
     xml_attribute std::string xmlns;
     xml_attribute std::string version;
 
+    // Libraries can occur in different orders. Transform order also affects the pose.
+    xml_order std::vector<std::string> child_order;
+
     opstruct Asset
     {
+        opstruct Contributor
+        {
+            std::optional<std::string> author;
+            std::optional<std::string> authoring_tool;
+            std::optional<std::string> comments;
+            std::optional<std::string> copyright;
+            std::optional<std::string> source_data;
+        };
+        std::vector<Contributor> contributor;
         std::string created;
         std::string modified;
         std::optional<std::string> revision;
+        std::optional<std::string> title;
+        opstruct Unit
+        {
+            xml_attribute std::optional<std::string> name;
+            xml_attribute std::optional<std::string> meter;
+        };
+        std::optional<Unit> unit;
         std::optional<std::string> up_axis;
     };
     Asset asset;
@@ -27,6 +46,10 @@ public:
         {
             xml_attribute std::string id;
             xml_attribute std::optional<std::string> name;
+            xml_attribute std::optional<std::string> format;
+            xml_attribute std::optional<unsigned int> width;
+            xml_attribute std::optional<unsigned int> height;
+            xml_attribute std::optional<unsigned int> depth;
             std::string init_from;
         };
         std::vector<Image> image;
@@ -38,6 +61,7 @@ public:
         opstruct Effect
         {
             xml_attribute std::string id;
+            xml_attribute std::optional<std::string> name;
             opstruct Profile_COMMON
             {
                 opstruct Newparam
@@ -57,27 +81,48 @@ public:
                 opstruct Technique
                 {
                     xml_attribute std::string sid;
-                    opstruct Phong
+                    opstruct Shading
                     {
-                        opstruct Color { xml_list std::vector<float> color; };
-                        Color emission;
-                        Color ambient;
-                        opstruct Diffuse
+                        opstruct Color
                         {
-                            opstruct Texture
-                            {
-                                xml_attribute std::string texture;
-                                xml_attribute std::string texcoord;
-                            };
-                            Texture texture;
+                            xml_attribute std::optional<std::string> sid;
+                            std::vector<float> xml_text;
                         };
-                        Diffuse diffuse;
-                        Color specular;
-                        opstruct Number { opreflect("float") float value = 0; };
-                        Number shininess;
-                        Number reflectivity;
+                        opstruct Texture
+                        {
+                            xml_attribute std::string texture;
+                            xml_attribute std::string texcoord;
+                        };
+                        opstruct Paint
+                        {
+                            xml_attribute std::optional<std::string> opaque;
+                            std::optional<Color> color;
+                            std::optional<Texture> texture;
+                        };
+                        opstruct Number
+                        {
+                            opstruct Value
+                            {
+                                xml_attribute std::optional<std::string> sid;
+                                float xml_text = 0;
+                            };
+                            xml_name("float") Value value;
+                        };
+                        std::optional<Paint> emission;
+                        std::optional<Paint> ambient;
+                        std::optional<Paint> diffuse;
+                        std::optional<Paint> specular;
+                        std::optional<Number> shininess;
+                        std::optional<Paint> reflective;
+                        std::optional<Number> reflectivity;
+                        std::optional<Paint> transparent;
+                        std::optional<Number> transparency;
+                        std::optional<Number> index_of_refraction;
                     };
-                    Phong phong;
+                    std::optional<Shading> phong;
+                    std::optional<Shading> blinn;
+                    std::optional<Shading> lambert;
+                    std::optional<Shading> constant;
                 };
                 Technique technique;
             };
@@ -92,6 +137,7 @@ public:
         opstruct Material
         {
             xml_attribute std::string id;
+            xml_attribute std::optional<std::string> name;
             opstruct Instance_effect { xml_attribute std::string url; };
             Instance_effect instance_effect;
         };
@@ -111,9 +157,9 @@ public:
                 {
                     opstruct Perspective
                     {
-                        float xfov = 0;
-                        float yfov = 0;
-                        float aspect_ratio = 0;
+                        std::optional<float> xfov;
+                        std::optional<float> yfov;
+                        std::optional<float> aspect_ratio;
                         float znear = 0;
                         float zfar = 0;
                     };
@@ -127,6 +173,88 @@ public:
     };
     std::optional<Library_cameras> library_cameras;
 
+    opstruct Library_lights
+    {
+        opstruct Light
+        {
+            xml_attribute std::string id;
+            xml_attribute std::optional<std::string> name;
+            opstruct Technique_common
+            {
+                opstruct Lighting
+                {
+                    xml_list std::vector<float> color;
+                    std::optional<float> constant_attenuation;
+                    std::optional<float> linear_attenuation;
+                    std::optional<float> quadratic_attenuation;
+                    std::optional<float> falloff_angle;
+                    std::optional<float> falloff_exponent;
+                };
+                std::optional<Lighting> directional;
+                std::optional<Lighting> ambient;
+                std::optional<Lighting> point;
+                std::optional<Lighting> spot;
+            };
+            Technique_common technique_common;
+        };
+        std::vector<Light> light;
+    };
+    std::optional<Library_lights> library_lights;
+
+    // Shared by mesh attributes, skinning data and animation curves.
+    opstruct Source
+    {
+        xml_attribute std::string id;
+        opstruct Float_array
+        {
+            xml_attribute std::string id;
+            xml_attribute unsigned int count = 0;
+            xml_body xml_count(count) std::vector<float> data;
+        };
+        std::optional<Float_array> float_array;
+
+        opstruct Tokens
+        {
+            xml_attribute std::string id;
+            xml_attribute unsigned int count = 0;
+            xml_body xml_count(count) std::vector<std::string> data;
+        };
+        std::optional<Tokens> IDREF_array;
+        std::optional<Tokens> Name_array;
+
+        opstruct Technique_common
+        {
+            opstruct Accessor
+            {
+                xml_attribute std::string source;
+                xml_attribute unsigned int count = 0;
+                xml_attribute std::optional<unsigned int> offset;
+                xml_attribute std::optional<unsigned int> stride;
+                opstruct Param
+                {
+                    xml_attribute std::optional<std::string> name;
+                    xml_attribute std::string type;
+                };
+                std::vector<Param> param;
+            };
+            Accessor accessor;
+        };
+        Technique_common technique_common;
+    };
+
+    opstruct Input
+    {
+        xml_attribute std::string semantic;
+        xml_attribute std::string source;
+    };
+    opstruct Indexed_input
+    {
+        xml_attribute std::string semantic;
+        xml_attribute std::string source;
+        xml_attribute unsigned int offset = 0;
+        xml_attribute std::optional<unsigned int> set;
+    };
+
     opstruct Library_geometries
     {
         opstruct Geometry
@@ -136,61 +264,21 @@ public:
 
             opstruct Mesh
             {
-                opstruct Source
-                {
-                    xml_attribute std::string id;
-                    opstruct Float_array
-                    {
-                        xml_attribute std::string id;
-                        xml_attribute unsigned int count = 0;
-                        xml_body xml_count(count) std::vector<float> data;
-                    };
-                    std::optional<Float_array> float_array;
-
-                    opstruct Technique_common
-                    {
-                        opstruct Accessor
-                        {
-                            xml_attribute std::string source;
-                            xml_attribute unsigned int count = 0;
-                            xml_attribute std::optional<unsigned int> stride;
-                            opstruct Param
-                            {
-                                xml_attribute std::optional<std::string> name;
-                                xml_attribute std::string type;
-                            };
-                            std::vector<Param> param;
-                        };
-                        Accessor accessor;
-                    };
-                    Technique_common technique_common;
-                };
+                xml_order std::vector<std::string> child_order;
                 std::vector<Source> source;
 
                 opstruct Vertices
                 {
                     xml_attribute std::string id;
-                    opstruct Input
-                    {
-                        xml_attribute std::string semantic;
-                        xml_attribute std::string source;
-                    };
                     std::vector<Input> input;
                 };
                 Vertices vertices;
 
-                opstruct Input
-                {
-                    xml_attribute std::string semantic;
-                    xml_attribute std::string source;
-                    xml_attribute unsigned int offset = 0;
-                    xml_attribute std::optional<unsigned int> set;
-                };
                 opstruct Polylist
                 {
                     xml_attribute unsigned int count = 0;
                     xml_attribute std::optional<std::string> material;
-                    std::vector<Input> input;
+                    std::vector<Indexed_input> input;
                     xml_list xml_count(count) std::vector<int> vcount;
                     xml_list std::vector<int> p;
                 };
@@ -200,7 +288,7 @@ public:
                 {
                     xml_attribute unsigned int count = 0;
                     xml_attribute std::optional<std::string> material;
-                    std::vector<Input> input;
+                    std::vector<Indexed_input> input;
                     xml_list std::vector<int> p;
                 };
                 std::vector<Triangles> triangles;
@@ -209,7 +297,76 @@ public:
         };
         std::vector<Geometry> geometry;
     };
-    Library_geometries library_geometries;
+    std::optional<Library_geometries> library_geometries;
+
+    opstruct Library_controllers
+    {
+        opstruct Controller
+        {
+            xml_attribute std::string id;
+            xml_attribute std::optional<std::string> name;
+            opstruct Skin
+            {
+                xml_attribute std::string source;
+                xml_list std::optional<std::vector<float>> bind_shape_matrix;
+                // The skin URI and its children are both named "source" in XML.
+                xml_name("source") std::vector<Source> source_elements;
+                opstruct Joints { std::vector<Input> input; };
+                Joints joints;
+                opstruct Vertex_weights
+                {
+                    xml_attribute unsigned int count = 0;
+                    std::vector<Indexed_input> input;
+                    xml_list xml_count(count) std::vector<int> vcount;
+                    xml_list std::vector<int> v;
+                };
+                Vertex_weights vertex_weights;
+            };
+            Skin skin;
+        };
+        std::vector<Controller> controller;
+    };
+    std::optional<Library_controllers> library_controllers;
+
+    opstruct Library_animations
+    {
+        opstruct Animation
+        {
+            xml_attribute std::optional<std::string> id;
+            xml_attribute std::optional<std::string> name;
+            std::vector<Source> source;
+            opstruct Sampler
+            {
+                xml_attribute std::string id;
+                std::vector<Input> input;
+            };
+            std::vector<Sampler> sampler;
+            opstruct Channel
+            {
+                xml_attribute std::string source;
+                xml_attribute std::string target;
+            };
+            std::vector<Channel> channel;
+            std::vector<Animation> animation;
+        };
+        std::vector<Animation> animation;
+    };
+    std::optional<Library_animations> library_animations;
+
+    opstruct Library_animation_clips
+    {
+        opstruct Animation_clip
+        {
+            xml_attribute std::string id;
+            xml_attribute std::optional<std::string> name;
+            xml_attribute std::optional<float> start;
+            xml_attribute std::optional<float> end;
+            opstruct Instance_animation { xml_attribute std::string url; };
+            std::vector<Instance_animation> instance_animation;
+        };
+        std::vector<Animation_clip> animation_clip;
+    };
+    std::optional<Library_animation_clips> library_animation_clips;
 
     opstruct Library_visual_scenes
     {
@@ -220,57 +377,66 @@ public:
 
             opstruct Node
             {
-                xml_attribute std::string id;
+                xml_attribute std::optional<std::string> id;
+                xml_attribute std::optional<std::string> sid;
+                xml_attribute std::optional<std::string> type;
                 xml_attribute std::optional<std::string> name;
-                opstruct Translate
+                xml_order std::vector<std::string> child_order;
+                opstruct Transform
                 {
                     xml_attribute std::optional<std::string> sid;
                     std::vector<float> xml_text;
                 };
-                std::optional<Translate> translate;
+                std::vector<Transform> translate;
+                std::vector<Transform> rotate;
+                std::vector<Transform> scale;
+                std::vector<Transform> matrix;
+                std::vector<Transform> lookat;
+                std::vector<Transform> skew;
 
-                opstruct Rotate
+                opstruct Bind_material
                 {
-                    xml_attribute std::optional<std::string> sid;
-                    std::vector<float> xml_text;
+                    opstruct Technique_common
+                    {
+                        opstruct Instance_material
+                        {
+                            xml_attribute std::string symbol;
+                            xml_attribute std::string target;
+                            opstruct Bind
+                            {
+                                xml_attribute std::string semantic;
+                                xml_attribute std::string target;
+                            };
+                            std::vector<Bind> bind;
+                            opstruct Bind_vertex_input
+                            {
+                                xml_attribute std::string semantic;
+                                xml_attribute std::string input_semantic;
+                                xml_attribute std::optional<unsigned int> input_set;
+                            };
+                            std::vector<Bind_vertex_input> bind_vertex_input;
+                        };
+                        std::vector<Instance_material> instance_material;
+                    };
+                    Technique_common technique_common;
                 };
-                std::vector<Rotate> rotate;
-                opstruct Scale
-                {
-                    xml_attribute std::optional<std::string> sid;
-                    std::vector<float> xml_text;
-                };
-                std::optional<Scale> scale;
 
                 opstruct Instance_geometry
                 {
                     xml_attribute std::string url;
-                    opstruct Bind_material
-                    {
-                        opstruct Technique_common
-                        {
-                            opstruct Instance_material
-                            {
-                                xml_attribute std::string symbol;
-                                xml_attribute std::string target;
-                                opstruct Bind_vertex_input
-                                {
-                                    xml_attribute std::string semantic;
-                                    xml_attribute std::string input_semantic;
-                                    xml_attribute unsigned int input_set = 0;
-                                };
-                                std::vector<Bind_vertex_input> bind_vertex_input;
-                            };
-                            std::vector<Instance_material> instance_material;
-                        };
-                        Technique_common technique_common;
-                    };
                     std::optional<Bind_material> bind_material;
                 };
                 std::vector<Instance_geometry> instance_geometry;
                 opstruct Instance_camera { xml_attribute std::string url; };
                 std::vector<Instance_camera> instance_camera;
-                opstruct Instance_controller { xml_attribute std::string url; };
+                opstruct Instance_light { xml_attribute std::string url; };
+                std::vector<Instance_light> instance_light;
+                opstruct Instance_controller
+                {
+                    xml_attribute std::string url;
+                    std::vector<std::string> skeleton;
+                    std::optional<Bind_material> bind_material;
+                };
                 std::vector<Instance_controller> instance_controller;
                 std::vector<Node> node;
             };
@@ -278,12 +444,12 @@ public:
         };
         std::vector<Visual_scene> visual_scene;
     };
-    Library_visual_scenes library_visual_scenes;
+    std::optional<Library_visual_scenes> library_visual_scenes;
 
     opstruct Scene
     {
         opstruct Instance_visual_scene { xml_attribute std::string url; };
         Instance_visual_scene instance_visual_scene;
     };
-    Scene scene;
+    std::optional<Scene> scene;
 };

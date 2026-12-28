@@ -14,7 +14,13 @@ def tokens(text):
 def events(path):
     for event, node in ET.iterparse(path, events=("start", "end")):
         if event == "start":
-            yield event, node.tag, node.attrib, ""
+            attrs = dict(node.attrib)
+            if node.tag == "{http://www.collada.org/2005/11/COLLADASchema}animation_clip":
+                # Only these two attributes are binary32. Keep IDs and URIs exact.
+                for key in ("start", "end"):
+                    if key in attrs:
+                        attrs[key] = struct.pack("<f", float(attrs[key]))
+            yield event, node.tag, attrs, ""
         else:
             yield event, node.tag, {}, node.text or ""
             if node.tail and node.tail.strip():
