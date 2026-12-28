@@ -21,8 +21,14 @@ For the two optional fast paths, replace the two visitor lines above with
 Either works alone. Standard and Compact get batched JSON vector and XML tag
 output. In all three dialects, the fast JSON vector writer and XML document
 writer format 32-bit `int` and `unsigned int` arrays directly in blocks with
-a shared digit-pair table. Scalar values and floating-point arrays keep their
-existing formatters. Direct also generates typed field access. See the
+a shared digit-pair table. The same layers accelerate `std::vector<float>`
+on IEEE-754 binary32 platforms. For magnitudes in `[0.001f, 100000.f)` the writer
+uses exact integer arithmetic to select the shortest fixed-point decimal.
+Powers of two, values outside that range, scalar fields and doubles keep the
+existing conversion. JSON still emits `null` for nonfinite numbers, and the
+XML document writer rejects them. See the [float tests and measurements](../Test/Collada/README.md#float-array-writer).
+
+Direct also generates typed field access. See the
 [feature guide and measurements](../Test/Collada/FAST_FIELDS.md) for the
 difference between ordinary reflected XML and application-specific schemas.
 
@@ -92,7 +98,10 @@ does not fully validate the contents of skipped values.
 - Use an owning string when loading. `std::string_view` is write-only.
   Custom selectors exposing string, wide string or vector accessors can reuse
   their payload's codec. Unsupported types write `null` and fail to load.
-  Non-finite floating-point values also write `null`.
+  Non-finite floating-point values also write `null`. The float reader accepts
+  decimal spellings that round to the largest finite `float`, including
+  `3.4028235e38` and its negative. Larger magnitudes at or beyond the overflow
+  midpoint fail to load.
 
 For a `SoA opstruct Particle`, the default `save_json(particles)` writes
 `Particle::SoA` as columns such as `{"x":[1,2],"y":[3,4]}`.
