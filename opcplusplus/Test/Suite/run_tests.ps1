@@ -1309,7 +1309,8 @@ int main()
                     [IO.File]::WriteAllText((Join-Path $archiveDir "Project.doh"), $dialect + "`n")
                     $roots = "Project.doh"
                 }
-                $log = & $ExePath -d $DialectDir -doh $roots -oh Example.oh -force -globmode -gd $generated 2>&1
+                $models = if ($variant.StartsWith("fast-")) { "Example.oh,Document.oh" } else { "Example.oh" }
+                $log = & $ExePath -d $DialectDir -doh $roots -oh $models -force -globmode -gd $generated 2>&1
                 Assert-True ($LASTEXITCODE -eq 0) "Archive generation failed for $variant`n$($log -join "`n")"
                 if ($CppCompiler) {
                     Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "main.cpp" `

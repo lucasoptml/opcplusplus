@@ -132,6 +132,72 @@ The original visitor is archived in
 [`xml_archiver_legacy_tinyxml.doh`](../Distribution/opcpp/dialects/visitors/xml_archiver_legacy_tinyxml.doh).
 Select only one XML visitor per project.
 
+## Bind an XML document to a reflected type
+
+Include `features/fast_xml.doh` after Standard, Compact or Direct. The C++17
+document API uses the same TinyXML-2 setup as the XML archive visitor. It lets a
+schema describe which fields are attributes, which are children and which
+contain text. The existing `xml_save_archiver` and `xml_load_archiver` retain
+their archive format.
+
+```cpp
+opstruct Channel {
+    xml_attribute std::string name;
+    xml_attribute unsigned int count = 0;
+    xml_body xml_count(count) std::vector<float> samples;
+};
+
+opstruct Measurement {
+    xml_attribute opreflect("id") std::string identifier;
+    std::vector<Channel> channel;
+    xml_list std::vector<int> offsets;
+    std::optional<std::string> description;
+};
+```
+
+```xml
+<measurement id="m1">
+  <channel name="x" count="3">1 2.5 -0.25</channel>
+  <offsets>0 1 4</offsets>
+</measurement>
+```
+
+```cpp
+Measurement value;
+opcpp::xml::load_xml(input, "measurement", value);
+std::string output;
+opcpp::xml::save_xml(output, "measurement", value);
+```
+
+| Declaration | XML representation |
+| --- | --- |
+| Plain scalar, string or nested reflected member | One named child |
+| `std::vector<T>` | Repeated same-name children, in vector order |
+| `std::optional<T>` | Missing attribute or child resets the optional |
+| `xml_attribute` | Scalar or string attribute |
+| `xml_body` or the original member name `xml_text` | The containing element's own text, including numeric vectors |
+| `xml_list` | A single named child containing whitespace-separated numbers |
+| `xml_count(n)` | Validate the vector length against an integer attribute on the same object on both load and save |
+| `opreflect("wireName")` | Use a different XML field name |
+| `native`, `transient`, static fields | Omitted |
+
+Declare distinct names, at most one body and no child fields alongside a body.
+Attributes bind before text. Child groups serialize in declaration order. The
+reader checks required fields, duplicate singletons, unexpected attributes and
+children, numeric syntax and range. Use a fresh object if the old value must
+survive an exception. Names must be valid trusted XML names. The API targets
+local data members and finite numbers. Arbitrarily interleaved child groups,
+mixed content, pointer graphs, inherited fields, bitfields and XML namespace
+resolution are outside this binding. Names including prefixes are matched
+literally. Use the graph archive for pointer identity.
+
+For numeric lists the fast path handles common short integers and decimals.
+Other tokens use `std::from_chars`. To compare the same schema with only the
+standard number conversion path, pass `opcpp::xml::number_mode::standard`
+as the fourth argument to `load_xml`. Use `parse_xml(doc, input)` and
+`bind_xml(doc, root, object)` separately to reuse a DOM or measure each stage.
+The [painting example](../Test/Collada/README.md) exercises the same API.
+
 ## Tests and timing
 
 Run `opcplusplus/Test/Suite/run_tests.ps1 -RequireCppCompile` from a developer

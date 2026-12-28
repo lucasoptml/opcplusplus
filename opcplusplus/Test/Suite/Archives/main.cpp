@@ -176,6 +176,51 @@ int main(int argc, char** argv)
         CHECK(!broken.load(d) && broken.Error() && *broken.ErrorDescription());
     }
 #ifdef OPCPP_VERIFY_TAGS
+    {
+        using namespace opcpp::xml;
+        const std::string input =
+            "<doc version=\"a&amp;b\"><row count=\"3\"> +0.25 -0 1e-7 </row>"
+            "<row count=\"0\"/><offsets>-2147483648 0 +7 2147483647</offsets>"
+            "<caption lang=\"en\">Fish &amp; <![CDATA[chips]]></caption></doc>";
+        fixture::Document doc;
+        load_xml(input, "doc", doc);
+        CHECK(doc.revision == "a&b" && doc.row.size() == 2 && doc.row[1].values.empty());
+        CHECK(doc.row[0].values[0] == 0.25f && std::signbit(doc.row[0].values[1]));
+        CHECK(doc.row[0].values[2] == 1e-7f && doc.offsets.size() == 4 && doc.offsets[2] == 7);
+        CHECK(doc.caption && doc.caption->xml_text == "Fish & chips" && doc.caption->lang == "en");
+        std::string saved;
+        save_xml(saved, "doc", doc);
+        CHECK(saved.find("scratch") == std::string::npos && saved.find("version=\"a&amp;b\"") != std::string::npos);
+        load_xml(saved, "doc", doc);
+        CHECK(doc.row.size() == 2 && doc.caption->xml_text == "Fish & chips");
+        load_xml("<doc version=\"b\"><offsets/></doc>", "doc", doc);
+        CHECK(doc.row.empty() && !doc.caption && doc.offsets.empty());
+        for (const char* invalid : {
+                "<doc version='1'><row count='2'>1</row><offsets/></doc>",
+                "<doc version='1'><offsets>2147483648</offsets></doc>",
+                "<doc version='1'><offsets>--2</offsets></doc>",
+                "<doc version='1'><row count='1'>1e+</row><offsets/></doc>",
+                "<doc version='1'><row count='1'>nan</row><offsets/></doc>",
+                "<doc version='1'><offsets/><offsets/></doc>",
+                "<doc version='1'><offsets/><other/></doc>",
+                "<doc version='1' extra=''><offsets/></doc>",
+                "<doc><offsets/></doc>", "<wrong/>"}) {
+            bool rejected = false;
+            try { load_xml(invalid, "doc", doc); }
+            catch (const std::runtime_error&) { rejected = true; }
+            CHECK(rejected);
+        }
+
+        std::string numbers;
+        for (int i = 0; i < 2000; ++i)
+            numbers += std::to_string(i * 19 - 123) + "." + std::to_string(i * 71) + " ";
+        const auto many = "<doc version='a'><row count='2000'>" + numbers + "</row><offsets/></doc>";
+        fixture::Document reference;
+        load_xml(many, "doc", reference, number_mode::standard);
+        load_xml(many, "doc", doc);
+        CHECK(!std::memcmp(reference.row[0].values.data(), doc.row[0].values.data(), 2000 * sizeof(float)));
+    }
+
     static_assert(OPCPP_FAST_XML_TAGS == 1);
     for (const auto& key : {std::string("item"), std::string(300, 'x')}) {
         std::ostringstream out;
