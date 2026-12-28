@@ -449,7 +449,7 @@ opmacro add_fields(category_name)
 		using ::opcpp::base::visitor_base;
 		using ::opcpp::base::class_base;
 		using ::opcpp::metafunction::wraptype;
-		using scope::class_name;
+		typedef scope::class_name class_name;
 	}
 
 	// Empty for compact opclass/opstruct (overridden by opcomponent)

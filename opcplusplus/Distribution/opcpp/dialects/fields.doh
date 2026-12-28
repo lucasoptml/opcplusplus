@@ -364,7 +364,7 @@ opmacro add_fields(category_name)
 		using ::opcpp::base::visitor_base;
 		using ::opcpp::base::class_base;
 		using ::opcpp::metafunction::wraptype;
-		using scope::class_name;
+		typedef scope::class_name class_name;
 	}
 
 	note category_name::sourceheading::fields::mapping(scope,class_name,member_name,data_type,data_full_type,alt_class_name)
