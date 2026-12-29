@@ -170,6 +170,21 @@ public:
 
 int main()
 {
+	// Type-erased container insertion must match the exact element type.
+	std::vector<unsigned short> words;
+	auto wordInfo = build_accessor(words);
+	assert(wordInfo.push_back(static_cast<unsigned short>(42)));
+	assert(!wordInfo.push_back(static_cast<short>(42)));
+	assert(!wordInfo.push_back(static_cast<unsigned char>(42)));
+	assert(!wordInfo.insert_bytes(std::string("wrong type")));
+	assert(words.size() == 1 && words[0] == 42);
+
+	std::vector<signed char> signs;
+	auto signInfo = build_accessor(signs);
+	assert(signInfo.push_back(static_cast<signed char>(-7)));
+	assert(!signInfo.push_back(static_cast<char>(-7)));
+	assert(signs.size() == 1 && signs[0] == -7);
+
 	// Verify modernized metafunctions & metadata traits
 	static_assert(std::is_same_v<opcpp::metafunction::IF<true, int, double>::RET, int>);
 	static_assert(std::is_same_v<opcpp::metafunction::IF<false, int, double>::RET, double>);

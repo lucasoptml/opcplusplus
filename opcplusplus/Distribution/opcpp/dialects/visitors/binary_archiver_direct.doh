@@ -32,6 +32,9 @@
 code heading
 {
 	#ifndef OPCPP_BINARY_SERIALIZE_DOH
+	#if defined(OPCPP_DIRECT_DIALECT) && defined(OPCPP_DIRECT_NO_BINARY)
+	#error "The Direct binary archiver requires binary support. Remove OPCPP_DIRECT_NO_BINARY."
+	#endif
 	#define OPCPP_BINARY_SERIALIZE_DOH
 
 	#include <iostream>

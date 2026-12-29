@@ -111,6 +111,39 @@ requirement in the selected composition gives a nonzero exit status. Normal
 | `features/experimental/package.doh` (engine SDK) | `direct` | `package` | C++20 |
 | `features/experimental/readonly.doh` | `direct` | `readonly` | C++20 |
 
+## Choose which binary code to link
+
+Compact stores a visitor callback in each field descriptor. Ordinary fields of
+the same C++ type share that function. A bitfield needs its own accessor.
+This supports runtime field lookup and visitors even when a caller only knows
+the field name.
+
+Direct adds a second table. It handles contiguous POD fields in one copy and
+uses template specializations for complex types. A field such as
+`std::vector<int>` refers to a shared pair of save and load functions. A live
+table can keep both functions linked even when the application only inspects
+the schema.
+
+For Direct reflection, ECS, JSON or XML without Direct binary archives,
+define `OPCPP_DIRECT_NO_BINARY` in your **C++ build**. Apply the same definition
+to all translation units that use the generated headers. For example, in CMake
+
+```cmake
+target_compile_definitions(game PUBLIC OPCPP_DIRECT_NO_BINARY)
+```
+
+Use `/DOPCPP_DIRECT_NO_BINARY` with MSVC or `-DOPCPP_DIRECT_NO_BINARY` with
+GCC and Clang. Rebuild the consumers. The same generated headers support both
+configurations. Field kinds, offsets, visitors and names stay available.
+`field_desc::get_codec()` returns null and the Direct binary entry points
+are unavailable. Leave the option off for `visitors/binary_archiver.doh`
+with Direct and for the editable package feature.
+
+The maximum starting offset of a reflected member is 4 MiB minus one byte
+in Direct and 128 MiB minus one byte in Compact. A generated compile-time
+check rejects offsets that would wrap. These limits apply to the member
+inside its owner. A vector's separately allocated elements do not count.
+
 ## Check an access at runtime
 
 Load `features/checked_access.doh` after a reflection dialect. With C++20

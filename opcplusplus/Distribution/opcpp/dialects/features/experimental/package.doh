@@ -7,6 +7,9 @@ implements(package);
 
 extendpoint direct_archive_includes
 {
+    #if defined(OPCPP_DIRECT_DIALECT) && defined(OPCPP_DIRECT_NO_BINARY)
+    #error "The editable package feature requires binary support. Remove OPCPP_DIRECT_NO_BINARY."
+    #endif
     #include <opcpp/package.hpp>
 };
 extendpoint direct_write_members { std::vector<unsigned char>* package_output = nullptr; };

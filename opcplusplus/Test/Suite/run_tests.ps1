@@ -595,6 +595,22 @@ namespace suite::cxx26
     }
 
     # -------------------------------------------------------------------------
+    Invoke-TestCase "Direct field lookup and visitors without binary codecs" {
+        Push-Location $WorkRoot
+        try {
+            $out = & $ExePath -ohd Compact -d $DialectDir -doh opc++directdialect.doh -gd Generated/Metadata -globmode -force 2>&1
+            Assert-True ($LASTEXITCODE -eq 0) "Metadata generation failed`n$out"
+            if ($CppCompiler) {
+                Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "Compact/metadata.cpp" `
+                    -OutExe (Join-Path $WorkRoot ("direct_metadata" + $ExeExt)) `
+                    -IncludeDirs @("Generated/Metadata") -Standard "c++20" -Defines @("OPCPP_DIRECT_NO_BINARY") `
+                    -ExpectedOutput "Direct metadata test passed"
+            }
+        }
+        finally { Pop-Location }
+    }
+
+    # -------------------------------------------------------------------------
     # Test 10: Tier 1 - Standard dialect binary_archiver.doh round-trip and legacy archive presence
     # -------------------------------------------------------------------------
     Invoke-TestCase "Tier 1 Standard dialect binary_archiver.doh round-trip and legacy archive check" {
@@ -1602,6 +1618,12 @@ int main()
                         -OutExe (Join-Path $archiveDir ("archive-" + $variant + $ExeExt)) `
                         -IncludeDirs @(".", $generated, $headers) -Standard "c++20" `
                         -Defines $defines -ExpectedOutput "Archive round trip OK"
+                    if ($variant -eq "fast-opc++directdialect.doh") {
+                        Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "main.cpp" `
+                            -OutExe (Join-Path $archiveDir ("archive-no-binary" + $ExeExt)) `
+                            -IncludeDirs @(".", $generated, $headers) -Standard "c++20" `
+                            -Defines ($defines + "OPCPP_DIRECT_NO_BINARY") -ExpectedOutput "Archive round trip OK"
+                    }
                 }
             }
         }

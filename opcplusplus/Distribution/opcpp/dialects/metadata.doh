@@ -159,6 +159,15 @@ namespace opcpp
 		};
 	#endif
 
+		// Container insertion must distinguish even same-sized integer types.
+		// Only compare these addresses within the running program.
+		template<class T>
+		inline void* byte_type_id()
+		{
+			static char token;
+			return &token;
+		}
+
 		//
 		// Unsigned Types
 		//

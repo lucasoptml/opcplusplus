@@ -1882,13 +1882,10 @@ namespace opcpp
 			template<class type>
 			bool insert_bytes(const type& bytes)
 			{
-				if(bytes_info* binfo = info_cast<bytes_info>(this))
-				{
-					if(binfo->can_cast_bytes<type>())
-					{
-						insert_unsafe( const_cast<void*>(&bytes) );
-					}
-				}
+				if(!is_bytes<type>::value)
+					return false;
+
+				return insert_id(const_cast<type*>(&bytes), opcpp::metadata::byte_type_id<type>());
 			}
 			
 			/// 
@@ -3260,7 +3257,9 @@ namespace opcpp
 
 				virtual bool insert_id(void* value, void* id)
 				{
-					void* myid = opcpp::metadata::id<type>::get_id();
+					void* myid = is_bytes<type>::value
+						? opcpp::metadata::byte_type_id<type>()
+						: opcpp::metadata::id<type>::get_id();
 					if(id != myid)
 						return false;
 					

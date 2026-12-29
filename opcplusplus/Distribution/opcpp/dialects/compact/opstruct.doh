@@ -342,7 +342,7 @@ note opstruct::sourceheading::registration(parent_name,alt_scope,scope,class_nam
 					{
 						field_count        = opcpp::metadata::field_count<Type>::value,
 						parent_field_count = opcpp::metadata::field_count<Parent>::total,
-						total_field_count  = parent_field_count + field_count
+						total_field_count  = static_cast<unsigned int>(parent_field_count) + field_count
 					};
 
 					static void static_visit(scope::class_name* object, visitor_base& visitor)

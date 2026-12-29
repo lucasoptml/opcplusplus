@@ -47,20 +47,7 @@ namespace opcpp
 			}
 
 			// Compile-time (C++14+ loop, C++11 recursive) and runtime FNV-1a 32-bit string hash
-		#ifdef OPCPP_CXX14
-			static OPCPP_CONSTEXPR unsigned int fnv1a_hash(const char* s)
-			{
-				if (!s)
-					return 0u;
-				unsigned int h = 2166136261u;
-				while (*s)
-				{
-					h ^= static_cast<unsigned char>(*s++);
-					h *= 16777619u;
-				}
-				return h;
-			}
-		#elif defined(OPCPP_CXX11)
+		#if defined(OPCPP_CXX11) && !defined(OPCPP_CXX14)
 			static OPCPP_CONSTEXPR unsigned int fnv1a_step(const char* p, unsigned int h)
 			{
 				return *p ? fnv1a_step(p + 1, (h ^ static_cast<unsigned char>(*p)) * 16777619u) : h;
@@ -71,7 +58,7 @@ namespace opcpp
 				return s ? fnv1a_step(s, 2166136261u) : 0u;
 			}
 		#else
-			static inline unsigned int fnv1a_hash(const char* s)
+			static OPCPP_CONSTEXPR unsigned int fnv1a_hash(const char* s)
 			{
 				if (!s)
 					return 0u;
@@ -113,6 +100,8 @@ namespace opcpp
 			const char* field_name;
 
 		public:
+			// Ordinary fields share a callback by C++ type. A bitfield, reference
+			// or static member needs its own accessor and receives the owner.
 			typedef void (*visit_member_fn)(void* member_or_object_ptr, const data_field& field, visitor_base& visitor);
 			typedef bool (*visit_object_type)(class_base* object,        visitor_base& visitor);
 			typedef bool (*visit_struct_type)(const boxed_struct& boxed, visitor_base& visitor);
@@ -263,26 +252,23 @@ namespace opcpp
 code heading
 {
 #ifdef OPCPP_CXX11
+	#define OPCPP_COMPACT_FIELD_TYPE(CLS, MEM, ...) \
+		static_assert(offsetof(CLS, MEM) < (1u << 27), "Compact field offset exceeds 27 bits"); \
+		typedef typename ::opcpp::metafunction::remove_cv< decltype(CLS::MEM) >::type clean_type;
+#else
+	#define OPCPP_COMPACT_FIELD_TYPE(CLS, MEM, ...) \
+		typedef typename ::opcpp::metafunction::remove_cv< __VA_ARGS__ >::type clean_type;
+#endif
+
 	#define OPCPP_COMPACT_FIELD_SPEC(TAG, CLS, MEM, ...) \
 		template<> struct field_spec< TAG > { \
-			typedef typename ::opcpp::metafunction::remove_cv< decltype(CLS::MEM) >::type clean_type; \
+			OPCPP_COMPACT_FIELD_TYPE(CLS, MEM, __VA_ARGS__) \
 			static OPCPP_CONSTEXPR unsigned int offset() { return OPCPP_OFFSETOF(CLS, MEM); } \
 			static OPCPP_CONSTEXPR unsigned int byte_size() { return static_cast<unsigned int>(sizeof(clean_type)); } \
 			static OPCPP_CONSTEXPR unsigned int is_direct() { return 0u; } \
 			static OPCPP_CONSTEXPR unsigned char direct_flags() { return 0u; } \
 			static OPCPP_CONSTEXPR ::opcpp::fields::data_field::visit_member_fn visit_fn() { return &::opcpp::fields::detail::visit_member_by_type< clean_type >; } \
 		};
-#else
-	#define OPCPP_COMPACT_FIELD_SPEC(TAG, CLS, MEM, ...) \
-		template<> struct field_spec< TAG > { \
-			typedef typename ::opcpp::metafunction::remove_cv< __VA_ARGS__ >::type clean_type; \
-			static unsigned int offset() { return OPCPP_OFFSETOF(CLS, MEM); } \
-			static unsigned int byte_size() { return static_cast<unsigned int>(sizeof(clean_type)); } \
-			static unsigned int is_direct() { return 0u; } \
-			static unsigned char direct_flags() { return 0u; } \
-			static ::opcpp::fields::data_field::visit_member_fn visit_fn() { return &::opcpp::fields::detail::visit_member_by_type< clean_type >; } \
-		};
-#endif
 
 	#define OPCPP_COMPACT_FIELD_ENTRY(TAG, INST, NAME_LIT, IS_CLASS) \
 		::opcpp::fields::data_field( \

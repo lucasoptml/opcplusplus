@@ -300,7 +300,7 @@ namespace opcpp
 		{
 			typedef t* type;
 
-			static t* wrap(volatile t data[n])
+			static t* wrap(volatile t* data)
 			{
 				return const_cast<t*>(data);
 			}
@@ -311,7 +311,7 @@ namespace opcpp
 		{
 			typedef t* type;
 
-			static t* wrap(const volatile t data[n])
+			static t* wrap(const volatile t* data)
 			{
 				return const_cast<t*>(data);
 			}
@@ -345,7 +345,7 @@ namespace opcpp
 		{
 			typedef t* type;
 
-			static t* wrap(volatile t data[n][m])
+			static t* wrap(volatile t (*data)[m])
 			{
 				return const_cast<t*>(data[0]);
 			}
@@ -356,7 +356,7 @@ namespace opcpp
 		{
 			typedef t* type;
 
-			static t* wrap(const volatile t data[n][m])
+			static t* wrap(const volatile t (*data)[m])
 			{
 				return const_cast<t*>(data[0]);
 			}

@@ -14,6 +14,8 @@
 //       save_binary / load_binary
 //   - High-speed type-erased write_sink / read_source with inline
 //     flat-buffer fast path and write coalescing for external streams
+//   - Define OPCPP_DIRECT_NO_BINARY consistently across the target to omit
+//     binary entry points and the codec callbacks held by field descriptors.
 //   - Shared non-templated bulk-POD fallback visitors for custom
 //     selector<T> types (e.g. Beakiez opString/opArray/ref<T>),
 //     bitfields, references, and reflected static members
@@ -947,6 +949,7 @@ code heading
 				return f ? f->template as<FieldT>(static_cast<const void*>(owner)) : NULL;
 			}
 
+		#ifndef OPCPP_DIRECT_NO_BINARY
 			/// Direct schema-table object serializer with contiguous POD-run coalescing.
 			OPCPP_NOINLINE inline void save_object(archive_write_ctx& ctx, const void* obj, const type_desc& desc)
 			{
@@ -1957,6 +1960,7 @@ code heading
 				archive_read_ctx& ctx;
 				bool              check_transient;
 			};
+		#endif // OPCPP_DIRECT_NO_BINARY
 		}
 	}
 
@@ -1999,6 +2003,15 @@ code footer
 				#endif
 				};
 
+				template<typename T, bool NeedCodec>
+				struct select_codec
+				{
+					static OPCPP_CONSTEXPR const field_codec* get() { return NULL; }
+				};
+
+			#ifndef OPCPP_DIRECT_NO_BINARY
+				// A live descriptor keeps both callbacks. Omit this specialization
+				// when the program only needs the schema and visitor API.
 				template<typename T>
 				struct codec_ops;
 
@@ -2014,17 +2027,12 @@ code footer
 					&codec_ops<T>::load
 				};
 
-				template<typename T, bool NeedCodec>
-				struct select_codec
-				{
-					static OPCPP_CONSTEXPR const field_codec* get() { return NULL; }
-				};
-
 				template<typename T>
 				struct select_codec<T, true>
 				{
 					static OPCPP_CONSTEXPR const field_codec* get() { return &codec_holder<T>::instance; }
 				};
+			#endif
 
 				template<typename T, bool IsSubType>
 				struct select_sub_type_fn
@@ -2114,50 +2122,35 @@ code footer
 					template<bool Active> static OPCPP_CONSTEXPR const field_codec* get_codec() { return NULL; }
 				};
 
-			#ifdef OPCPP_CXX17
-				// std::string_view (wire-compatible with std::string; zero-copy load from flat buffers)
-				template<>
-				struct direct_traits<std::string_view, void>
+				template<typename T, unsigned int Flags = 0>
+				struct codec_traits
 				{
-					enum { is_pod = 0, kind = FK_Codec, extra_flags = 0, needs_codec = 1 };
+					enum { is_pod = 0, kind = FK_Codec, extra_flags = Flags, needs_codec = 1 };
+
 					static OPCPP_CONSTEXPR const type_desc* (*get_sub_type_fn())() { return NULL; }
 					static OPCPP_CONSTEXPR ::opcpp::registration::enum_type* (*get_enum_type_fn())() { return NULL; }
+
 					template<bool Active>
 					static OPCPP_CONSTEXPR const field_codec* get_codec()
 					{
-						return select_codec<std::string_view, Active>::get();
+						return select_codec<T, Active>::get();
 					}
 				};
 
+			#ifdef OPCPP_CXX17
+				// std::string_view (wire-compatible with std::string; zero-copy load from flat buffers)
+				template<>
+				struct direct_traits<std::string_view, void> : codec_traits<std::string_view> {};
+
 				// std::wstring_view (wire-compatible with std::wstring; zero-copy aligned load from flat buffers)
 				template<>
-				struct direct_traits<std::wstring_view, void>
-				{
-					enum { is_pod = 0, kind = FK_Codec, extra_flags = 0, needs_codec = 1 };
-					static OPCPP_CONSTEXPR const type_desc* (*get_sub_type_fn())() { return NULL; }
-					static OPCPP_CONSTEXPR ::opcpp::registration::enum_type* (*get_enum_type_fn())() { return NULL; }
-					template<bool Active>
-					static OPCPP_CONSTEXPR const field_codec* get_codec()
-					{
-						return select_codec<std::wstring_view, Active>::get();
-					}
-				};
+				struct direct_traits<std::wstring_view, void> : codec_traits<std::wstring_view> {};
 			#endif
 
 			#ifdef OPCPP_CXX20
 				// std::span<T, Extent> (wire-compatible with std::vector<remove_const_t<T>>)
 				template<typename T, size_t Extent>
-				struct direct_traits<std::span<T, Extent>, void>
-				{
-					enum { is_pod = 0, kind = FK_Codec, extra_flags = 0, needs_codec = 1 };
-					static OPCPP_CONSTEXPR const type_desc* (*get_sub_type_fn())() { return NULL; }
-					static OPCPP_CONSTEXPR ::opcpp::registration::enum_type* (*get_enum_type_fn())() { return NULL; }
-					template<bool Active>
-					static OPCPP_CONSTEXPR const field_codec* get_codec()
-					{
-						return select_codec<std::span<T, Extent>, Active>::get();
-					}
-				};
+				struct direct_traits<std::span<T, Extent>, void> : codec_traits<std::span<T, Extent>> {};
 			#endif
 
 				// Raw pointers T* (direct pointer-graph codec for opclass*/opstruct*)
@@ -2215,17 +2208,7 @@ code footer
 
 				// std::vector<T, A>
 				template<typename T, typename A>
-				struct direct_traits<std::vector<T, A>, void>
-				{
-					enum { is_pod = 0, kind = FK_Codec, extra_flags = 0, needs_codec = 1 };
-					static OPCPP_CONSTEXPR const type_desc* (*get_sub_type_fn())() { return NULL; }
-					static OPCPP_CONSTEXPR ::opcpp::registration::enum_type* (*get_enum_type_fn())() { return NULL; }
-					template<bool Active>
-					static OPCPP_CONSTEXPR const field_codec* get_codec()
-					{
-						return select_codec<std::vector<T, A>, Active>::get();
-					}
-				};
+				struct direct_traits<std::vector<T, A>, void> : codec_traits<std::vector<T, A>> {};
 
 			#ifdef OPCPP_CXX11
 				// std::array<T, N>: POD -> FK_RawPod (single memcpy), complex -> FK_Codec
@@ -2251,206 +2234,84 @@ code footer
 
 				// std::pair<A, B>
 				template<typename A, typename B>
-				struct direct_traits<std::pair<A, B>, void>
-				{
-					enum { is_pod = 0, kind = FK_Codec, extra_flags = 0, needs_codec = 1 };
-					static OPCPP_CONSTEXPR const type_desc* (*get_sub_type_fn())() { return NULL; }
-					static OPCPP_CONSTEXPR ::opcpp::registration::enum_type* (*get_enum_type_fn())() { return NULL; }
-					template<bool Active>
-					static OPCPP_CONSTEXPR const field_codec* get_codec()
-					{
-						return select_codec<std::pair<A, B>, Active>::get();
-					}
-				};
+				struct direct_traits<std::pair<A, B>, void> : codec_traits<std::pair<A, B>> {};
 
 			#ifdef OPCPP_STL_LIST
 				template<typename T, typename A>
-				struct direct_traits<std::list<T, A>, void>
-				{
-					enum { is_pod = 0, kind = FK_Codec, extra_flags = 0, needs_codec = 1 };
-					static OPCPP_CONSTEXPR const type_desc* (*get_sub_type_fn())() { return NULL; }
-					static OPCPP_CONSTEXPR ::opcpp::registration::enum_type* (*get_enum_type_fn())() { return NULL; }
-					template<bool Active>
-					static OPCPP_CONSTEXPR const field_codec* get_codec() { return select_codec<std::list<T, A>, Active>::get(); }
-				};
+				struct direct_traits<std::list<T, A>, void> : codec_traits<std::list<T, A>> {};
 			#endif
 
 			#ifdef OPCPP_STL_DEQUE
 				template<typename T, typename A>
-				struct direct_traits<std::deque<T, A>, void>
-				{
-					enum { is_pod = 0, kind = FK_Codec, extra_flags = 0, needs_codec = 1 };
-					static OPCPP_CONSTEXPR const type_desc* (*get_sub_type_fn())() { return NULL; }
-					static OPCPP_CONSTEXPR ::opcpp::registration::enum_type* (*get_enum_type_fn())() { return NULL; }
-					template<bool Active>
-					static OPCPP_CONSTEXPR const field_codec* get_codec() { return select_codec<std::deque<T, A>, Active>::get(); }
-				};
+				struct direct_traits<std::deque<T, A>, void> : codec_traits<std::deque<T, A>> {};
 			#endif
 
 			#ifdef OPCPP_STL_SET
 				template<typename T, typename P, typename A>
-				struct direct_traits<std::set<T, P, A>, void>
-				{
-					enum { is_pod = 0, kind = FK_Codec, extra_flags = 0, needs_codec = 1 };
-					static OPCPP_CONSTEXPR const type_desc* (*get_sub_type_fn())() { return NULL; }
-					static OPCPP_CONSTEXPR ::opcpp::registration::enum_type* (*get_enum_type_fn())() { return NULL; }
-					template<bool Active>
-					static OPCPP_CONSTEXPR const field_codec* get_codec() { return select_codec<std::set<T, P, A>, Active>::get(); }
-				};
+				struct direct_traits<std::set<T, P, A>, void> : codec_traits<std::set<T, P, A>> {};
 			#endif
 
 			#ifdef OPCPP_STL_MULTISET
 				template<typename T, typename P, typename A>
-				struct direct_traits<std::multiset<T, P, A>, void>
-				{
-					enum { is_pod = 0, kind = FK_Codec, extra_flags = 0, needs_codec = 1 };
-					static OPCPP_CONSTEXPR const type_desc* (*get_sub_type_fn())() { return NULL; }
-					static OPCPP_CONSTEXPR ::opcpp::registration::enum_type* (*get_enum_type_fn())() { return NULL; }
-					template<bool Active>
-					static OPCPP_CONSTEXPR const field_codec* get_codec() { return select_codec<std::multiset<T, P, A>, Active>::get(); }
-				};
+				struct direct_traits<std::multiset<T, P, A>, void> : codec_traits<std::multiset<T, P, A>> {};
 			#endif
 
 			#ifdef OPCPP_STL_MAP
 				template<typename K, typename V, typename P, typename A>
-				struct direct_traits<std::map<K, V, P, A>, void>
-				{
-					enum { is_pod = 0, kind = FK_Codec, extra_flags = 0, needs_codec = 1 };
-					static OPCPP_CONSTEXPR const type_desc* (*get_sub_type_fn())() { return NULL; }
-					static OPCPP_CONSTEXPR ::opcpp::registration::enum_type* (*get_enum_type_fn())() { return NULL; }
-					template<bool Active>
-					static OPCPP_CONSTEXPR const field_codec* get_codec() { return select_codec<std::map<K, V, P, A>, Active>::get(); }
-				};
+				struct direct_traits<std::map<K, V, P, A>, void> : codec_traits<std::map<K, V, P, A>> {};
 			#endif
 
 			#ifdef OPCPP_STL_MULTIMAP
 				template<typename K, typename V, typename P, typename A>
-				struct direct_traits<std::multimap<K, V, P, A>, void>
-				{
-					enum { is_pod = 0, kind = FK_Codec, extra_flags = 0, needs_codec = 1 };
-					static OPCPP_CONSTEXPR const type_desc* (*get_sub_type_fn())() { return NULL; }
-					static OPCPP_CONSTEXPR ::opcpp::registration::enum_type* (*get_enum_type_fn())() { return NULL; }
-					template<bool Active>
-					static OPCPP_CONSTEXPR const field_codec* get_codec() { return select_codec<std::multimap<K, V, P, A>, Active>::get(); }
-				};
+				struct direct_traits<std::multimap<K, V, P, A>, void> : codec_traits<std::multimap<K, V, P, A>> {};
 			#endif
 
 			#ifdef OPCPP_STL_UNORDERED_SET
 				template<typename T, typename H, typename E, typename A>
-				struct direct_traits<std::unordered_set<T, H, E, A>, void>
-				{
-					enum { is_pod = 0, kind = FK_Codec, extra_flags = 0, needs_codec = 1 };
-					static OPCPP_CONSTEXPR const type_desc* (*get_sub_type_fn())() { return NULL; }
-					static OPCPP_CONSTEXPR ::opcpp::registration::enum_type* (*get_enum_type_fn())() { return NULL; }
-					template<bool Active>
-					static OPCPP_CONSTEXPR const field_codec* get_codec() { return select_codec<std::unordered_set<T, H, E, A>, Active>::get(); }
-				};
+				struct direct_traits<std::unordered_set<T, H, E, A>, void> : codec_traits<std::unordered_set<T, H, E, A>> {};
 			#endif
 
 			#ifdef OPCPP_STL_UNORDERED_MULTISET
 				template<typename T, typename H, typename E, typename A>
-				struct direct_traits<std::unordered_multiset<T, H, E, A>, void>
-				{
-					enum { is_pod = 0, kind = FK_Codec, extra_flags = 0, needs_codec = 1 };
-					static OPCPP_CONSTEXPR const type_desc* (*get_sub_type_fn())() { return NULL; }
-					static OPCPP_CONSTEXPR ::opcpp::registration::enum_type* (*get_enum_type_fn())() { return NULL; }
-					template<bool Active>
-					static OPCPP_CONSTEXPR const field_codec* get_codec() { return select_codec<std::unordered_multiset<T, H, E, A>, Active>::get(); }
-				};
+				struct direct_traits<std::unordered_multiset<T, H, E, A>, void> : codec_traits<std::unordered_multiset<T, H, E, A>> {};
 			#endif
 
 			#ifdef OPCPP_STL_UNORDERED_MAP
 				template<typename K, typename V, typename H, typename E, typename A>
-				struct direct_traits<std::unordered_map<K, V, H, E, A>, void>
-				{
-					enum { is_pod = 0, kind = FK_Codec, extra_flags = 0, needs_codec = 1 };
-					static OPCPP_CONSTEXPR const type_desc* (*get_sub_type_fn())() { return NULL; }
-					static OPCPP_CONSTEXPR ::opcpp::registration::enum_type* (*get_enum_type_fn())() { return NULL; }
-					template<bool Active>
-					static OPCPP_CONSTEXPR const field_codec* get_codec() { return select_codec<std::unordered_map<K, V, H, E, A>, Active>::get(); }
-				};
+				struct direct_traits<std::unordered_map<K, V, H, E, A>, void> : codec_traits<std::unordered_map<K, V, H, E, A>> {};
 			#endif
 
 			#ifdef OPCPP_STL_UNORDERED_MULTIMAP
 				template<typename K, typename V, typename H, typename E, typename A>
-				struct direct_traits<std::unordered_multimap<K, V, H, E, A>, void>
-				{
-					enum { is_pod = 0, kind = FK_Codec, extra_flags = 0, needs_codec = 1 };
-					static OPCPP_CONSTEXPR const type_desc* (*get_sub_type_fn())() { return NULL; }
-					static OPCPP_CONSTEXPR ::opcpp::registration::enum_type* (*get_enum_type_fn())() { return NULL; }
-					template<bool Active>
-					static OPCPP_CONSTEXPR const field_codec* get_codec() { return select_codec<std::unordered_multimap<K, V, H, E, A>, Active>::get(); }
-				};
+				struct direct_traits<std::unordered_multimap<K, V, H, E, A>, void> : codec_traits<std::unordered_multimap<K, V, H, E, A>> {};
 			#endif
 
 			#ifdef OPCPP_STL_OPTIONAL
 				template<typename T>
-				struct direct_traits<std::optional<T>, void>
-				{
-					enum { is_pod = 0, kind = FK_Codec, extra_flags = 0, needs_codec = 1 };
-					static OPCPP_CONSTEXPR const type_desc* (*get_sub_type_fn())() { return NULL; }
-					static OPCPP_CONSTEXPR ::opcpp::registration::enum_type* (*get_enum_type_fn())() { return NULL; }
-					template<bool Active>
-					static OPCPP_CONSTEXPR const field_codec* get_codec() { return select_codec<std::optional<T>, Active>::get(); }
-				};
+				struct direct_traits<std::optional<T>, void> : codec_traits<std::optional<T>> {};
 			#endif
 
 			#ifdef OPCPP_STL_MEMORY
 				template<typename T, typename D>
-				struct direct_traits<std::unique_ptr<T, D>, void>
-				{
-					enum { is_pod = 0, kind = FK_Codec, extra_flags = FF_Pointer, needs_codec = 1 };
-					static OPCPP_CONSTEXPR const type_desc* (*get_sub_type_fn())() { return NULL; }
-					static OPCPP_CONSTEXPR ::opcpp::registration::enum_type* (*get_enum_type_fn())() { return NULL; }
-					template<bool Active>
-					static OPCPP_CONSTEXPR const field_codec* get_codec() { return select_codec<std::unique_ptr<T, D>, Active>::get(); }
-				};
+				struct direct_traits<std::unique_ptr<T, D>, void> : codec_traits<std::unique_ptr<T, D>, FF_Pointer> {};
 
 				template<typename T>
-				struct direct_traits<std::shared_ptr<T>, void>
-				{
-					enum { is_pod = 0, kind = FK_Codec, extra_flags = FF_Pointer, needs_codec = 1 };
-					static OPCPP_CONSTEXPR const type_desc* (*get_sub_type_fn())() { return NULL; }
-					static OPCPP_CONSTEXPR ::opcpp::registration::enum_type* (*get_enum_type_fn())() { return NULL; }
-					template<bool Active>
-					static OPCPP_CONSTEXPR const field_codec* get_codec() { return select_codec<std::shared_ptr<T>, Active>::get(); }
-				};
+				struct direct_traits<std::shared_ptr<T>, void> : codec_traits<std::shared_ptr<T>, FF_Pointer> {};
 			#endif
 
 			#ifdef OPCPP_STL_FLAT_SET
 				template<typename K, typename C, typename KC>
-				struct direct_traits<std::flat_set<K, C, KC>, void>
-				{
-					enum { is_pod = 0, kind = FK_Codec, extra_flags = 0, needs_codec = 1 };
-					static OPCPP_CONSTEXPR const type_desc* (*get_sub_type_fn())() { return NULL; }
-					static OPCPP_CONSTEXPR ::opcpp::registration::enum_type* (*get_enum_type_fn())() { return NULL; }
-					template<bool Active>
-					static OPCPP_CONSTEXPR const field_codec* get_codec() { return select_codec<std::flat_set<K, C, KC>, Active>::get(); }
-				};
+				struct direct_traits<std::flat_set<K, C, KC>, void> : codec_traits<std::flat_set<K, C, KC>> {};
 			#endif
 
 			#ifdef OPCPP_STL_FLAT_MAP
 				template<typename K, typename V, typename C, typename KC, typename VC>
-				struct direct_traits<std::flat_map<K, V, C, KC, VC>, void>
-				{
-					enum { is_pod = 0, kind = FK_Codec, extra_flags = 0, needs_codec = 1 };
-					static OPCPP_CONSTEXPR const type_desc* (*get_sub_type_fn())() { return NULL; }
-					static OPCPP_CONSTEXPR ::opcpp::registration::enum_type* (*get_enum_type_fn())() { return NULL; }
-					template<bool Active>
-					static OPCPP_CONSTEXPR const field_codec* get_codec() { return select_codec<std::flat_map<K, V, C, KC, VC>, Active>::get(); }
-				};
+				struct direct_traits<std::flat_map<K, V, C, KC, VC>, void> : codec_traits<std::flat_map<K, V, C, KC, VC>> {};
 			#endif
 
 			#ifdef OPCPP_STL_INPLACE_VECTOR
 				template<typename T, size_t N>
-				struct direct_traits<std::inplace_vector<T, N>, void>
-				{
-					enum { is_pod = 0, kind = FK_Codec, extra_flags = 0, needs_codec = 1 };
-					static OPCPP_CONSTEXPR const type_desc* (*get_sub_type_fn())() { return NULL; }
-					static OPCPP_CONSTEXPR ::opcpp::registration::enum_type* (*get_enum_type_fn())() { return NULL; }
-					template<bool Active>
-					static OPCPP_CONSTEXPR const field_codec* get_codec() { return select_codec<std::inplace_vector<T, N>, Active>::get(); }
-				};
+				struct direct_traits<std::inplace_vector<T, N>, void> : codec_traits<std::inplace_vector<T, N>> {};
 			#endif
 
 				// Constant-initializable field_desc factory (handles normal, bitfield, ref, and static specs)
@@ -2503,6 +2364,7 @@ code footer
 				struct field_desc_builder
 				{
 					typedef direct_traits<CleanT> traits;
+					static_assert(Spec::offset() < (1u << 22), "Direct field offset exceeds 22 bits");
 					enum
 					{
 						is_tr = ::opcpp::metadata::is_transient<FieldTag>::value ? 1 : 0,
@@ -2549,6 +2411,7 @@ code footer
 					return field_desc_builder<FieldTag, Spec, typename Spec::clean_type>::build();
 				}
 
+			#ifndef OPCPP_DIRECT_NO_BINARY
 				//----------------------------------------------------------
 				// Typed Direct Value Save/Load Dispatchers
 				//----------------------------------------------------------
@@ -3691,8 +3554,10 @@ code footer
 				template<typename T, size_t N>
 				struct codec_ops< std::inplace_vector<T, N> > : inplace_vector_codec_impl<T, N, (::opcpp::metadata::is_pod_serializable<T>::value != 0), (can_default_construct<T>::value != 0)> {};
 			#endif
+			#endif // OPCPP_DIRECT_NO_BINARY
 			}
 
+		#ifndef OPCPP_DIRECT_NO_BINARY
 			//----------------------------------------------------------
 			// Public save_value / load_value / save_binary / load_binary
 			//----------------------------------------------------------
@@ -3790,6 +3655,7 @@ code footer
 				return load_binary(reinterpret_cast<const unsigned char*>(in_buffer.data()), in_buffer.size(), value);
 			}
 		#endif
+		#endif // OPCPP_DIRECT_NO_BINARY
 		}
 	}
 
