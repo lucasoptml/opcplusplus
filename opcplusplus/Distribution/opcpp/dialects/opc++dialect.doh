@@ -20,12 +20,14 @@ code heading
 
 	//NOTE: opC++ Standard Dialect depends on std::string
 	#include <string>
+	#include <cstring>
 	#include <iterator>
 
 	// C++ standard version detection (works on MSVC without /Zc:__cplusplus as well as GCC/Clang)
 	#if (defined(_MSVC_LANG) && _MSVC_LANG >= 201103L) || __cplusplus >= 201103L
 		#define OPCPP_CXX11 1
 		#include <type_traits>
+		#include <memory>
 	#endif
 	#if (defined(_MSVC_LANG) && _MSVC_LANG >= 201703L) || __cplusplus >= 201703L
 		#define OPCPP_CXX17 1
@@ -34,6 +36,7 @@ code heading
 	#if (defined(_MSVC_LANG) && _MSVC_LANG >= 202002L) || __cplusplus >= 202002L
 		#define OPCPP_CXX20 1
 		#include <compare>
+		#include <atomic>
 	#endif
 	#if (defined(_MSVC_LANG) && _MSVC_LANG >= 202302L) || __cplusplus >= 202302L
 		#define OPCPP_CXX23 1

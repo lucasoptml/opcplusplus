@@ -1038,8 +1038,8 @@ namespace opcpp
 		/// 
 		/// This accessor deals with the actual type, not a pointer to opstruct.
 		/// 
-		/// Pointers to opstructs will have this accessor nested within a pointer_info.
-		/// See pointer_info for more information about inner accessors.
+		/// Pointers to opstructs will have this accessor nested within a raw_pointer_info.
+		/// See raw_pointer_info for more information about inner accessors.
 		/// 
 		struct struct_info : member_info
 		{
@@ -1210,8 +1210,8 @@ namespace opcpp
 		/// 
 		/// This accessor deals with the actual type, not a pointer to opclass.
 		/// 
-		/// Pointers to opclasses will have this accessor nested within a pointer_info.
-		/// See pointer_info for more information about inner accessors.
+		/// Pointers to opclasses will have this accessor nested within a raw_pointer_info.
+		/// See raw_pointer_info for more information about inner accessors.
 		/// 
 		struct class_info : member_info
 		{
@@ -2704,14 +2704,52 @@ namespace opcpp
 		};
 
 
+		/// Common read interface. Raw rebinding lives on raw_pointer_info only.
+		struct pointer_info : member_info
+		{
+			explicit pointer_info(const data_field& f) : member_info(f) {}
+			virtual void visit(visitor_base& visitor) { visitor.visit(*this); }
+			virtual bool is_null() = NULL;
+			virtual bool is_atomic() const { return false; }
+
+		#ifdef OPCPP_CXX11
+			// Keep this value alive while inspecting a shared or weak target.
+			// Raw and unique targets borrow the source object's lifetime.
+			class snapshot
+			{
+				std::shared_ptr<const void> pin;
+				const void* target;
+			public:
+				explicit snapshot(const void* p) : target(p) {}
+				explicit snapshot(std::shared_ptr<const void> p) : pin(std::move(p)), target(pin.get()) {}
+				const void* get() const & { return target; }
+				const void* get() const && = delete;
+				// The same atomic load supplies both address and live owner.
+				std::weak_ptr<const void> owner() const { return pin; }
+				explicit operator bool() const { return target != NULL; }
+			};
+			virtual snapshot read() = 0;
+			// Empty for raw and unique pointers. A weak owner preserves
+			// control-block identity without extending object lifetime.
+			virtual std::weak_ptr<const void> owner() const { return {}; }
+		#endif
+		};
+
+		struct smart_pointer_info : pointer_info
+		{
+			explicit smart_pointer_info(const data_field& f) : pointer_info(f) {}
+			virtual void visit(visitor_base& visitor) { visitor.visit(*this); }
+			virtual void reset() = NULL;
+		};
+
 		/// 
 		/// \brief Base accessor for STL smart pointers (std::unique_ptr / std::shared_ptr).
 		/// 
-		struct smart_pointer_info : member_info
+		struct owning_pointer_info : smart_pointer_info
 		{
-			smart_pointer_info(const data_field& f)
+			owning_pointer_info(const data_field& f)
 				:
-				member_info(f)
+				smart_pointer_info(f)
 			{}
 
 			virtual void visit(visitor_base& visitor)
@@ -2721,9 +2759,11 @@ namespace opcpp
 
 			virtual member_info* get_inner() = NULL;
 			virtual void* get_pointer() = NULL;
-			virtual void reset() = NULL;
 			virtual bool allocate_default() = NULL;
 
+		#ifdef OPCPP_CXX11
+			snapshot read() override { return snapshot(get_pointer()); }
+		#endif
 			bool is_null()
 			{
 				return get_pointer() == NULL;
@@ -2741,11 +2781,11 @@ namespace opcpp
 		/// 
 		/// \brief Accessor for STL std::unique_ptr data (C++11).
 		/// 
-		struct unique_ptr_info : smart_pointer_info
+		struct unique_ptr_info : owning_pointer_info
 		{
 			unique_ptr_info(const data_field& f)
 				:
-				smart_pointer_info(f)
+				owning_pointer_info(f)
 			{}
 
 			virtual void visit(visitor_base& visitor)
@@ -2765,11 +2805,11 @@ namespace opcpp
 		/// 
 		/// \brief Accessor for STL std::shared_ptr data (C++11).
 		/// 
-		struct shared_ptr_info : smart_pointer_info
+		struct shared_ptr_info : owning_pointer_info
 		{
 			shared_ptr_info(const data_field& f)
 				:
-				smart_pointer_info(f)
+				owning_pointer_info(f)
 			{}
 
 			virtual void visit(visitor_base& visitor)
@@ -3836,11 +3876,11 @@ namespace opcpp
 		/// 
 		/// This means for Type* you can access the inner Type.
 		/// 	
-		struct pointer_info : member_info
+		struct raw_pointer_info : pointer_info
 		{
-			pointer_info(const data_field& f) 
+			raw_pointer_info(const data_field& f)
 				: 
-				member_info(f)
+				pointer_info(f)
 			{}
 			
 			virtual void visit(visitor_base& visitor)
@@ -3889,6 +3929,9 @@ namespace opcpp
 			/// 
 			/// \brief Is the pointer value NULL?
 			/// 
+		#ifdef OPCPP_CXX11
+			snapshot read() override { return snapshot(get_pointer()); }
+		#endif
 			bool is_null()
 			{
 				return get_pointer() == NULL;
@@ -3897,7 +3940,7 @@ namespace opcpp
 
 		namespace detail
 		{
-			template< class basetype, class infotype = pointer_info >
+			template< class basetype, class infotype = raw_pointer_info >
 			struct pointer_info_type : infotype
 			{
 				typedef infotype super;
@@ -4009,7 +4052,7 @@ namespace opcpp
 		/// 
 		/// This means for Type& you can access the inner Type.
 		/// 
-		/// Similar warnings to pointer_info apply here as well.
+		/// Similar warnings to raw_pointer_info apply here as well.
 		/// 
 		struct reference_info : member_info
 		{
@@ -4363,7 +4406,7 @@ namespace opcpp
 				typedef typename selector< t >::type type;
 			};
 
-			//redirect pointers of any indirection to pointer_info
+			//redirect pointers of any indirection to raw_pointer_info
 			template<typename t>
 			struct selector<t*>
 			{
@@ -4735,25 +4778,25 @@ namespace opcpp
 			template<typename type>
 			struct select_member_cast< type* >
 			{
-				static bool can_cast(pointer_info* info)
+				static bool can_cast(raw_pointer_info* info)
 				{
 					return run_member_cast<type>::can_cast(info->get_inner());
 				}
 
 				static bool can_cast(member_info* info)
 				{
-					if(pointer_info* pointer = info_cast<pointer_info>(info))
+					if(raw_pointer_info* pointer = info_cast<raw_pointer_info>(info))
 						return can_cast(pointer);
 					return false;
 				}
 			};
 
-			// Shared non-template pointer_info implementations for raw opclass* and opstruct* pointers.
+			// Shared non-template raw_pointer_info implementations for raw opclass* and opstruct* pointers.
 			// Collapses per-type pointer_info_type<T*> vtables while leaving custom pointer wrappers
 			// (such as ref_info_type / strong_pointer_info_type) and content_info_type untouched.
-			struct class_pointer_info_impl : pointer_info
+			struct class_pointer_info_impl : raw_pointer_info
 			{
-				typedef pointer_info super;
+				typedef raw_pointer_info super;
 
 				class_pointer_info_impl(const data_field& f, void** indata, class_type* intype)
 					:
@@ -4826,9 +4869,9 @@ namespace opcpp
 				class_info_impl inner;
 			};
 
-			struct struct_pointer_info_impl : pointer_info
+			struct struct_pointer_info_impl : raw_pointer_info
 			{
-				typedef pointer_info super;
+				typedef raw_pointer_info super;
 
 				struct_pointer_info_impl(const data_field& f, void** indata, struct_type* intype)
 					:
@@ -4916,7 +4959,7 @@ namespace opcpp
 			inline void visit_selected_ptr(const opcpp::fields::data_field& field, T& value, opcpp::base::visitor_base& visitor, U*, InnerInfo*)
 			{
 				typename opcpp::metafunction::wraptype<T>::type r = opcpp::metafunction::wraptype<T>::wrap(value);
-				pointer_info_type<U*, pointer_info> info(field, r);
+				pointer_info_type<U*, raw_pointer_info> info(field, r);
 				visitor.visit(info);
 			}
 
@@ -4935,7 +4978,7 @@ namespace opcpp
 			}
 
 			template<typename T, typename U>
-			inline void visit_selected(const opcpp::fields::data_field& field, T& value, opcpp::base::visitor_base& visitor, pointer_info_type<U*, pointer_info>*)
+			inline void visit_selected(const opcpp::fields::data_field& field, T& value, opcpp::base::visitor_base& visitor, pointer_info_type<U*, raw_pointer_info>*)
 			{
 				typedef typename opcpp::metafunction::remove_cv<U>::type clean_u;
 				typedef typename selector<clean_u>::type inner_info_t;

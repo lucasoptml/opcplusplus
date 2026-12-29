@@ -1419,7 +1419,7 @@ code heading
 					}
 				}
 
-				void visit(::opcpp::accessors::pointer_info& info)
+				void visit(::opcpp::accessors::raw_pointer_info& info)
 				{
 					if (skip(info)) return;
 					::opcpp::accessors::member_info* inner = info.get_inner();
@@ -1880,7 +1880,7 @@ code heading
 						info.insert_visit(dv, dv);
 				}
 
-				void visit(::opcpp::accessors::pointer_info& info)
+				void visit(::opcpp::accessors::raw_pointer_info& info)
 				{
 					if (skip(info)) return;
 					::opcpp::accessors::member_info* inner = info.get_inner();

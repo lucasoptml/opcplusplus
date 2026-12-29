@@ -15,6 +15,15 @@ namespace opcpp
 {
 	namespace metafunction
 	{
+	#ifdef OPCPP_CXX11
+		// Exactly one reflected parent. A trailing shared-from-this mixin
+		// contributes no fields to the reflection hierarchy.
+		template<class Base, class Mixin = void> struct reflected_base;
+		template<class Base> struct reflected_base<Base, void> { typedef Base type; };
+		template<class Base, class T>
+		struct reflected_base<Base, std::enable_shared_from_this<T> > { typedef Base type; };
+	#endif
+
 		//Conditional IF /Then / Else metafunction
 	#ifdef OPCPP_CXX11
 		template<bool Condition, class Then, class Else>

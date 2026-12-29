@@ -159,7 +159,7 @@ namespace opcpp
 				void visit(key_container_info& info);
 
 				//pointer
-				void visit(pointer_info& info);
+				void visit(raw_pointer_info& info);
 
 				//array
 				void visit(array_info& info);
@@ -270,7 +270,7 @@ namespace opcpp
 				}
 
 				//pointer
-				void visit(pointer_info& info)
+				void visit(raw_pointer_info& info)
 				{
 					if(!info.is_transient())
 						super::visit(info);
@@ -295,7 +295,7 @@ namespace opcpp
 			class text_save_pointer_visitor : public visitor_base
 			{
 			public:
-				text_save_pointer_visitor(ostream& f, text_save_archiver& r, pointer_info& p)
+				text_save_pointer_visitor(ostream& f, text_save_archiver& r, raw_pointer_info& p)
 					: 
 				pointer(p), 
 					file(f), 
@@ -311,7 +311,7 @@ namespace opcpp
 			protected:
 				text_save_archiver& root;
 				ostream&		 file;
-				pointer_info&	 pointer;
+				raw_pointer_info&	 pointer;
 			};
 
 			//Text Save Container Visitor - applied to serialize container contents
@@ -376,7 +376,7 @@ namespace opcpp
 				void visit(value_container_info& info);
 
 				//pointers
-				void visit(pointer_info& info);
+				void visit(raw_pointer_info& info);
 
 				void visit(key_container_info& info);
 
@@ -572,7 +572,7 @@ namespace opcpp
 		}
 
 		//pointers
-		inline void text_save_container_visitor::visit(pointer_info& info)
+		inline void text_save_container_visitor::visit(raw_pointer_info& info)
 		{
 			text_save_pointer_visitor visitor(file,*root,info);
 
@@ -615,7 +615,7 @@ namespace opcpp
 			}
 		}
 
-		inline void text_save_data_visitor::visit(pointer_info& info)
+		inline void text_save_data_visitor::visit(raw_pointer_info& info)
 		{
 			text_save_pointer_visitor visitor(file,*root,info);
 
@@ -815,7 +815,7 @@ namespace opcpp
 				void visit(vector_info& info);
 
 				//pointer
-				void visit(pointer_info& info);
+				void visit(raw_pointer_info& info);
 
 				//maps
 				void visit(key_container_info& info);
@@ -944,7 +944,7 @@ namespace opcpp
 				}
 
 				//pointer
-				void visit(pointer_info& info)
+				void visit(raw_pointer_info& info)
 				{
 					if(!info.is_transient())
 						super::visit(info);
@@ -969,7 +969,7 @@ namespace opcpp
 			class text_load_pointer_visitor : public visitor_base
 			{
 			public:
-				text_load_pointer_visitor(istream& i, text_load_archiver& r, pointer_info& p) : pointer(p), file(i), root(r) {}
+				text_load_pointer_visitor(istream& i, text_load_archiver& r, raw_pointer_info& p) : pointer(p), file(i), root(r) {}
 
 				//pointer to struct
 				void visit(struct_info& info);
@@ -980,7 +980,7 @@ namespace opcpp
 			protected:
 				text_load_archiver& root;
 				istream&		 file;
-				pointer_info&	 pointer;
+				raw_pointer_info&	 pointer;
 			};
 
 			//Text Save Container Visitor - applied to serialize container contents
@@ -1104,7 +1104,7 @@ namespace opcpp
 				}
 
 				//pointers
-				void visit(pointer_info& info)
+				void visit(raw_pointer_info& info)
 				{
 					text_load_pointer_visitor visitor(file,*root,info);
 
@@ -1326,7 +1326,7 @@ namespace opcpp
 			}
 		}
 
-		inline void text_load_data_visitor::visit(pointer_info& info)
+		inline void text_load_data_visitor::visit(raw_pointer_info& info)
 		{
 			text_load_pointer_visitor visitor(file,*root,info);
 

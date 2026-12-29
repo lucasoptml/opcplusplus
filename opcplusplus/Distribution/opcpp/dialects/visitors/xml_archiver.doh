@@ -324,7 +324,7 @@ namespace opcpp
 				void visit(pair_info& info);
 
 				//pointer
-				void visit(pointer_info& info);
+				void visit(raw_pointer_info& info);
 
 				//array
 				void visit(array_info& info)
@@ -480,7 +480,7 @@ namespace opcpp
 				}
 
 				//pointer
-				void visit(pointer_info& info)
+				void visit(raw_pointer_info& info)
 				{
 					if(!info.is_transient())
 					{
@@ -515,7 +515,7 @@ namespace opcpp
 			class xml_save_pointer_visitor : public visitor_base
 			{
 			public:
-				xml_save_pointer_visitor(ostream& f, xml_save_archiver& r, pointer_info& p) 
+				xml_save_pointer_visitor(ostream& f, xml_save_archiver& r, raw_pointer_info& p)
 					: 
 					pointer(p), 
 					file(f), 
@@ -531,7 +531,7 @@ namespace opcpp
 			protected:
 				xml_save_archiver&  root;
 				ostream&		 file;
-				pointer_info&	 pointer;
+				raw_pointer_info&	 pointer;
 			};
 
 			//Xml Save Container Visitor - applied to serialize container contents
@@ -620,7 +620,7 @@ namespace opcpp
 				void visit(key_container_info& info);
 
 				//pointers
-				void visit(pointer_info& info);
+				void visit(raw_pointer_info& info);
 
 				//pairs
 				void visit(pair_info& info);
@@ -941,7 +941,7 @@ namespace opcpp
 		}
 
 		//pointers
-		inline void xml_save_container_visitor::visit(pointer_info& info)
+		inline void xml_save_container_visitor::visit(raw_pointer_info& info)
 		{
 			xml_save_pointer_visitor visitor(file,*root,info);
 
@@ -995,7 +995,7 @@ namespace opcpp
 			}
  		}
 
-		inline void xml_save_data_visitor::visit(pointer_info& info)
+		inline void xml_save_data_visitor::visit(raw_pointer_info& info)
 		{
 			xml_save_pointer_visitor visitor(file,*root,info);
 
@@ -1286,7 +1286,7 @@ namespace opcpp
 				void visit(vector_info& info);
 
 				//pointer
-				void visit(pointer_info& info);
+				void visit(raw_pointer_info& info);
 
 				//maps
 				void visit(key_container_info& info);
@@ -1410,7 +1410,7 @@ namespace opcpp
 				void visit(class_info& info);
 
 				//pointer
-				void visit(pointer_info& info);
+				void visit(raw_pointer_info& info);
 
 				//pairs
 				void visit(pair_info& info);
@@ -1525,7 +1525,7 @@ namespace opcpp
 				}
 
 				//pointer
-				void visit(pointer_info& info)
+				void visit(raw_pointer_info& info)
 				{
 					if(!info.is_transient())
 						super::visit(info);
@@ -1550,7 +1550,7 @@ namespace opcpp
 			class xml_load_pointer_visitor : public visitor_base
 			{
 			public:
-				xml_load_pointer_visitor(TiXmlElement* n, xml_load_archiver& r, pointer_info& p) : pointer(p), node(n), root(r) {}
+				xml_load_pointer_visitor(TiXmlElement* n, xml_load_archiver& r, raw_pointer_info& p) : pointer(p), node(n), root(r) {}
 
 				TiXmlElement* get_element(member_info& info)
 				{
@@ -1588,7 +1588,7 @@ namespace opcpp
 			protected:
 				xml_load_archiver& root;
 				TiXmlElement*	node;
-				pointer_info&	pointer;
+				raw_pointer_info&	pointer;
 			};
 
 
@@ -1732,7 +1732,7 @@ namespace opcpp
 				void visit(value_container_info& info);
 
 				//pointers
-				void visit(pointer_info& info)
+				void visit(raw_pointer_info& info)
 				{
 					TiXmlElement* current = get_first(container);
 
@@ -2093,7 +2093,7 @@ namespace opcpp
 			}
 		}
 
-		inline void xml_load_data_visitor::visit(pointer_info& info)
+		inline void xml_load_data_visitor::visit(raw_pointer_info& info)
 		{
 			if(TiXmlElement* element = get_element(info))
 			{
@@ -2103,7 +2103,7 @@ namespace opcpp
 			}
 		}
 		
-		inline void xml_load_basic_visitor::visit(pointer_info& info)
+		inline void xml_load_basic_visitor::visit(raw_pointer_info& info)
 		{
 			xml_load_pointer_visitor visitor(node,*root,info);
 

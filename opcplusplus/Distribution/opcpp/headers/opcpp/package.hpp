@@ -35,9 +35,6 @@ namespace package_detail {
 struct reader;
 struct graph_writer;
 struct graph_reader;
-template<class Base, class... Mixins> struct reflected_base;
-template<class Base> struct reflected_base<Base> { using type = Base; };
-template<class Base, class T> struct reflected_base<Base, std::enable_shared_from_this<T>> { using type = Base; };
 template<class T>
 inline constexpr bool eligible = (std::is_integral_v<T> && !std::is_same_v<T, bool>)
                              || std::is_same_v<T, float> || std::is_same_v<T, double>;

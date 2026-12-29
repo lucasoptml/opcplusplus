@@ -53,6 +53,54 @@ opmacro guard_meta_end
 
 
 
+code heading
+{
+// A weak or atomic handle cannot safely expose a bare get_pointer().
+// lock() pins a snapshot only for as long as the caller keeps it.
+#ifdef OPCPP_CXX11
+namespace opcpp
+{
+    namespace accessors
+    {
+        struct snapshot_pointer_info : smart_pointer_info
+        {
+            explicit snapshot_pointer_info(const data_field& field) : smart_pointer_info(field) {}
+            virtual std::shared_ptr<const void> lock() const = 0;
+            snapshot read() override { return snapshot(lock()); }
+            bool is_null() override { return !lock(); }
+            virtual const void* handle_type() const = 0;
+
+            template<class Handle>
+            static const void* token()
+            {
+                static char key;
+                return &key;
+            }
+
+            template<class Handle>
+            Handle* cast()
+            {
+                return handle_type() == token<Handle>() ? static_cast<Handle*>(address()) : NULL;
+            }
+        };
+
+        struct weak_ptr_info : snapshot_pointer_info
+        {
+            explicit weak_ptr_info(const data_field& field) : snapshot_pointer_info(field) {}
+            void visit(visitor_base& visitor) override { visitor.visit(*this); }
+            bool expired() const { return owner().expired(); }
+        };
+
+        struct atomic_shared_ptr_info : snapshot_pointer_info
+        {
+            explicit atomic_shared_ptr_info(const data_field& field) : snapshot_pointer_info(field) {}
+            void visit(visitor_base& visitor) override { visitor.visit(*this); }
+        };
+    }
+}
+#endif
+}
+
 code footer
 {
 	// Visual Studio / MSVC STL:
@@ -1160,6 +1208,14 @@ code footer
 					virtual void* address() { return data; }
 					virtual void* get_pointer() { return data ? const_cast<basetype_noconst*>(data->get()) : NULL; }
 					virtual long use_count() { return data ? data->use_count() : 0; }
+					pointer_info::snapshot read() override
+					{
+						return pointer_info::snapshot(data ? std::shared_ptr<const void>(*data) : std::shared_ptr<const void>());
+					}
+					std::weak_ptr<const void> owner() const override
+					{
+						return data ? std::weak_ptr<const void>(*data) : std::weak_ptr<const void>();
+					}
 
 					virtual member_info* new_copy()
 					{
@@ -1233,6 +1289,75 @@ code footer
 						return false;
 					}
 				};
+
+				// Snapshot accessors never store a strong owner in the reflection table.
+				template<class Handle, class Info>
+				struct snapshot_info_type : Info
+				{
+					typedef Handle ptr_type;
+					snapshot_info_type() : Info(invalid_field::get_instance()), data(NULL) {}
+					explicit snapshot_info_type(Handle& value) : Info(invalid_field::get_instance()), data(&value) {}
+					snapshot_info_type(const data_field& f, const Handle& value)
+						: Info(f), data(const_cast<Handle*>(&value)) {}
+
+					size_t type_size() override { return sizeof(Handle); }
+					void* address() override { return data; }
+					const void* handle_type() const override { return snapshot_pointer_info::token<Handle>(); }
+					member_info* new_copy() override { return new snapshot_info_type(*this); }
+					bool is_atomic() const override { return ops<Handle>::atomic; }
+					std::weak_ptr<const void> owner() const override
+					{
+						return data ? ops<Handle>::owner(*data) : std::weak_ptr<const void>();
+					}
+					std::shared_ptr<const void> lock() const override
+					{
+						return data ? ops<Handle>::lock(*data) : std::shared_ptr<const void>();
+					}
+					void reset() override { if (data) ops<Handle>::reset(*data); }
+
+				private:
+					template<class H> struct ops
+					{
+						enum { atomic = 0 };
+						static std::weak_ptr<const void> owner(const H& h) { return h; }
+						static std::shared_ptr<const void> lock(const H& h) { return h.lock(); }
+						static void reset(H& h) { h.reset(); }
+					};
+				#ifdef OPCPP_CXX20
+					template<class T> struct ops<std::atomic<std::shared_ptr<T>>>
+					{
+						enum { atomic = 1 };
+						static std::weak_ptr<const void> owner(const Handle& h) { return h.load(); }
+						static auto lock(const Handle& h) { return h.load(); }
+						static void reset(Handle& h) { h.store({}); }
+					};
+					template<class T> struct ops<std::atomic<std::weak_ptr<T>>>
+					{
+						enum { atomic = 1 };
+						static std::weak_ptr<const void> owner(const Handle& h) { return h.load(); }
+						static auto lock(const Handle& h) { return h.load().lock(); }
+						static void reset(Handle& h) { h.store({}); }
+					};
+				#endif
+					void set_data(const Handle* value) { data = const_cast<Handle*>(value); }
+					friend struct member_info;
+					Handle* data;
+				};
+
+				template<class T> struct selector<std::weak_ptr<T>>
+				{
+					typedef snapshot_info_type<std::weak_ptr<T>, weak_ptr_info> type;
+				};
+			#ifdef OPCPP_CXX20
+				template<class T> struct selector<std::atomic<std::shared_ptr<T>>>
+				{
+					typedef snapshot_info_type<std::atomic<std::shared_ptr<T>>, atomic_shared_ptr_info> type;
+				};
+				template<class T> struct selector<std::atomic<std::weak_ptr<T>>>
+				{
+					typedef snapshot_info_type<std::atomic<std::weak_ptr<T>>, weak_ptr_info> type;
+				};
+			#endif
 
 				expand guard_end
 #endif // OPCPP_CXX11

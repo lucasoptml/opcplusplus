@@ -198,7 +198,7 @@ namespace opcpp
 				void visit(key_container_info& info);
 
 				//pointer
-				void visit(pointer_info& info);
+				void visit(raw_pointer_info& info);
 
 				//array
 				void visit(array_info& info);
@@ -319,7 +319,7 @@ namespace opcpp
 				}
 
 				//pointer
-				void visit(pointer_info& info)
+				void visit(raw_pointer_info& info)
 				{
 					if(!info.is_transient())
 						super::visit(info);
@@ -345,7 +345,7 @@ namespace opcpp
 			class binary_save_pointer_visitor : public visitor_base
 			{
 			public:
-				binary_save_pointer_visitor(streamtype& f, binary_save_archiver<streamtype>& r, pointer_info& p) : pointer(p), file(f), root(r) {}
+				binary_save_pointer_visitor(streamtype& f, binary_save_archiver<streamtype>& r, raw_pointer_info& p) : pointer(p), file(f), root(r) {}
 
 				template<typename t>
 				void serialize_bytes(t& data)
@@ -362,7 +362,7 @@ namespace opcpp
 			protected:
 				binary_save_archiver<streamtype>& root;
 				streamtype&		      file;
-				pointer_info&	      pointer;
+				raw_pointer_info&	      pointer;
 			};
 
 			//Binary Save Vector Visitor - applied to serialize container contents
@@ -446,7 +446,7 @@ namespace opcpp
 				void visit(key_container_info& info);
 
 				//pointers
-				void visit(pointer_info& info)
+				void visit(raw_pointer_info& info)
 				{
 					binary_save_pointer_visitor<streamtype> visitor(file,*root,info);
 
@@ -528,7 +528,7 @@ namespace opcpp
 				
 				void visit(class_info& info);
 
-				void visit(pointer_info& info)
+				void visit(raw_pointer_info& info)
 				{
 					for(bool i = container.begin(); i; i = container.increment())
 						super::visit(info);
@@ -637,7 +637,7 @@ namespace opcpp
 				}
 
 				//pointers
-				void visit(pointer_info& info)
+				void visit(raw_pointer_info& info)
 				{
 					binary_save_pointer_visitor<streamtype> visitor(file,*root,info);
 
@@ -1064,7 +1064,7 @@ namespace opcpp
 		}
 
 		template<class streamtype>
-		inline void binary_save_data_visitor<streamtype>::visit(pointer_info& info)
+		inline void binary_save_data_visitor<streamtype>::visit(raw_pointer_info& info)
 		{
 			binary_save_pointer_visitor<streamtype> visitor(file,*root,info);
 
@@ -1336,7 +1336,7 @@ namespace opcpp
 				void visit(key_container_info& info);
 
 				//pointer
-				void visit(pointer_info& info);
+				void visit(raw_pointer_info& info);
 
 				//array
 				void visit(array_info& info);
@@ -1475,7 +1475,7 @@ namespace opcpp
 				}
 
 				//pointer
-				void visit(pointer_info& info)
+				void visit(raw_pointer_info& info)
 				{
 					if(!info.is_transient())
 						super::visit(info);
@@ -1501,7 +1501,7 @@ namespace opcpp
 			class binary_load_pointer_visitor : public visitor_base
 			{
 			public:
-				binary_load_pointer_visitor(type& i, binary_load_archiver<type>& r, pointer_info& p) : pointer(p), file(i), root(r) {}
+				binary_load_pointer_visitor(type& i, binary_load_archiver<type>& r, raw_pointer_info& p) : pointer(p), file(i), root(r) {}
 
 				template<typename t>
 				void deserialize_bytes(t& data)
@@ -1518,7 +1518,7 @@ namespace opcpp
 			protected:
 				binary_load_archiver<type>& root;
 				type&			            file;
-				pointer_info&	            pointer;
+				raw_pointer_info&	            pointer;
 			};
 
 
@@ -1644,7 +1644,7 @@ namespace opcpp
 				void visit(vector_info& info);
 
 				//pointers
-				void visit(pointer_info& info)
+				void visit(raw_pointer_info& info)
 				{
 					binary_load_pointer_visitor<type> visitor(file,*root,info);
 
@@ -1744,7 +1744,7 @@ namespace opcpp
 
 				void visit(class_info& info);
 
-				void visit(pointer_info& info)
+				void visit(raw_pointer_info& info)
 				{
 					binary_load_pointer_visitor<type> visitor(file,*root,info);
 
@@ -1901,7 +1901,7 @@ namespace opcpp
 				void visit(key_container_info& info);
 
 				//pointers
-				void visit(pointer_info& info)
+				void visit(raw_pointer_info& info)
 				{
 					binary_load_pointer_visitor<type> visitor(file,*root,info);
 
@@ -2149,7 +2149,7 @@ namespace opcpp
 		}
 
 		template<class type>
-		inline void binary_load_data_visitor<type>::visit(pointer_info& info)
+		inline void binary_load_data_visitor<type>::visit(raw_pointer_info& info)
 		{
 			binary_load_pointer_visitor<type> visitor(file,*root,info);
 			

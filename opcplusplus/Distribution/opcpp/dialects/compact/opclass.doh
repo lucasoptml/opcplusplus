@@ -151,7 +151,11 @@ public:
 note opclass::body::super(parent_name)
 {
 public:
+#ifdef OPCPP_CXX11
+	typedef typename ::opcpp::metafunction::reflected_base<parent_name>::type Super;
+#else
 	typedef parent_name Super;
+#endif
 }
 
 note opclass::body::super_noparent()

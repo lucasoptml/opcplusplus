@@ -59,9 +59,14 @@ namespace opcpp
 		struct class_info;
 		struct struct_info;
 		struct pointer_info;
+			struct raw_pointer_info;
+			struct owning_pointer_info;
 		struct smart_pointer_info;
 			struct unique_ptr_info;
 			struct shared_ptr_info;
+		struct snapshot_pointer_info;
+			struct weak_ptr_info;
+			struct atomic_shared_ptr_info;
 		struct optional_info;
 		struct reference_info;
 		struct pair_info;
@@ -105,9 +110,14 @@ namespace opcpp
 			using opcpp::accessors::struct_info;
 			using opcpp::accessors::enum_info;
 			using opcpp::accessors::pointer_info;
+				using opcpp::accessors::raw_pointer_info;
+				using opcpp::accessors::owning_pointer_info;
 			using opcpp::accessors::smart_pointer_info;
 				using opcpp::accessors::unique_ptr_info;
 				using opcpp::accessors::shared_ptr_info;
+			using opcpp::accessors::snapshot_pointer_info;
+				using opcpp::accessors::weak_ptr_info;
+				using opcpp::accessors::atomic_shared_ptr_info;
 			using opcpp::accessors::optional_info;
 			using opcpp::accessors::reference_info;
 			using opcpp::accessors::pair_info;
@@ -455,20 +465,17 @@ namespace opcpp
 					visit((member_info&)info);
 				}
 
-				virtual void visit(smart_pointer_info& info)
-				{
-					visit((member_info&)info);
-				}
+				virtual void visit(raw_pointer_info& info) { visit((pointer_info&)info); }
+				virtual void visit(smart_pointer_info& info) { visit((pointer_info&)info); }
+				virtual void visit(owning_pointer_info& info) { visit((smart_pointer_info&)info); }
+				virtual void visit(unique_ptr_info& info) { visit((owning_pointer_info&)info); }
+				virtual void visit(shared_ptr_info& info) { visit((owning_pointer_info&)info); }
 
-					virtual void visit(unique_ptr_info& info)
-					{
-						visit((smart_pointer_info&)info);
-					}
-
-					virtual void visit(shared_ptr_info& info)
-					{
-						visit((smart_pointer_info&)info);
-					}
+			#ifdef OPCPP_CXX11
+				virtual void visit(snapshot_pointer_info& info) { visit((smart_pointer_info&)info); }
+				virtual void visit(weak_ptr_info& info) { visit((snapshot_pointer_info&)info); }
+				virtual void visit(atomic_shared_ptr_info& info) { visit((snapshot_pointer_info&)info); }
+			#endif
 
 				virtual void visit(optional_info& info)
 				{

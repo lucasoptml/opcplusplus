@@ -117,7 +117,7 @@ struct PointerBindVisitor : public visitor_base
 
 	PointerBindVisitor(class_base* c, struct_base* s) : targetClass(c), targetStruct(s) {}
 
-	void visit(pointer_info& info) override
+	void visit(raw_pointer_info& info) override
 	{
 		if (info.get_inner()->to<class_info>())
 		{

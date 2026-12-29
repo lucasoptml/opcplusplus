@@ -681,7 +681,7 @@ code heading
 						for (bool ok = i.begin(); ok; ok = i.increment()) { i.get_key()->visit(dv); i.get_inner()->visit(dv); }
 					}
 
-					void visit(::opcpp::accessors::pointer_info& i)
+					void visit(::opcpp::accessors::raw_pointer_info& i)
 					{
 						if (skip(i)) return;
 						::opcpp::accessors::member_info* in = i.get_inner();
@@ -956,7 +956,7 @@ code heading
 						for (size_t k = 0u; k < n && src.ok(); ++k) i.insert_visit(dv, dv);
 					}
 
-					void visit(::opcpp::accessors::pointer_info& i)
+					void visit(::opcpp::accessors::raw_pointer_info& i)
 					{
 						if (skip(i)) return;
 						::opcpp::accessors::member_info* in = i.get_inner();

@@ -1,9 +1,5 @@
 // Include after opc++directdialect.doh. Empty extension points leave ordinary
 // Direct archive sessions unchanged when this feature is absent.
-extendpoint compact_registration_includes
-{
-    #include <memory>
-};
 extendpoint direct_archive_includes
 {
     #include <opcpp/package.hpp>
@@ -32,14 +28,6 @@ extendpoint class_type_instance_body
         return std::shared_ptr<Type>(static_cast<Type*>(this->new_instance()));
     }
 };
-
-// Registration has one reflected base. A trailing enable_shared_from_this
-// mixin has no serialized fields and must stay out of the Super typedef.
-override note opclass::body::super(parent_name)
-{
-public:
-    typedef typename ::opcpp::package_detail::reflected_base<parent_name>::type Super;
-}
 
 note opstruct::membertype(data_type, native, transient) { ::opcpp::package_t<data_type, native || transient> }
 note opclass::membertype(data_type, native, transient) { ::opcpp::package_t<data_type, native || transient> }

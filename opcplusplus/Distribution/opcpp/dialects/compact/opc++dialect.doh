@@ -12,8 +12,6 @@
 //   - Optional OPCPP_COMPACT_INTERNAL_ONLY mode to omit reflection strings
 //****************************************************************
 
-extension compact_registration_includes;
-
 code heading
 {
 	#ifndef OPCPP_STANDARD_DIALECT
@@ -25,12 +23,12 @@ code heading
 	#include <iterator>
 	#include <cstddef>
 	#include <cstring>
-	extensionpoint compact_registration_includes;
 
 	// C++ standard version detection (works on MSVC without /Zc:__cplusplus as well as GCC/Clang)
 	#if (defined(_MSVC_LANG) && _MSVC_LANG >= 201103L) || __cplusplus >= 201103L
 		#define OPCPP_CXX11 1
 		#include <type_traits>
+		#include <memory>
 		#include <cstdint>
 		#define OPCPP_CONSTEXPR constexpr
 	#else
@@ -45,6 +43,7 @@ code heading
 	#if (defined(_MSVC_LANG) && _MSVC_LANG >= 202002L) || __cplusplus >= 202002L
 		#define OPCPP_CXX20 1
 		#include <compare>
+		#include <atomic>
 	#endif
 	#if (defined(_MSVC_LANG) && _MSVC_LANG >= 202302L) || __cplusplus >= 202302L
 		#define OPCPP_CXX23 1
