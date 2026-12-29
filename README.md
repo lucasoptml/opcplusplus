@@ -19,6 +19,12 @@ supports reflection of stl data structures.
 [reflection dialect definition](opcplusplus/Distribution/opcpp/dialects/opc++dialect.doh)
 
 
+## Structure of arrays
+
+[Iterate over SoA rows](opcplusplus/Documentation/SoA.md) with `each` or
+`each_disjoint` on generated containers and views. The guide covers checked
+ranges, aliasing, parallel jobs and paired benchmark results.
+
 ## JSON and XML archives
 
 [Save and load reflected data](opcplusplus/Documentation/Archives.md) with
