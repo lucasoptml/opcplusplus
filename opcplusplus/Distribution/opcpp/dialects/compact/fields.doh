@@ -173,10 +173,10 @@ namespace opcpp
 			// Fast internal visit when caller already holds the exact owning subobject pointer
 			inline void visit_direct(void* owner_subobject, visitor_base& visitor) const
 			{
-				if (is_direct_fn)
-					(*visit_member_function)(owner_subobject, *this, visitor);
-				else
-					(*visit_member_function)(reinterpret_cast<char*>(owner_subobject) + offset, *this, visitor);
+				void* target = owner_subobject;
+				if (!is_direct_fn)
+					target = static_cast<char*>(owner_subobject) + offset;
+				visit_member_function(target, *this, visitor);
 			}
 
 			// Defined in compact/registration.doh once class_type and struct_type are complete

@@ -205,6 +205,17 @@ namespace opcpp
 				pod_flag(in_pod)
 			{}
 
+			void visit_local_fields(void* object, visitor_base& visitor) const
+			{
+				if (!local_field_count)
+					return;
+
+				char* owner = static_cast<char*>(object) - base_offset;
+				const data_field* end = local_fields + local_field_count;
+				for (const data_field* field = local_fields; field != end; ++field)
+					field->visit_direct(owner, visitor);
+			}
+
 			data_field* find_local_field(const char* name, unsigned int hash) const
 			{
 				for (size_t i = 0; i < local_field_count; ++i)
@@ -307,12 +318,7 @@ namespace opcpp
 				if (parent_type)
 					parent_type->visit_hierarchy(object, visitor);
 
-				if (local_field_count)
-				{
-					char* subobj = reinterpret_cast<char*>(object) - base_offset;
-					for (size_t i = 0; i < local_field_count; ++i)
-						local_fields[i].visit_direct(subobj, visitor);
-				}
+				visit_local_fields(object, visitor);
 			}
 
 			virtual bool visit(class_base* object, visitor_base& visitor)
@@ -531,12 +537,7 @@ namespace opcpp
 				if (parent_type)
 					parent_type->visit_instance(object, visitor);
 
-				if (local_field_count)
-				{
-					char* subobj = reinterpret_cast<char*>(object) - base_offset;
-					for (size_t i = 0; i < local_field_count; ++i)
-						local_fields[i].visit_direct(subobj, visitor);
-				}
+				visit_local_fields(object, visitor);
 			}
 
 		protected:
