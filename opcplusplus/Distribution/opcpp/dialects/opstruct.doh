@@ -127,7 +127,7 @@ namespace opcpp
 			{
 			}
 
-			friend opcpp::accessors::struct_info;
+			friend struct opcpp::accessors::struct_info;
 
 			opcpp::registration::struct_type* object_type;
 			struct_base* object;
@@ -599,7 +599,7 @@ note opstruct::source::visit_map::mapping(member_name,alt_scope,alt_class_name,s
 	{
 		if( boxed.get_type()->is_child_of( *opcpp::registration alt_scope::alt_class_name::type::get_instance() ) )
 		{
-			scope::class_name* correctobject = static_cast<scope::class_name*>(boxed.get_object());
+			scope::class_name* correctobject = static_cast< scope::class_name* >(boxed.get_object());
 			static_visit(correctobject,visitor);
 			return true;
 		}
@@ -668,7 +668,7 @@ category opstruct
 
 note opstruct::body::private_constructor_fix(class_name,scope)
 {
-	friend opcpp::registration::detail::create_instance< scope::class_name >;
+	friend struct opcpp::registration::detail::create_instance< scope::class_name >;
 }
 
 

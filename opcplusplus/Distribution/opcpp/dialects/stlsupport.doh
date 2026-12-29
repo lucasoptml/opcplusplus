@@ -233,7 +233,7 @@ code footer
 
 				expand guard_start(VECTOR)
 
-				template<typename t, typename a, typename Container = std::vector<t,a>>
+				template<typename t, typename a, typename Container = std::vector<t,a> >
 				struct vector_info_type : single_container_info< Container, vector_info>
 				{
 					typedef single_container_info< Container, vector_info> super;
