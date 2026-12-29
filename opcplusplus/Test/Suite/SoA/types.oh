@@ -1,0 +1,28 @@
+namespace demo
+{
+    SoA opstruct Particle
+    {
+    public:
+        float x;
+        float y;
+        float vx;
+        float vy;
+        native int scratch;
+        static int shared;
+    };
+
+    SoA opstruct Counter
+    {
+    public:
+        unsigned int ticks;
+        double elapsed;
+    };
+
+    SoA opstruct Flags
+    {
+        bool active;
+        transient int count;
+    };
+
+    opstruct Plain { float x; };
+}

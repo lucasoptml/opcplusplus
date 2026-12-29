@@ -962,6 +962,29 @@ int main()
     std::sort(bv.begin(), bv.end(), [](const auto& a, const auto& b) { return a.min_x < b.min_x; });
     assert(boxes[0].body_id == 2 && boxes[1].body_id == 7);
 
+    // Apply row proxies across the same public, private, transient and bool columns.
+    parts.each([](auto row) { row.secret_gen = row.id; row.alive = true; });
+    parts.each_disjoint(1, 2, [](auto row) { row.cached_speed = float(row.id); });
+    const auto& frozen = parts;
+    size_t visited = 0;
+    frozen.each([&](auto row) {
+        static_assert(std::is_same_v<decltype(row), Particle::SoA::ConstRef>);
+        assert(row.alive && row.secret_gen == row.id);
+        if (visited > 0) assert(row.cached_speed == float(row.id));
+        ++visited;
+    });
+    assert(visited == 3);
+    ext_view.last(2).each_disjoint([](auto row) { row.x += 1; });
+    assert(raw_x[0] == 10 && raw_x[1] == 21 && raw_x[2] == 31);
+    // Deliberately aliased external columns use ordinary iteration.
+    Star::SoA::View overlapping(raw_x, raw_x, raw_b, 3);
+    overlapping.each(0, 1, [](auto row) { ++row.x; ++row.y; });
+    assert(raw_x[0] == 12);
+    caught = false;
+    try { parts.each_disjoint(1, size_t(-1), [](auto) {}); }
+    catch (const std::out_of_range&) { caught = true; }
+    assert(caught);
+
     // 10. Coexistence with opC++ reflection
     assert(opcpp::registration::get_struct_type<Particle>::get() != nullptr);
     assert(&p3.get_type() == opcpp::registration::get_struct_type<Particle>::get());
