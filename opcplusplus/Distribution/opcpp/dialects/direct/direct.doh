@@ -2002,6 +2002,11 @@ code footer
 				template<typename T>
 				struct codec_ops;
 
+				// Optional archive features may specialize this dispatcher for both
+				// descriptor fields and values nested in containers.
+				template<typename T>
+				struct session_codec : codec_ops<T> {};
+
 				template<typename T>
 				struct codec_holder
 				{
@@ -2010,8 +2015,8 @@ code footer
 
 				template<typename T>
 				const field_codec codec_holder<T>::instance = {
-					&codec_ops<T>::save,
-					&codec_ops<T>::load
+					&session_codec<T>::save,
+					&session_codec<T>::load
 				};
 
 				template<typename T, bool NeedCodec>
@@ -2677,11 +2682,11 @@ code footer
 				{
 					static inline void save(archive_write_ctx& ctx, const T& v)
 					{
-						codec_ops<T>::save(ctx, &v);
+						session_codec<T>::save(ctx, &v);
 					}
 					static inline bool load(archive_read_ctx& ctx, T& v)
 					{
-						return codec_ops<T>::load(ctx, &v);
+						return session_codec<T>::load(ctx, &v);
 					}
 				};
 

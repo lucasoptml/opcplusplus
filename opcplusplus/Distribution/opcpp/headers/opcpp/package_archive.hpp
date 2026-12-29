@@ -2,6 +2,7 @@
 // Included after the Direct codecs. Only package sessions redirect the
 // vector payloads. Plain Direct archives retain their original format.
 #include <opcpp/package_checks.hpp>
+#include <opcpp/package_graph.hpp>
 #include <bit>
 #include <cstdint>
 
@@ -56,7 +57,7 @@ struct codec_ops< ::opcpp::package_vector<T>> {
 namespace opcpp::package_detail {
 // Native-layout prototype. Use matching schema and ABI on both ends.
 inline constexpr unsigned char signature[] = {
-    'O', 'P', 'K', 2, sizeof(std::size_t), sizeof(long), sizeof(wchar_t),
+    'O', 'P', 'K', 3, sizeof(std::size_t), sizeof(long), sizeof(wchar_t),
     std::endian::native == std::endian::little ? 1 : 2
 };
 static_assert(header_size == sizeof(signature) + 2 * sizeof(std::uint64_t));
@@ -68,13 +69,25 @@ void save_package(std::vector<unsigned char>& out, const T& value) {
     out.assign(std::begin(package_detail::signature), std::end(package_detail::signature));
     out.resize(package_detail::header_size);
     std::vector<unsigned char> metadata;
-    direct::write_sink sink(metadata);
-    direct::archive_write_ctx ctx(sink);
-    direct::fallback_save_visitor fallback(ctx, true);
-    ctx.fallback_visitor = &fallback;
-    ctx.package_output = &out;
-    direct::save_value(ctx, value);
-    sink.flush();
+    auto write = [&](package_detail::graph_writer& graph) {
+        direct::write_sink sink(metadata);
+        direct::archive_write_ctx ctx(sink);
+        direct::fallback_save_visitor fallback(ctx, true);
+        ctx.fallback_visitor = &fallback;
+        ctx.package_output = &out;
+        ctx.package_graph = &graph;
+        direct::save_value(ctx, value);
+        sink.flush();
+    };
+    package_detail::graph_writer graph;
+    write(graph);
+    if (graph.replay) {
+        package_detail::graph_writer replay;
+        replay.known = &graph.owners;
+        metadata.clear();
+        out.resize(package_detail::header_size);
+        write(replay);
+    }
     const std::uint64_t payload = out.size() - package_detail::header_size;
     std::memcpy(out.data() + sizeof(package_detail::signature), &payload, sizeof(payload));
     out.insert(out.end(), metadata.begin(), metadata.end());
@@ -85,6 +98,7 @@ void save_package(std::vector<unsigned char>& out, const T& value) {
 namespace package_detail {
 struct sections {
     package_bytes payload, metadata;
+    unsigned char version = 0;
 };
 
 inline bool inspect(package_bytes input, const package_check& verify, sections& result) {
@@ -93,10 +107,10 @@ inline bool inspect(package_bytes input, const package_check& verify, sections& 
     if (input.size() < legacy_size || std::memcmp(input.data(), signature, 3) ||
         std::memcmp(input.data() + 4, signature + 4, 4)) return false;
     const auto version = input[3];
-    if (version != 1 && version != signature[3]) return false;
+    if (version < 1 || version > signature[3]) return false;
     const auto prefix = version == 1 ? legacy_size : header_size;
     if (input.size() < prefix) return false;
-    if (version == 2) {
+    if (version >= 2) {
         std::uint64_t total;
         std::memcpy(&total, input.data() + legacy_size, sizeof(total));
         if (total != input.size()) return false;
@@ -107,7 +121,7 @@ inline bool inspect(package_bytes input, const package_check& verify, sections& 
     // Verify all bytes, including metadata, before Direct interprets any fields.
     if (verify && !verify(input)) return false;
     const auto n = static_cast<std::size_t>(size);
-    result = {input.subspan(prefix, n), input.subspan(prefix + n)};
+    result = {input.subspan(prefix, n), input.subspan(prefix + n), version};
     return true;
 }
 
@@ -119,8 +133,10 @@ bool decode(const sections& parts, T& value, std::shared_ptr<const void> owner =
     direct::fallback_load_visitor fallback(ctx, true);
     ctx.fallback_visitor = &fallback;
     ctx.package_input = &state;
+    graph_reader graph;
+    if (parts.version >= 3) ctx.package_graph = &graph;
     return direct::load_value(ctx, value) && source.ok() && !source.flat_remaining()
-        && state.used == parts.payload.size();
+        && state.used == parts.payload.size() && graph.complete();
 }
 }
 
