@@ -19,8 +19,8 @@
 
 // Note: This is where you should set the compiler version!
 
-float    opVersion::Version       = 0.11f;
-opString opVersion::VersionString = "0.11.0";
+float    opVersion::Version       = 1.5f;
+opString opVersion::VersionString = "1.5.0";
 
 // ASCII logo for the comment at the top of each generated file.
 const char* opVersion::GetLogo()

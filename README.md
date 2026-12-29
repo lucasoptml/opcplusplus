@@ -5,14 +5,11 @@
 
 </p>
 
-compiler for c++ headers with custom attributes/modifiers via language extension dialects: outputs generated src/h, xml definitions.
+opC++ adds reflection, introspection and custom dialects to C++.
+It reads `.oh` headers and `.doh` dialects and generates C++ and XML metadata.
+The original opC++ 1.0 dates to 2007.
 
-default extension dialect generates mirrored reflection structure, fast dynamic casts, stack memory only, no heap allocations.
-
-supports reflection of stl data structures.
-
-
-## 0.11 preview
+## 1.5.0 preview
 
 [Install the Windows or Linux x64 compiler](RELEASE.md) or use the VS Code
 extension with its bundled compiler. Copy the [starter](examples/starter/)
@@ -27,7 +24,9 @@ guide](opcplusplus/Documentation/Projects.md) covers named projects,
 Use `opcplusplus --available-features` to browse layers. Add
 `--cpp-standard c++17` to check a downstream C++ target. See the
 [dialect feature guide](opcplusplus/Documentation/DialectFeatures.md) for
-requirements, descriptions, JSON output and checked access.
+requirements, descriptions, JSON output and checked access. Direct users who
+only need reflection or text archives can [omit binary codecs](opcplusplus/Documentation/DialectFeatures.md#choose-which-binary-code-to-link)
+with `OPCPP_DIRECT_NO_BINARY`.
 
 ### Maintainers
 

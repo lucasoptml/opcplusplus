@@ -14,7 +14,7 @@ You can append `features/ecs_flow.doh` to any version for flow analysis.
 
 The only new modifier is `system`. The prototype uses C++20 and the header
 [opcpp/ecs.hpp](../Distribution/opcpp/headers/opcpp/ecs.hpp). It works with the
-0.11 generator and has no external ECS dependency. The existing SoA containers
+1.5.0 generator and has no external ECS dependency. The existing SoA containers
 are independent.
 
 ## Run the example

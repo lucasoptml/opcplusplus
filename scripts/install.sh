@@ -3,7 +3,7 @@
 set -eu
 die() { printf '%s\n' "$*" >&2; exit 1; }
 prefix=${HOME:?}/.local
-version=0.11.0
+version=1.5.0
 archive=
 digest=
 mode=install

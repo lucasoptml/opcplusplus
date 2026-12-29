@@ -13,7 +13,7 @@ alias qualifiers. The rest of this page describes the default `updates` mode.
 
 ## Run
 
-Start in this directory with Python 3.9+ and an opC++ 0.11 compiler. Use an x64 Visual Studio developer prompt for MSVC.
+Start in this directory with Python 3.9+ and an opC++ 1.5.0 compiler. Use an x64 Visual Studio developer prompt for MSVC.
 
 ```sh
 python benchmark.py --opcpp path/to/opcplusplus.exe --cxx cl --csv timings.csv
