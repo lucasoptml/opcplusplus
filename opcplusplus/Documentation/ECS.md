@@ -177,6 +177,107 @@ constant argument describes only that input. Observations never weaken the
 declared access set. The original C++ update supports normal branches and loops
 with tracing off or on.
 
+## Describe branches and loops at compile time
+
+The [flow header](../Distribution/opcpp/headers/opcpp/ecs/flow.hpp) is included
+by `<opcpp/ecs.hpp>`. Put a hand-authored `describe` method next to the actual
+update. The [regression systems](../Test/Suite/ECS/types.oh) show examples.
+No new modifier or compiler build is required.
+
+```cpp
+system opstruct Movement
+{
+    Position& position;
+    const Velocity& velocity;
+    const Frozen* ice;
+
+    static constexpr void describe(auto& flow)
+    {
+        flow.If(flow.And(flow.Present("ice"), [&]{ return flow.Test("ice"); }),
+                [&]{ flow.Return(); });
+        flow.Read("velocity");
+        flow.Update("position");
+    }
+
+    inline void update(float dt)
+    {
+        if (ice && ice->hits > 0) return;
+        position.x += velocity.x * dt;
+        position.y += velocity.y * dt;
+    }
+};
+```
+
+```cpp
+constexpr auto effects = opcpp::ecs::analyze_flow<Movement>();
+static_assert(effects.local() && effects.returns && effects.falls_through);
+static_assert(effects.fields[0].written && effects.fields[2].tested);
+```
+
+The analyzer runs at compile time and reports **possible** effects on named
+bindings. It never narrows the declared access set. The ordinary C++ update
+is the only body executed per entity. The optional scalar trace above is
+independent.
+
+- `Read`, `Write` and `Update` record a read, write or both. `Present` checks
+  an optional binding without dereferencing it. `Test` reads the binding and
+  treats either outcome as possible. Use `External()` for access through
+  handles, callbacks, globals, shared arguments or unknown code.
+- `If(test, thenFn, elseFn)` takes an optional else branch. A condition can
+  be a compile-time boolean, symbolic test or lambda returning a test.
+  Use `Not`, `And` and `Or` with a lazy right-hand lambda for short circuiting.
+  At a join, a binding is known present only if every surviving path agrees.
+  `Return()` terminates the current path, including inside nested loops.
+- `For(count, fn)` walks a known compile-time trip count, passing the index.
+  `ForEach("links", fn)` models a possibly empty range in one symbolic
+  iteration. Describe value-dependent choices with `Test`. This model tracks
+  immutable binding presence and possible effects, not iteration counts,
+  values carried between iterations or individual members.
+- `Continue()` transfers the current path to the next iteration of the
+  innermost loop. `Break()` transfers it to that loop's exit. Later flow
+  operations on a terminated path have no effect. These methods affect
+  analysis state only. Keep analysis lambdas free of ordinary side effects.
+
+```cpp
+flow.ForEach("links", [&] {
+    flow.If(flow.Test("links"), [&]{ flow.Continue(); });
+    flow.If(flow.Test("links"), [&]{ flow.Break(); });
+    flow.If(flow.Test("links"), [&]{ flow.Return(); });
+    flow.Update("position");
+});
+```
+
+The tests define `OPCPP_ECS_REQUIRE_FLOW` so even ordinary runs must describe
+every bound system. An unknown name, an unguarded optional access, a write
+to a const binding or a jump outside a loop fails constant evaluation.
+`inspect_flow<S>()` exposes error flags for negative tests. Define header
+configuration macros consistently across translation units.
+
+## Opt in to disjoint columns
+
+```cpp
+world.run_disjoint<Movement>(1.f / 60.f);
+bubbles.run_disjoint<Movement>(1.f / 60.f);
+```
+
+A disjoint call requires a valid local description and a `void update` taking
+zero or more arithmetic values by value with the exact supplied types.
+Every bound column must be distinct. Missing optional columns remain null.
+The query cache checks distinctness once per table. The inner loop passes one
+restricted pointer per column to the compiler on MSVC, Clang and GCC.
+
+**Caller contract** — access modified elements only through the supplied
+bindings or references derived from them during that chunk's execution.
+A captured pointer, entity lookup, global, callback or another view can
+violate this even when the columns have separate allocations. A handwritten
+description cannot verify what arbitrary C++ actually does. Violating the
+contract can produce incorrect optimized code. Use `run` for uncertain or
+external effects. Ordinary and fused runs keep their original alias rules.
+Disjoint execution provides no guarantee of parallel safety or SIMD.
+
+See [alias measurements](../Test/Suite/ECS/Benchmark/ALIAS.md) for the
+control build and observed speedups.
+
 ## Use handles for persistent links
 
 An `opcpp::ecs::ref<T>` holds an entity and resolves it each time. The world

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ecs/flow.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -85,6 +87,37 @@ consteval bool conflicts() {
             if (a.type == b.type && (a.writable || b.writable)) return true;
     return false;
 }
+
+// Handwritten today. The generator can later provide the same describe()
+// function from an update body without changing the execution API.
+template<class S>
+concept DescribedSystem = is_system<S> && requires(Flow<analyze<S>().size()>& flow) {
+    { S::describe(flow) } -> std::same_as<void>;
+};
+
+template<DescribedSystem S>
+consteval auto inspect_flow() {
+    constexpr auto bindings = analyze<S>();
+    Flow<bindings.size()> flow(bindings);
+    S::describe(flow);
+    return flow.report();
+}
+
+template<DescribedSystem S>
+consteval auto analyze_flow() {
+    constexpr auto result = inspect_flow<S>();
+    static_assert(!result.unguarded, "ECS flow: guard optional bindings before access");
+    static_assert(!result.writes_const, "ECS flow: write through a read-only binding");
+    static_assert(!result.invalid_jump, "ECS flow: Break or Continue outside a loop");
+    return result;
+}
+
+// Requiring scalar values avoids aliasing a component through a run argument.
+// This is eligibility for an explicit caller contract, not inferred purity.
+template<class S, class... Args>
+concept DisjointSystem = DescribedSystem<S> && (std::is_arithmetic_v<Args> && ...)
+    && requires { static_cast<void (S::*)(Args...)>(&S::update); }
+    && analyze_flow<S>().local();
 
 // An optional rehearsal of the authored update on scalar/whole-column operands.
 // Observations never narrow the scheduler's access set. No implicit bool conversion:
@@ -258,10 +291,15 @@ struct table {
 struct match {
     table* owner;
     std::vector<std::size_t> columns;
+    bool distinct = true;
 };
 
 template<class S>
 match bind(table& t) {
+#ifdef OPCPP_ECS_REQUIRE_FLOW
+    static_assert(DescribedSystem<S>, "ECS flow: provide static constexpr void describe(auto& flow)");
+    if constexpr (DescribedSystem<S>) static_assert(analyze_flow<S>().valid());
+#endif
     constexpr auto access = analyze<S>();
     match result{&t, {}};
     for (auto& b : access) {
@@ -270,6 +308,8 @@ match bind(table& t) {
         auto i = repeated ? missing : t.find(b.type);
         if (i == missing) i = t.find(b.type, b.name);
         if (i == missing && !b.optional) return {nullptr, {}};
+        if (i != missing && std::find(result.columns.begin(), result.columns.end(), i) != result.columns.end())
+            result.distinct = false;
         result.columns.push_back(i);
     }
     return result;
@@ -316,6 +356,44 @@ std::size_t execute(const match& m, MakeEntity make_entity, Args&... args) {
         auto count = (std::min)(t.capacity, t.size - first);
         for (std::size_t row = 0; row < count; ++row)
             update(row, [&](auto i) { return make_entity(c.ids[i]); }, args...);
+    }
+    return t.size;
+}
+
+// The alias promise belongs to one pointer parameter per actual column,
+// scoped to this chunk. Never apply it to ordinary or fused execution.
+#if defined(OPCPP_ECS_DISABLE_RESTRICT)
+    #define OPCPP_ECS_RESTRICT
+#elif defined(_MSC_VER)
+    #define OPCPP_ECS_RESTRICT __restrict
+#elif defined(__GNUC__) || defined(__clang__)
+    #define OPCPP_ECS_RESTRICT __restrict__
+#else
+    #define OPCPP_ECS_RESTRICT
+#endif
+
+template<class S, class... B, class Fn, class... T>
+inline void disjoint_loop(std::tuple<B...>, std::size_t n, Fn update,
+                          T* OPCPP_ECS_RESTRICT ... columns) {
+    for (std::size_t i = 0; i < n; ++i) {
+        S instance{{}, row_arg<B>(columns, i)...};
+        update(instance);
+    }
+}
+#undef OPCPP_ECS_RESTRICT
+
+template<class S, class... Args>
+std::size_t execute_disjoint(const match& m, Args... args) {
+    if (!m.distinct) throw std::logic_error("ECS disjoint bindings share a column");
+    auto& t = *m.owner;
+    constexpr auto bindings = S::opcpp_ecs_bindings();
+    for (std::size_t first = 0; first < t.size; first += t.capacity) {
+        auto& c = t.block(first);
+        [&]<std::size_t... I>(std::index_sequence<I...>) {
+            disjoint_loop<S>(bindings, (std::min)(t.capacity, t.size - first),
+                [=](S& system) { system.update(args...); },
+                start<std::tuple_element_t<I, decltype(bindings)>>(c, m.columns[I])...);
+        }(std::make_index_sequence<std::tuple_size_v<decltype(bindings)>>{});
     }
     return t.size;
 }
@@ -465,6 +543,16 @@ public:
         iteration lock(*this);
         std::size_t count = 0;
         for (auto& m : prepare<S>().matches) count += execute<S>(m, args...);
+        return count;
+    }
+
+    // Promise: all accesses to modified elements use the supplied row
+    // bindings or references derived from them. No alternate lookups.
+    template<class S, class... Args> requires DisjointSystem<S, Args...>
+    std::size_t run_disjoint(Args... args) {
+        iteration lock(*this);
+        std::size_t count = 0;
+        for (auto& m : prepare<S>().matches) count += detail::execute_disjoint<S>(m, args...);
         return count;
     }
 
@@ -643,6 +731,13 @@ public:
             Entity e(*world_, id, world_->slots_[id].generation);
             fn(e, (*this)[e]);
         }
+    }
+    template<class S, class... Args> requires DisjointSystem<S, Args...>
+    std::size_t run_disjoint(Args... args) const {
+        World::iteration lock(*world_);
+        for (auto& m : world_->prepare<S>().matches)
+            if (m.owner == table_) return detail::execute_disjoint<S>(m, args...);
+        throw std::logic_error("System requires components absent from this archetype");
     }
     template<class S, class... Args>
     std::size_t run(Args&&... args) const {

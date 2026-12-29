@@ -1,6 +1,7 @@
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
+#define OPCPP_ECS_REQUIRE_FLOW
 #include "Generated.oohindex"
 #include "Generated.ocppindex"
 #include <cassert>
@@ -21,6 +22,75 @@ static_assert(ecs::conflicts<Movement, Thaw>());
 static_assert(ecs::conflicts<Movement, Gather>());
 static_assert(!ecs::conflicts<Gather, Reset>());
 static_assert(!ecs::conflicts<Gather, Thaw>());
+
+// A missing describe() is a compile error in these tests, even without
+// OPCPP_ECS_TRACE. Access through an entity or callback stays unrestricted.
+constexpr auto movement_flow = ecs::analyze_flow<Movement>();
+static_assert(movement_flow.local() && movement_flow.returns && movement_flow.falls_through);
+static_assert(movement_flow.fields[0].written && movement_flow.fields[1].read);
+static_assert(movement_flow.fields[2].tested && movement_flow.fields[2].read);
+static_assert(ecs::analyze_flow<Thaw>().fields[0].written);
+static_assert(ecs::analyze_flow<Reset>().fields[1].written);
+static_assert(ecs::analyze_flow<Gather>().external);
+static_assert(ecs::analyze_flow<InvalidMutation>().external);
+static_assert(!ecs::analyze_flow<Drift>().fields[2].read);
+static_assert(ecs::analyze_flow<Follow>().external);
+static_assert(ecs::DisjointSystem<Movement, float>);
+static_assert(!ecs::DisjointSystem<Follow, const Position&>);
+static_assert(!ecs::DisjointSystem<Movement, float&>);
+struct ExternalStep : Drift {
+    static constexpr void describe(auto& flow) { flow.External(); }
+};
+static_assert(!ecs::DisjointSystem<ExternalStep, float>);
+constexpr auto label_flow = ecs::analyze_flow<ReadLabel>();
+static_assert(label_flow.breaks && label_flow.continues && label_flow.returns && label_flow.falls_through);
+
+// Exercise the control operators independently of live storage.
+consteval auto inspect(auto fn) {
+    ecs::Flow<3> flow(movement_access);
+    fn(flow);
+    return flow.report();
+}
+static_assert(inspect([](auto& flow) {
+    flow.If(flow.Not(flow.Present("ice")), [&]{ flow.Return(); });
+    flow.Read("ice");
+}).valid());
+static_assert(inspect([](auto& flow) {
+    flow.If(flow.Or(flow.Not(flow.Present("ice")), [&]{ return flow.Test("ice"); }),
+            [&]{ flow.Return(); });
+    flow.Read("ice");
+}).valid());
+static_assert(inspect([](auto& flow) {
+    flow.If(flow.Present("ice"), [&]{ flow.Read("ice"); });
+    flow.Read("ice"); // the absent path rejoins after the if
+}).unguarded);
+static_assert(inspect([](auto& flow) { flow.Write("velocity"); }).writes_const);
+static_assert(inspect([](auto& flow) { flow.Break(); }).invalid_jump);
+static_assert(inspect([](auto& flow) { flow.Continue(); }).invalid_jump);
+constexpr auto nested = inspect([](auto& flow) {
+    flow.For(3, [&](auto i) {
+        flow.If(i == 0, [&]{ flow.Continue(); });
+        flow.For(2, [&](auto j) {
+            flow.If(j == 0, [&]{ flow.Break(); });
+            flow.Read("ice"); // unreachable on every inner iteration
+        });
+        flow.If(i == 1, [&]{ flow.Write("position"); });
+        flow.If(i == 2, [&]{ flow.Return(); });
+    });
+    flow.External(); // unreachable after return
+});
+static_assert(nested.valid() && nested.local() && !nested.falls_through);
+static_assert(nested.breaks && nested.continues && nested.returns && nested.fields[0].written);
+static_assert(!nested.fields[2].read);
+constexpr auto loop_exit = inspect([](auto& flow) {
+    flow.For(3, [&](auto i) {
+        flow.If(i == 0, [&]{ flow.Continue(); });
+        flow.If(i == 1, [&]{ flow.Break(); });
+        flow.External();
+    });
+    flow.Write("position");
+});
+static_assert(loop_exit.local() && loop_exit.fields[0].written);
 
 #ifdef OPCPP_ECS_TRACE
 constexpr auto observed = ecs::trace<Drift>(0.5f);
@@ -237,7 +307,52 @@ void references() {
     assert(!world.spawn(Particle{}).try_get<float>());
 }
 
+void disjoint_updates() {
+    ecs::World world(129);
+    assert(world.run_disjoint<Movement>(1.f) == 0);
+    auto regular = world.archetype<Bubble>();
+    auto frozen = world.archetype<FrozenBubble>();
+    auto labels = world.archetype<StickyBubble>();
+    auto a = regular.create();
+    a.get<Velocity>().x = 2;
+    auto b = frozen.create();
+    b.get<Velocity>().x = 3;
+    b.get<Frozen>().hits = 1;
+    assert(world.run_disjoint<Movement>(1.f) == 2);
+    assert(a.get<Position>().x == 2 && b.get<Position>().x == 0);
+    assert(frozen.run_disjoint<Thaw>() == 1);
+    assert(frozen.run_disjoint<Movement>(0.5f) == 1 && b.get<Position>().x == 1.5f);
+    rejects([&]{ regular.run_disjoint<Thaw>(); });
+    for (auto str : {"", "-a-b.c", "d!e"}) {
+        auto e = labels.create();
+        e.get<Connections>().label = str;
+    }
+    assert(labels.run_disjoint<ReadLabel>() == 3);
+    labels.each([](auto, auto r) {
+        assert(r.position.x == (r.links.label.empty() ? 0 : r.links.label[0] == '-' ? 2 : 1));
+        assert(r.position.y == (r.links.label == "d!e" ? 0 : 1));
+    });
+    // Intentionally aliased. The first update doubles a.x and the second
+    // reads its new value. Never send this through the restricted kernel.
+    assert(world.run<Follow>(a.get<Position>()) == 5);
+    assert(a.get<Position>().x == 4 && b.get<Position>().x == 5.5f);
+
+    auto particles = world.archetype<Particle>();
+    for (int i = 0; i < 513; ++i) {
+        Particle p{};
+        p.velocity = float(i);
+        p.position = 1;
+        p.age = 3;
+        particles.create(p);
+    }
+    assert(world.run_disjoint<Drift>(0.5f) == 513);
+    particles.each([](auto, auto row) {
+        assert(row.position == 1 + row.velocity * 0.5f && row.age == 3);
+    });
+}
+
 int main() {
+    disjoint_updates();
     references();
     fused_updates();
     lifetimes();

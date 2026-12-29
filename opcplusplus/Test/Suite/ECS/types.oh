@@ -18,6 +18,13 @@ namespace demo
         const demo::Velocity& velocity;
         const demo::Frozen* ice;
 
+        static constexpr void describe(auto& flow)
+        {
+            flow.If(flow.And(flow.Present("ice"), [&]{ return flow.Test("ice"); }),
+                    [&]{ flow.Return(); });
+            flow.Read("velocity");
+            flow.Update("position");
+        }
         inline void update(float dt)
         {
             if (ice && ice->hits > 0) return;
@@ -29,12 +36,20 @@ namespace demo
     system opstruct Thaw
     {
         demo::Frozen& ice;
+        static constexpr void describe(auto& flow)
+        {
+            flow.If(flow.Test("ice"), [&]{ flow.Update("ice"); }, [&]{ flow.Write("ice"); });
+        }
         inline void update() { ice.hits = ice.hits > 0 ? ice.hits - 1 : 0; }
     };
 
     system opstruct Gather
     {
         const demo::Position& position;
+        static constexpr void describe(auto& flow)
+        {
+            flow.If(flow.Test("position"), [&]{ flow.External(); });
+        }
         inline void update(opcpp::ecs::Entity self, std::vector<opcpp::ecs::Entity>& out)
         {
             if (position.x < 0) out.push_back(self);
@@ -45,12 +60,20 @@ namespace demo
     {
         const demo::Position& position;
         demo::Velocity* velocity;
+        static constexpr void describe(auto& flow)
+        {
+            flow.If(flow.Present("velocity"), [&]{ flow.Write("velocity"); });
+        }
         inline void update() { if (velocity) velocity->x = 0; }
     };
 
     system opstruct InvalidMutation
     {
         demo::Position& position;
+        static constexpr void describe(auto& flow)
+        {
+            flow.External();
+        }
         inline void update(opcpp::ecs::Entity self) { self.destroy(); }
     };
 
@@ -61,6 +84,51 @@ namespace demo
         float& position;
         const float& velocity;
         float& age;
+        static constexpr void describe(auto& flow)
+        {
+            flow.Read("velocity");
+            flow.Update("position");
+        }
         inline void update(float dt) { position += velocity * dt; }
+    };
+
+    system opstruct ReadLabel
+    {
+        const demo::Connections& links;
+        demo::Position& position;
+
+        static constexpr void describe(auto& flow)
+        {
+            flow.ForEach("links", [&]{
+                flow.If(flow.Test("links"), [&]{ flow.Continue(); });
+                flow.If(flow.Test("links"), [&]{ flow.Break(); });
+                flow.If(flow.Test("links"), [&]{ flow.Return(); });
+                flow.Update("position");
+            });
+            flow.Update("position");
+        }
+        inline void update()
+        {
+            for (char c : links.label)
+            {
+                if (c == '-') continue;
+                if (c == '.') break;
+                if (c == '!') return;
+                position.x += 1;
+            }
+            position.y += 1;
+        }
+    };
+
+    // Reads through an alternate path require ordinary execution.
+    system opstruct Follow
+    {
+        demo::Position& position;
+        static constexpr void describe(auto& flow)
+        {
+            flow.External();
+            flow.Update("position");
+        }
+        inline void update(const demo::Position& other) { position.x += other.x; }
     };
 }

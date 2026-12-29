@@ -4,10 +4,12 @@ Compare a compact object loop, two handwritten column loops, and generated Direc
 
 [Measured results](RESULTS.md) cover two population sizes on MSVC, Clang and GCC.
 
-The [graph and fusion experiments](EXPERIMENTS.md) add two optional modes.
+The [graph and fusion experiments](EXPERIMENTS.md) cover two optional modes.
 `--mode graph` tests actor handles, inheritance, connected groups and parallel
 vertex updates. `--mode tune` varies chunk capacity and composes existing systems
-into one pass. The rest of this page describes the default `updates` mode.
+into one pass. [Alias measurements](ALIAS.md) cover `--mode alias`, which
+compares the ordinary loop with the disjoint loop with and without compiler
+alias qualifiers. The rest of this page describes the default `updates` mode.
 
 ## Run
 

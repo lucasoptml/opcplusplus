@@ -29,12 +29,17 @@ def pin(cpu):
         raise RuntimeError("CPU affinity is unavailable here. Omit --cpu.")
 
 
-def build(args, work):
+def build(args, work, control=False):
     sdk = args.sdk.resolve()
     graph = args.mode == "graph"
-    source = HERE / ("graph.cpp" if graph else "benchmark.cpp")
-    schema = "graph.oh" if graph else "workloads.oh"
-    shutil.copyfile(HERE / schema, work / schema)
+    if args.mode == "alias":
+        source, inputs = HERE / "alias.cpp", HERE.parent / "types.oh"
+    elif graph:
+        source, inputs = HERE / "graph.cpp", HERE / "graph.oh"
+    else:
+        source, inputs = HERE / "benchmark.cpp", HERE / "workloads.oh"
+    schema = inputs.name
+    shutil.copyfile(inputs, work / schema)
     subprocess.run([args.opcpp.resolve(), "-d", sdk / "dialects",
                     "-doh", "opc++directdialect.doh,features/ecs.doh", "-oh", schema,
                     "-gd", "Gen", "-globmode", "-force"], cwd=work, check=True)
@@ -50,6 +55,8 @@ def build(args, work):
                  "-Wno-invalid-offsetof", "-IGen", f"-I{sdk / 'headers'}", "-o", binary]
         if graph:
             flags.append("-pthread")
+    if control:
+        flags.append(("/D" if windows else "-D") + "OPCPP_ECS_DISABLE_RESTRICT")
     subprocess.run([args.cxx, *flags, *args.cxxflag, source], cwd=work, check=True)
     return binary
 
@@ -85,6 +92,33 @@ def experiments(rows, graph):
             print(f"{kib:>5}  {case:9}" + "".join(f"{t:10.4f}" for t in times))
 
 
+def alias_trials(binary, control, n, trials, frames):
+    rows = []
+    for trial in range(trials):
+        # Alternate executable order separately from the order inside each run.
+        order = [binary, control] if trial % 4 < 2 else [control, binary]
+        samples = {}
+        for exe in order:
+            output = subprocess.check_output([exe, str(n), str(trial), str(frames)],
+                                             cwd=exe.parent, text=True)
+            samples[exe] = {r["case"]: r for r in csv.DictReader(output.splitlines())}
+            if set(samples[exe]) != {"drift", "move", "frozen"}:
+                raise RuntimeError("Incomplete alias benchmark output")
+        for case, row in samples[binary].items():
+            row["control_ns"] = samples[control][case]["disjoint_ns"]
+            rows.append(row)
+    print("  case      ordinary ns    control ns   disjoint ns    paired control/disjoint")
+    for case in ("drift", "move", "frozen"):
+        group = [r for r in rows if r["case"] == case]
+        times = [statistics.median(float(r[k]) for r in group)
+                 for k in ("ordinary_ns", "control_ns", "disjoint_ns")]
+        ratios = [float(r["control_ns"]) / float(r["disjoint_ns"]) for r in group]
+        q1, median, q3 = statistics.quantiles(ratios, method="inclusive")
+        print(f"  {case:8}" + "".join(f"{t:14.2f}" for t in times)
+              + f"    {median:.3f}x  [{q1:.3f}, {q3:.3f}]")
+    return rows
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--opcpp", required=True, type=Path, help="path to the opC++ executable")
@@ -92,13 +126,14 @@ def main():
     parser.add_argument("--cxx", default="cl" if os.name == "nt" else "c++")
     parser.add_argument("--cxxflag", action="append", default=[])
     parser.add_argument("--sizes", nargs="+", type=int, default=[65536, 1048576])
-    parser.add_argument("--mode", choices=["updates", "tune", "graph"], default="updates")
+    parser.add_argument("--mode", choices=["updates", "tune", "graph", "alias"], default="updates")
     parser.add_argument("--trials", type=int, help="multiple of four (graph uses multiples of twelve)")
     parser.add_argument("--frames", type=int, help="override the per-size timed frame count")
     parser.add_argument("--cpu", type=int, help="pin the benchmark runner and child to a logical CPU")
     parser.add_argument("--csv", type=Path, help="save all paired per-frame timings in nanoseconds")
     args = parser.parse_args()
     graph = args.mode == "graph"
+    alias = args.mode == "alias"
     if graph and args.cpu is not None:
         parser.error("Omit --cpu for the four-worker graph run")
     if args.trials is None:
@@ -113,12 +148,18 @@ def main():
     with tempfile.TemporaryDirectory(prefix="opcpp-ecs-bench-") as tmp:
         work = Path(tmp)
         binary = build(args, work)
+        if alias:
+            (work / "control").mkdir()
+            control = build(args, work / "control", control=True)
         if args.cpu is not None:
             pin(args.cpu)
         rows = []
         for n in args.sizes:
-            frames = args.frames or max(6, min(128, 4194304 // n))
+            frames = args.frames or max(6, min(10000 if alias else 128, 4194304 // n))
             print(f"Checking {n:,} entities, {args.trials} trials, {frames} timed frames", flush=True)
+            if alias:
+                rows.extend(alias_trials(binary, control, n, args.trials, frames))
+                continue
             command = [binary, str(n), str(args.trials), str(frames)]
             if args.mode == "tune":
                 command.append("tune")
