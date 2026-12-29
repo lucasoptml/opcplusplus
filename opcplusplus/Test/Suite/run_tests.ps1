@@ -1077,6 +1077,39 @@ int main()
         }
     }
 
+    Invoke-TestCase "Direct ECS archetypes, migration and compile-time access analysis" {
+        $ecsDir = Join-Path $WorkRoot "ECS"
+        Copy-Item -LiteralPath (Join-Path $SuiteDir "ECS") -Destination $ecsDir -Recurse
+        Push-Location $ecsDir
+        try {
+            $layers = "opc++directdialect.doh,features/ecs.doh"
+            $log = & $ExePath -d $DialectDir -doh $layers -oh types.oh -gd Gen -globmode -force 2>&1
+            Assert-True ($LASTEXITCODE -eq 0) "ECS generation failed`n$($log -join "`n")"
+            $ooh = Get-Content "Gen/types.oh.ooh" -Raw
+            Assert-True ($ooh.Contains("opcpp_ecs_bindings") -and $ooh.Contains("opcpp_ecs_probe")) "ECS bindings or probe missing"
+            if ($CppCompiler) {
+                $headers = Join-Path $RepoRoot "opcplusplus/Distribution/opcpp/headers"
+                foreach ($mode in @("normal", "trace")) {
+                    $defines = @()
+                    if ($mode -eq "trace") { $defines += "OPCPP_ECS_TRACE" }
+                    Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "test.cpp" `
+                        -OutExe (Join-Path $ecsDir ("ecs-" + $mode + $ExeExt)) `
+                        -IncludeDirs @("Gen", $headers) -Standard "c++20" `
+                        -Defines $defines -ExpectedOutput "opC++ ECS test passed"
+                }
+            }
+            foreach ($bad in @(
+                @{ Rule = "ecs_value"; Code = "system opstruct Bad { float x; };" },
+                @{ Rule = "ecs_base"; Code = "opstruct Base { int x; }; system opstruct Bad : public Base { int& y; };" }
+            )) {
+                [IO.File]::WriteAllText((Join-Path $ecsDir "bad.oh"), $bad.Code)
+                $log = & $ExePath -d $DialectDir -doh $layers -oh bad.oh -gd BadGen -globmode -force 2>&1
+                Assert-True (($LASTEXITCODE -ne 0) -and (($log -join "`n") -match $bad.Rule)) "Expected $($bad.Rule) diagnostic"
+            }
+        }
+        finally { Pop-Location }
+    }
+
     # Test 12: Compile-time disallow validation for invalid `SoA opstruct` constructs
     Invoke-TestCase "SoA compile-time disallow diagnostics (inheritance, bitfields, refs, C-arrays, const)" {
         $badCases = @(

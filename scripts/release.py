@@ -25,6 +25,7 @@ SOURCE_PATHS = [
     "opcplusplus/Distribution/opcpp/headers/tinyxml/tiny*.cpp",
     "opcplusplus/Distribution/opcpp/headers/simdjson",
     "opcplusplus/Distribution/opcpp/headers/tinyxml2",
+    "opcplusplus/Distribution/opcpp/headers/opcpp/ecs.hpp", "opcplusplus/Documentation/ECS.md",
 ]
 
 
@@ -93,6 +94,7 @@ def smoke(root, work):
     example = work / "Starter Project"
     shutil.copytree(root / "examples/starter", example)
     for name in ["opcpp/headers/simdjson/simdjson.cpp", "opcpp/headers/tinyxml2/tinyxml2.cpp",
+                 "opcpp/dialects/features/ecs.doh", "opcpp/headers/opcpp/ecs.hpp",
                  "opcpp/dialects/features/detail/field_walk.hpp", "Css/dialect.xsl"]:
         if not (root / name).is_file():
             raise ValueError(f"Missing {name}")

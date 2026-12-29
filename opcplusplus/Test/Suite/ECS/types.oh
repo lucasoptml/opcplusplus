@@ -1,0 +1,66 @@
+// Only the systems require an ECS modifier. A recipe contributes each of
+// its reflected instance fields as a column, including inherited fields.
+namespace demo
+{
+    opstruct Position { float x; float y; };
+    opstruct Velocity { float x; float y; };
+    opstruct Frozen { int hits; };
+    opstruct Connections { std::string label; };
+    opstruct Bubble { demo::Position position; demo::Velocity velocity; };
+    opstruct StickyBubble : public Bubble { demo::Connections links; };
+    opstruct FrozenBubble : public StickyBubble { demo::Frozen ice; };
+    opstruct Stationary { demo::Position position; };
+    opstruct Reordered { demo::Velocity speed; demo::Position origin; };
+
+    system opstruct Movement
+    {
+        demo::Position& position;
+        const demo::Velocity& velocity;
+        const demo::Frozen* ice;
+
+        inline void update(float dt)
+        {
+            if (ice && ice->hits > 0) return;
+            position.x += velocity.x * dt;
+            position.y += velocity.y * dt;
+        }
+    };
+
+    system opstruct Thaw
+    {
+        demo::Frozen& ice;
+        inline void update() { ice.hits = ice.hits > 0 ? ice.hits - 1 : 0; }
+    };
+
+    system opstruct Gather
+    {
+        const demo::Position& position;
+        inline void update(opcpp::ecs::Entity self, std::vector<opcpp::ecs::Entity>& out)
+        {
+            if (position.x < 0) out.push_back(self);
+        }
+    };
+
+    system opstruct Reset
+    {
+        const demo::Position& position;
+        demo::Velocity* velocity;
+        inline void update() { if (velocity) velocity->x = 0; }
+    };
+
+    system opstruct InvalidMutation
+    {
+        demo::Position& position;
+        inline void update(opcpp::ecs::Entity self) { self.destroy(); }
+    };
+
+    // Same component type in multiple roles. Match by reflected field name.
+    opstruct Particle { float velocity; float age; float position; };
+    system opstruct Drift
+    {
+        float& position;
+        const float& velocity;
+        float& age;
+        inline void update(float dt) { position += velocity * dt; }
+    };
+}

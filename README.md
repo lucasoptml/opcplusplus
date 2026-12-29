@@ -52,6 +52,12 @@ ranges, aliasing, parallel jobs and paired benchmark results.
 [Optional compiler annotations](opcplusplus/Documentation/CompilerAnnotations.md) let Clang or a custom backend
 identify reflected types, SoA columns and explicitly marked stages and pipelines.
 
+## Archetype ECS prototype
+
+[Create entities and run systems](opcplusplus/Documentation/ECS.md) with Direct
+and `features/ecs.doh`. Reflected structs describe archetypes, and a `system`
+binds references and optional pointers to matching component columns.
+
 ## JSON and XML archives
 
 [Save and load reflected data](opcplusplus/Documentation/Archives.md) with
