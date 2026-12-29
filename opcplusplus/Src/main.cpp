@@ -61,7 +61,7 @@ int main(int argc, char** argv)
 
 	// -session is a stdio front end for repeated checks against a fixed
 	// dialect. Keep startup messages on stderr.
-	const bool session = argc > 1 && std::string(argv[1]) == "-session";
+	const bool session = argc > 1 && parameters::OptionName(argv[1]) == "session";
 	if (session)
 	{
 		opLog::SetStream(std::cerr);
@@ -70,14 +70,22 @@ int main(int argc, char** argv)
 #endif
 	}
 	for (int i = session ? 2 : 1; i < argc; i++)
+	{
+		const auto name = parameters::OptionName(argv[i]);
+		if(name == "available-features-json" || name == "project-json" || name == "integration")
+			opLog::SetStream(std::cerr);
 		params.push_back(opString(argv[i]));
-
-	if(find(params.begin(), params.end(), opString("--available-features-json")) != params.end())
-		opLog::SetStream(std::cerr);
+	}
 	p.Init(params);
 
 	if (!p.Parse())
 		return -1;
+
+	if(p.Help)
+	{
+		opParameters::Destroy();
+		return 0;
+	}
 
 	/*=== handle beta builds ===*/
 
@@ -98,6 +106,14 @@ int main(int argc, char** argv)
 		return 0;
 	}
 
+	if(p.InitProject || p.ProjectJson || p.Integration.GetUsed())
+	{
+		if(session) { Log("Project commands cannot run in a compiler session."); return 1; }
+		const bool ok = p.RunProjectCommand();
+		opParameters::Destroy();
+		return ok ? 0 : 1;
+	}
+
 	/*=== initialize the driver and compile the code ===*/
 
 	opDriver driver;
@@ -105,7 +121,7 @@ int main(int argc, char** argv)
 	driver.Initialize();
 	if(p.AvailableFeatures || p.AvailableFeaturesJson)
 	{
-		if(session) { Log("Feature discovery cannot be combined with -session."); return 1; }
+		if(session) { Log("Feature discovery cannot be combined with --session."); return 1; }
 		const bool ok = driver.ListFeatures(p);
 		opParameters::Destroy();
 		return ok ? 0 : 1;
@@ -115,7 +131,7 @@ int main(int argc, char** argv)
 	{
 		if (!p.NormalMode || !p.Force || !p.Silent || p.CleanMode || p.GlobMode || p.PrintTree)
 		{
-			Log("Use -session -silent -force with -oh or -ohd and a fixed dialect.");
+			Log("Use --session --silent --force with --oh or --ohd and a fixed dialect.");
 			return 1;
 		}
 		opLog::SetStream(reports);

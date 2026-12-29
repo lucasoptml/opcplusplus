@@ -82,6 +82,7 @@ private:
 
 // Years sort chronologically even across the C++98 / C++03 boundary.
 // Zero means the dialect has no declared minimum.
+inline constexpr int LatestCpp = 9999;
 int CppStandard(const opString& name);
 const char* CppStandardName(int year);
 

@@ -1479,7 +1479,7 @@ int main()
             Assert-True ($proxy.compatible -and $proxy.descriptions.ecs_proxy -match "proxies") "Proxy capability or documentation missing"
             Assert-True (!($catalog.features.name -contains "Ignored.doh")) "A comment or code block registered a feature"
             Assert-True (!(Test-Path Generated)) "Discovery created an output directory"
-            Assert-True ($catalog.minimumCpp -eq "c++20" -and !$catalog.targetCpp) "Missing composition minimum"
+            Assert-True ($catalog.minimumCpp -eq "c++20" -and $catalog.targetCpp -eq "c++latest") "Missing composition minimum"
             $unspecified = $catalog.features | Where-Object name -eq "Unspecified.doh"
             Assert-True ($unspecified.compatible -and $null -eq $unspecified.minimumCpp) "Undeclared minimum must be blank"
 

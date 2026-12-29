@@ -9,6 +9,7 @@ set(OPCPP_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/opcplusplus")
 
 set(OPCPP_SOURCES
     "${OPCPP_ROOT}/Src/RegexSource.cpp"
+    "${OPCPP_ROOT}/Src/ProjectConfig.cpp"
 )
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

@@ -22,6 +22,7 @@ namespace opcpp::features
 		std::string Description;
 		std::string Error;
 		int MinimumCpp = 0;
+		bool Experimental = false;
 		bool Reading = false;
 	};
 
@@ -130,6 +131,7 @@ namespace opcpp::features
 			return feature;
 		}
 
+		feature.Experimental = file.parent_path().filename() == "experimental";
 		feature.Reading = true;
 		for(auto child = root->GetBegin(); child != root->GetEnd(); ++child)
 		{
@@ -151,6 +153,7 @@ namespace opcpp::features
 					feature.Error = included.Error;
 					break;
 				}
+				feature.Experimental |= included.Experimental;
 				feature.MinimumCpp = (std::max)(feature.MinimumCpp, included.MinimumCpp);
 				feature.Includes.insert(dependency);
 				feature.Includes.insert(included.Includes.begin(), included.Includes.end());
@@ -182,6 +185,7 @@ namespace opcpp::features
 	{
 		std::cout << "\n{\"name\":" << Quote(name) << ",\"path\":" << Quote(file.generic_string())
 		          << ",\"minimumCpp\":" << JsonStandard(feature.MinimumCpp)
+		          << ",\"experimental\":" << (feature.Experimental ? "true" : "false")
 		          << ",\"description\":" << Quote(feature.Description)
 		          << ",\"implements\":" << List(Provides,true)
 		          << ",\"requires\":" << List(Needs,true)
@@ -207,6 +211,7 @@ namespace opcpp::features
 	{
 		const char* status = Selected ? "selected" : Available ? "available" : "unavailable";
 		std::cout << '[' << status << "] " << name;
+		if(feature.Experimental) std::cout << " [experimental]";
 		if(feature.MinimumCpp) std::cout << " [" << CppStandardName(feature.MinimumCpp) << "+]";
 		std::cout << "  " << feature.Description << '\n';
 		if(!Provides.empty()) std::cout << "  implements " << List(Provides,false) << '\n';
@@ -272,6 +277,10 @@ namespace opcpp::features
 		{
 			const auto& feature = Read(file);
 			if(feature.Declarations.empty() && !feature.MinimumCpp && feature.Error.empty()) continue;
+
+			// Hide a compatibility wrapper when it forwards to the same
+			// filename in the experimental directory.
+			if(feature.Includes.count(file.parent_path() / "experimental" / file.filename())) continue;
 
 			Result result;
 			result.Selected = selected.count(file) != 0;

@@ -140,6 +140,9 @@ OPCOMPILING_SOURCE("ErrorNames.cpp")
 OPCOMPILING_SOURCE("FeatureCatalog.cpp");
 #include "FeatureCatalog.cpp"
 
+OPCOMPILING_SOURCE("ProjectCommands.cpp");
+#include "ProjectCommands.cpp"
+
 OPCOMPILING_SOURCE("main.cpp");
 #include "main.cpp"
 

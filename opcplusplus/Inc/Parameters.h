@@ -11,11 +11,20 @@
 /// Command line argument parser for opcpp compiler.
 ///****************************************************************
 
+#include "ProjectConfig.h"
+
 class opDriver;
 class Globber;
 
 namespace parameters
 {
+	// Accept both forms without changing the spelling of option values.
+	inline std::string_view OptionName(std::string_view token)
+	{
+		if(token.starts_with("--")) return token.substr(2);
+		if(token.starts_with("-")) return token.substr(1);
+		return {};
+	}
 
 class opParameters;
 
@@ -342,6 +351,8 @@ public:
 
 	// parse command-line options (pre-dialect reading)
 	bool Parse();
+	bool ConfigureProject();
+	bool RunProjectCommand() const;
 
 	// validate command-line options (post-dialect reading)
 	bool Validate();
@@ -383,9 +394,18 @@ public:
 
 	/*=== normal options ===*/
 
+	opBoolOption    Help;
 	opBoolOption    Version;
 	opBoolOption    AvailableFeatures;
 	opBoolOption    AvailableFeaturesJson;
+	opBoolOption    InitProject;
+	opBoolOption    ProjectJson;
+	opBoolOption    NoConfig;
+	opStringOption  ConfigFile;
+	opStringOption  ProjectName;
+	opStringOption  Integration;
+	opcpp::project::Config Project;
+	bool            HasConfig = false;
 	opStringOption  CppTarget;
 	int             CppTargetYear = 0;
 	opListOption    Files;

@@ -71,10 +71,10 @@ bool opDriver::Convert(const opParameters &p, std::ostringstream* session)
 		const path rootsPath = GetOutputPath(p, "Generated.dialects");
 		string roots;
 		bool rootsChanged = false;
-		if (p.NormalMode && (DohFiles.size() > 1 || p.CppTargetYear || p.NoAttributes || exists(rootsPath)))
+		if (p.NormalMode && (DohFiles.size() > 1 || p.CppTargetYear != LatestCpp || p.NoAttributes || exists(rootsPath)))
 		{
 			roots = "opC++ dialect roots v1\n";
-			if (p.CppTargetYear)
+			if (p.CppTargetYear != LatestCpp)
 				roots += string("--cpp-standard ") + CppStandardName(p.CppTargetYear) + "\n";
 			if (p.NoAttributes)
 				roots += "-noattributes\n";
@@ -990,7 +990,7 @@ bool opDriver::DialectModeFile(const opParameters& p, const path& filename)
 
 	//load the oh file, it will be tracked elsewhere
 #ifdef __linux__
-	DialectSession session(p, DohFiles.size() == 1 && !p.CppTargetYear);
+	DialectSession session(p, DohFiles.size() == 1 && p.CppTargetYear == LatestCpp && !p.HasConfig);
 	session.TryReuse();
 #endif
 	DialectFileNode* filenode = FileNode::Load<DialectFileNode>(to_generic_string(filename),opScanner::SM_DialectMode);

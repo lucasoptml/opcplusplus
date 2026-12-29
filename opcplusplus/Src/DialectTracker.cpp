@@ -120,7 +120,7 @@ void DialectTracker::Register(DialectCapabilityNode* node)
 		{
 			opError::MessageError(node,"Missing dialect capability '" + name +
 				"'. Load a dialect declaring implements(" + name +
-				") earlier in -doh or opinclude. See --available-features.");
+				") earlier in --doh or opinclude. See --available-features.");
 		}
 	}
 }

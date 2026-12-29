@@ -10,7 +10,7 @@ Add one feature to the project's Direct dialect. Keep other archive includes if 
 
 ```cpp
 opinclude "opc++directdialect.doh"
-opinclude "features/package.doh"
+opinclude "features/experimental/package.doh"
 ```
 
 Keep writing ordinary declarations in the .oh file.
@@ -59,7 +59,7 @@ dialect or EASTL. Use the Direct dialect and add one feature.
 
 ```cpp
 opinclude "opc++directdialect.doh"
-opinclude "features/readonly.doh"
+opinclude "features/experimental/readonly.doh"
 ```
 
 This generates `opcpp::readonly<Asset>` alongside the ordinary `Asset` type.

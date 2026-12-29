@@ -36,13 +36,13 @@ apply. C++20 `requires` inside code blocks keeps its C++ meaning.
 
 `compatibility(c++17);` declares the minimum standard needed to compile
 the generated C++. Accepted values are `c++98`, `c++03`, `c++11`, `c++14`,
-`c++17`, `c++20`, `c++23` and `c++26`. Omit the declaration to leave the
+`c++17`, `c++20`, `c++23`, `c++26` and `c++latest`. Omit the declaration to leave the
 minimum blank. The highest declared minimum across the selected roots
 and their includes applies. A layer with no declaration adds no restriction.
 
 Pass `--cpp-standard` to check the selection during discovery or generation.
-Without it, generation keeps its normal defaults and discovery lists every
-standard. The check covers declared requirements. Your own code, optional
+The compiler uses `c++latest` by default, including when no
+[project config](Projects.md) exists. The check covers declared requirements. Your own code, optional
 libraries and enabled features may require a newer compiler.
 
 For Standard with C++98 or C++03, the target automatically enables the
@@ -81,7 +81,10 @@ The JSON document has `schemaVersion` 1. It includes the ordered `roots`,
 selected `capabilities`, unresolved `missing` names, duplicate `conflicts`
 and a `features` array. `minimumCpp` gives the highest declared minimum,
 `targetCpp` the requested standard, and `targetExceeded` flags a selection
-that needs a newer standard. Unspecified standards are JSON `null`.
+that needs a newer standard. An unspecified minimum is JSON `null`.
+The target defaults to `c++latest`. The `experimental` flag marks
+prototypes under `features/experimental/`. The old `features/readonly.doh`
+and engine-only `features/package.doh` paths still forward to their new locations.
 Each entry contains a relative `name`, absolute
 `path`, `minimumCpp` including its `opinclude` files, summary `description`, per-capability `descriptions`, `implements`,
 `requires`, `missing`, `conflicts`, `selected`, `compatible` and `error`.
@@ -104,8 +107,8 @@ requirement in the selected composition gives a nonzero exit status. Normal
 | `features/ecs.doh` | `direct` | `ecs` | C++20 |
 | `features/ecs2.doh` | `ecs` | `ecs_proxy` | C++20 |
 | `features/ecs_flow.doh` | `ecs` | `ecs_flow` | C++20 |
-| `features/package.doh` (engine SDK) | `direct` | `package` | C++20 |
-| `features/readonly.doh` (engine SDK) | `direct` | `readonly` | C++20 |
+| `features/experimental/package.doh` (engine SDK) | `direct` | `package` | C++20 |
+| `features/experimental/readonly.doh` | `direct` | `readonly` | C++20 |
 
 ## Check an access at runtime
 

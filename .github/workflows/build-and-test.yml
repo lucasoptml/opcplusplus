@@ -42,6 +42,9 @@ jobs:
         shell: pwsh
         run: ./opcplusplus/Test/Suite/run_tests.ps1 -ExePath opcplusplus/Distribution/bin/win32/Debug/opcplusplus.exe -RequireCppCompile
 
+      - name: Check project files and CLI overrides
+        run: python opcplusplus/Test/Suite/project_config.py build-cmake/opcplusplus.exe
+
       - name: Run test suite (CMake Release)
         shell: pwsh
         run: ./opcplusplus/Test/Suite/run_tests.ps1 -ExePath build-cmake/opcplusplus.exe -RequireCppCompile
@@ -58,6 +61,9 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
           cmake --build build -j
 
+      - name: Check project files and CLI overrides
+        run: python3 opcplusplus/Test/Suite/project_config.py build/opcplusplus
+
       - name: Run test suite (Linux + libstdc++)
         shell: pwsh
         run: ./opcplusplus/Test/Suite/run_tests.ps1 -ExePath build/opcplusplus -RequireCppCompile
@@ -73,6 +79,9 @@ jobs:
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
           cmake --build build -j
+
+      - name: Check project files and CLI overrides
+        run: python3 opcplusplus/Test/Suite/project_config.py build/opcplusplus
 
       - name: Run test suite (macOS + libc++)
         shell: pwsh

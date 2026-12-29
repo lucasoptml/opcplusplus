@@ -108,19 +108,28 @@ opParameters::opParameters()
 
 /*=== normal options ===*/
 
+Help("help", "Show command line options."),
+
 // Version
 Version("version",
 "Prints the opC++ compiler version to the standard out.",
 false),
 
-AvailableFeatures("-available-features",
-"List dialect features from -d and the SDK, optionally checking compatibility with -doh."),
+AvailableFeatures("available-features",
+"List dialect features from --d and the SDK, optionally checking compatibility with --doh."),
 
-AvailableFeaturesJson("-available-features-json",
+AvailableFeaturesJson("available-features-json",
 "Print the dialect feature catalog as JSON without generating files."),
 
-CppTarget("-cpp-standard",
-"Check dialect requirements against the downstream C++ standard (e.g. c++17).", false, ""),
+InitProject("init", "Create opcplusplus.json with a default Direct project."),
+ProjectJson("project-json", "Print the effective project settings without generating files."),
+NoConfig("no-config", "Ignore opcplusplus.json for this invocation."),
+ConfigFile("config", "Path to opcplusplus.json. Project paths are relative to its directory.", false, "opcplusplus.json"),
+ProjectName("project", "Name of the project in opcplusplus.json (default: default).", false, "default"),
+Integration("integration", "Print a build recipe for msvc, clang, gcc, cmake, make, ninja or msbuild.", false, ""),
+
+CppTarget("cpp-standard",
+"Target standard for generated C++ (default: c++latest).", false, "c++latest"),
 
 // Files
 Files("oh",
@@ -318,9 +327,14 @@ void opParameters::Init(const vector<opString> &params)
 opString opParameters::GetCommandLineString() const
 {
 	opString Args = opPlatform::GetOpCppExecutableName() + " ";
-	
-	for(size_t i = 0; i < Params.size(); i++)
-		Args += Params[i] + ' ';
+	for(const auto& arg : Params)
+	{
+#ifndef _WIN32
+		if(arg.Length() > 1 && arg[0] == '-' && arg[1] != '-')
+			Args += "-";
+#endif
+		Args += arg + ' ';
+	}
 	
 	return Args;
 }
@@ -361,7 +375,7 @@ bool opParameters::Parse()
 		if(s.Length() && s[0] == '-')
 		{
 			//might be a command-line option
-			opString optionstring = s.Right(0);
+			opString optionstring = string(parameters::OptionName(s.GetString()));
 
 			//find the option in the parameter list
 			opOption* option = GetOption(optionstring);
@@ -427,18 +441,26 @@ bool opParameters::Parse()
 	
 	//NOTE: changing of modes should only happen here in command-line parsing.
 	
+	if(Help)
+	{
+		PrintSyntax();
+		return true;
+	}
+	if(!Version && !ConfigureProject())
+		return false;
+
 	// use of -oh implies NormalMode = true
 	if(Files.GetUsed())
 		NormalMode = true;
 	
 	// use of "-ohd" implies NormalMode = true
-	if(FileDirectories.GetUsed())
+	if(FileDirectories.size())
 		NormalMode = true;
 	
 	CppTargetYear = CppStandard(CppTarget.GetValue());
-	if(CppTarget.GetUsed() && !CppTargetYear)
+	if(!CppTargetYear)
 	{
-		Log("Expected --cpp-standard c++98, c++03, c++11, c++14, c++17, c++20, c++23 or c++26.");
+		Log("Expected --cpp-standard c++98, c++03, c++11, c++14, c++17, c++20, c++23, c++26 or c++latest.");
 		return false;
 	}
 
@@ -449,11 +471,12 @@ bool opParameters::Parse()
 	if((AvailableFeatures || AvailableFeaturesJson) &&
 	   (NormalMode || GlobMode || CleanMode || Version || (AvailableFeatures && AvailableFeaturesJson)))
 	{
-		Log("Choose one feature listing mode, with optional -d and -doh inputs.");
+		Log("Choose one feature listing mode, with optional --d and --doh inputs.");
 		return false;
 	}
 
-	if(!NormalMode && !GlobMode && !CleanMode && !Version && !AvailableFeatures && !AvailableFeaturesJson)
+	if(!NormalMode && !GlobMode && !CleanMode && !Version && !AvailableFeatures && !AvailableFeaturesJson &&
+	   !InitProject && !ProjectJson && !Integration.GetUsed())
 	{
 		Log("Error: No Valid Processing Mode Specified.");
 		PrintSyntax();
@@ -468,6 +491,10 @@ bool opParameters::Parse()
 	if (NoDebug)
 		opStringStream::SetLineDirectives(false);
 	
+	// The configuration report lists user search paths, without the implicit SDK.
+	if(ProjectJson)
+		return true;
+
 	// here we want to add the opCpp Include directory to -d
 	//NOTE: happens before dialects are read in.
 	if (!NoStandardIncludes)
@@ -538,7 +565,8 @@ void opParameters::PrintSyntax()
 	Syntax += "-------\n";
 	Syntax += "Note: If a file or directory includes spaces, it must be in quotes!\n";
 	Syntax += "      Separate multiple strings with commas and NO SPACES.\n\n";
-	Syntax += "      Example:  opcpp -oh file1.oh,\"file 2.oh\" -d dir1,dir2 -verbose";
+	Syntax += "Options accept either - or --. Use opcplusplus --init for a Direct project.\n";
+	Syntax += "      Example:  opcplusplus --oh file1.oh,\"file 2.oh\" --d dir1,dir2 --verbose";
 	
 	Log(Syntax);
 	
@@ -555,7 +583,11 @@ void opParameters::PrintSyntax()
 		||   (bHidden && bPrintHidden) )
 		{
 			Log("");
+#ifdef _WIN32
 			Log(opString("-") + option->GetName());
+#else
+			Log(opString("--") + option->GetName());
+#endif
 			Log(opString("\t") + option->GetDescription());
 		}
 	}

@@ -135,7 +135,7 @@ namespace dialect_nodes
 {
 	static constexpr struct { int Year; const char* Name; } CppStandards[] = {
 		{1998, "c++98"}, {2003, "c++03"}, {2011, "c++11"}, {2014, "c++14"},
-		{2017, "c++17"}, {2020, "c++20"}, {2023, "c++23"}, {2026, "c++26"}
+		{2017, "c++17"}, {2020, "c++20"}, {2023, "c++23"}, {2026, "c++26"}, {LatestCpp, "c++latest"}
 	};
 
 	int CppStandard(const opString& name)

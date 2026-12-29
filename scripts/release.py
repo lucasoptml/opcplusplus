@@ -26,9 +26,13 @@ SOURCE_PATHS = [
     "opcplusplus/Distribution/opcpp/headers/simdjson",
     "opcplusplus/Distribution/opcpp/headers/tinyxml2",
     "opcplusplus/Distribution/opcpp/headers/opcpp/ecs.hpp",
+    "opcplusplus/Distribution/opcpp/headers/opcpp/readonly.hpp",
+    "opcplusplus/Distribution/opcpp/headers/opcpp/readonly_file.hpp",
+    "opcplusplus/Distribution/opcpp/headers/opcpp/package_mapping.hpp",
+    "opcplusplus/Distribution/opcpp/headers/opcpp/package_checks.hpp",
     "opcplusplus/Distribution/opcpp/headers/opcpp/ecs/flow.hpp",
     "opcplusplus/Distribution/opcpp/headers/opcpp/ecs/proxy.hpp", "opcplusplus/Documentation/ECS.md",
-    "opcplusplus/Documentation/DialectFeatures.md",
+    "opcplusplus/Documentation/DialectFeatures.md", "opcplusplus/Documentation/Projects.md",
 ]
 
 
@@ -70,8 +74,10 @@ def stage(root, binary):
                 continue
             if name.startswith("opcplusplus/Distribution/"):
                 rel = name.removeprefix("opcplusplus/Distribution/")
-                if rel.startswith(("opcpp/dialects/features/package.", "opcpp/dialects/features/readonly.")):
+                if rel.startswith(("opcpp/dialects/features/package.", "opcpp/dialects/features/experimental/package.")):
                     continue  # Optional engine SDK
+            elif name in ("opcplusplus/Documentation/Projects.md", "opcplusplus/Documentation/DialectFeatures.md"):
+                rel = name.removeprefix("opcplusplus/")
             elif name == "LICENSE" or name.startswith("examples/starter/"):
                 rel = name
             else:
@@ -100,6 +106,9 @@ def smoke(root, work):
     available = {name for item in catalog["features"] if item["compatible"] for name in item["implements"]}
     if catalog["minimumCpp"] != "c++20":
         raise ValueError("The Direct + ECS catalog should require C++20")
+    views = [f for f in catalog["features"] if "readonly" in f["implements"]]
+    if len(views) != 1 or not views[0]["experimental"] or not views[0]["compatible"]:
+        raise ValueError("Expected one experimental readonly feature")
     if not {"ecs_proxy", "ecs_flow", "checked_access"} <= available:
         raise ValueError(f"Incomplete feature catalog: {available}")
     example = work / "Starter Project"
@@ -107,7 +116,8 @@ def smoke(root, work):
     for name in ["opcpp/headers/simdjson/simdjson.cpp", "opcpp/headers/tinyxml2/tinyxml2.cpp",
                  "opcpp/dialects/features/ecs.doh", "opcpp/dialects/features/ecs_flow.doh",
                  "opcpp/dialects/features/ecs2.doh", "opcpp/headers/opcpp/ecs/proxy.hpp",
-                 "opcpp/headers/opcpp/ecs.hpp",
+                 "opcpp/headers/opcpp/ecs.hpp", "opcpp/headers/opcpp/readonly.hpp",
+                 "opcpp/headers/opcpp/readonly_file.hpp", "opcpp/headers/opcpp/package_mapping.hpp",
                  "opcpp/headers/opcpp/ecs/flow.hpp", "opcpp/dialects/features/detail/field_walk.hpp", "Css/dialect.xsl"]:
         if not (root / name).is_file():
             raise ValueError(f"Missing {name}")
