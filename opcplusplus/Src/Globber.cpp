@@ -243,7 +243,7 @@ void Globber::WriteIndex(const vector<ohfileinfo>& files, const path& indexpath,
 		//write normal information
 		o << "/*" << endl;
 		o << "\tGlob File:     " << to_generic_string(indexpath) << endl;
-		o << "\topCPP Version: " << opString( opVersion::GetVersion() ) << endl;
+		o << "\topCPP Version: " << opVersion::GetVersionString() << endl;
 		o << "\tBuild Date:    " << __DATE__ << " at " << __TIME__ << endl;
 		o << "*/" << endl << endl;
 

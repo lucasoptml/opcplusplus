@@ -1,0 +1,111 @@
+name: Release opC++ compiler
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a GitHub prerelease immediately (unchecked creates a draft)
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: manual-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            target: win32-x64
+            suffix: zip
+          - os: ubuntu-22.04
+            target: linux-x64
+            suffix: tar.gz
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+        with:
+          arch: x64
+      - name: Build portable compiler
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+          else
+            if ! command -v g++-12 >/dev/null; then sudo apt-get update && sudo apt-get install -y g++-12; fi
+            cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=g++-12 \
+              -DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc"
+          fi
+          cmake --build build --parallel 2
+      - name: Test generated C++ and editor sessions
+        shell: pwsh
+        run: |
+          $exe = if ($IsWindows) { "build/opcplusplus.exe" } else { "build/opcplusplus" }
+          ./opcplusplus/Test/Suite/run_tests.ps1 -ExePath $exe -RequireCppCompile
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python opcplusplus/Test/Suite/session.py $exe
+      - name: Verify relocated archive and build the starter
+        shell: pwsh
+        env:
+          CMAKE_GENERATOR: Ninja
+        run: |
+          $exe = if ($IsWindows) { "build/opcplusplus.exe" } else { "build/opcplusplus" }
+          python scripts/release.py --binary $exe --out dist
+      - name: Exercise offline install and uninstall
+        if: runner.os == 'Linux'
+        run: sh scripts/test-install.sh dist/*.tar.gz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.target }}
+          path: dist/opcplusplus-*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - name: Verify assets and prepare GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH: ${{ inputs.publish }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(python3 scripts/release.py --version)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="v$version"
+          cp scripts/install.sh dist/
+          assets=("opcplusplus-$version-win32-x64.zip" "opcplusplus-$version-linux-x64.tar.gz" install.sh)
+          cd dist
+          sha256sum "${assets[@]}" > SHA256SUMS
+          sha256sum --check SHA256SUMS
+          flags=(--prerelease)
+          if [[ "$PUBLISH" != true ]]; then flags+=(--draft); fi
+          gh release create "$tag" "${assets[@]}" SHA256SUMS --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "opC++ $version" "${flags[@]}" \
+            --notes-file ../RELEASE.md

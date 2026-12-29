@@ -1,0 +1,15 @@
+opinclude "Oh/Position.oh"
+
+opclass Actor
+{
+    public Actor() : health(100)
+    {
+        position.x = 1.0f;
+        position.y = 2.0f;
+    }
+
+    public tag(hit_points) int health;
+    public Position position;
+
+    public bool alive() const { return health > 0; }
+};

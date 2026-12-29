@@ -125,7 +125,7 @@ try {
     Invoke-TestCase "Version output, generated logo and reproducible reflected types" {
         $versionText = & $ExePath -version 2>&1
         Assert-True ($LASTEXITCODE -eq 0) "Version query failed"
-        Assert-True (($versionText -join " ") -match 'opC\+\+ Compiler v\.') "Missing compiler version"
+        Assert-True (($versionText -join " ") -match 'opC\+\+ Compiler v\. \d+\.\d+\.\d+') "Missing compiler version"
         $retiredText = 'demo version|evaluation use|non-commercial|buy to remove|licensing restrictions'
         Assert-True (!(($versionText -join " ") -match $retiredText)) "Retired message in version output"
         $invalid = & $ExePath -license unused -version 2>&1
