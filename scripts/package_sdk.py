@@ -28,11 +28,12 @@ def stage(output, compiler):
     tests = ROOT / "opcplusplus/Test/Package"
     for name in ("Example.oh", "Project.doh", "main.cpp", "Readonly.doh", "readonly.cpp"):
         copy2(tests / name, example)
-    graph = example / "GameGraph"
-    graph.mkdir()
-    copy2(tests / "Project.doh", graph)
-    for name in ("GameLevel.oh", "main.cpp"):
-        copy2(tests / "GameGraph" / name, graph)
+    for folder, model in (("GameGraph", "GameLevel.oh"), ("PointerGraph", "Pointers.oh")):
+        graph = example / folder
+        graph.mkdir()
+        copy2(tests / "Project.doh", graph)
+        for name in (model, "main.cpp"):
+            copy2(tests / folder / name, graph)
     for name, include in (("EASTL", "include"), ("EABase", "include/Common")):
         source = EA / name
         dest = output / "headers" / name

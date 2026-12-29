@@ -1,0 +1,67 @@
+#include <atomic>
+#include <memory>
+#include <optional>
+#include <vector>
+
+namespace party
+{
+    opclass Actor
+    {
+    public:
+        int id = 0;
+        party::Actor* observer = nullptr;
+        std::weak_ptr<party::Actor> parent;
+        std::vector<std::shared_ptr<party::Actor>> children;
+        std::vector<float> points;
+    };
+
+    opclass Ranger : public Actor, public std::enable_shared_from_this<party::Ranger>
+    {
+    public:
+        int arrows = 0;
+    };
+
+    opstruct Loot
+    {
+        int gold = 0;
+        std::weak_ptr<party::Actor> finder;
+    };
+
+    opstruct UniquePair
+    {
+        std::unique_ptr<int> first;
+        std::unique_ptr<int> second;
+    };
+
+    opstruct MixedPair
+    {
+        std::shared_ptr<int> first;
+        std::shared_ptr<float> second;
+    };
+
+    opstruct Team
+    {
+        std::weak_ptr<party::Actor> leader;
+        party::Actor* scout = nullptr;
+        party::Loot* reward = nullptr;
+        std::unique_ptr<party::Loot> loot;
+        std::shared_ptr<party::Actor> captain;
+        std::shared_ptr<party::Ranger> archer;
+        std::vector<std::weak_ptr<party::Actor>> targets;
+        std::optional<std::shared_ptr<party::Actor>> selected;
+        std::unique_ptr<party::Actor> guard;
+        party::Actor* sentry = nullptr;
+        std::shared_ptr<party::Actor> empty;
+        std::weak_ptr<party::Actor> expired;
+        std::shared_ptr<const party::Actor> visible;
+        std::weak_ptr<const party::Actor> spectator;
+        std::shared_ptr<party::Loot> coins;
+        std::weak_ptr<party::Loot> stash;
+        std::shared_ptr<int> score;
+        std::unique_ptr<int> lives;
+        std::unique_ptr<int> absent;
+        std::weak_ptr<party::Actor> outside;
+        std::atomic<std::shared_ptr<party::Actor>> active;
+        std::atomic<std::weak_ptr<party::Actor>> watch;
+    };
+}

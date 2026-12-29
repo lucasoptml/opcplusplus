@@ -193,6 +193,71 @@ once. Use a fresh level for every load. The example does not resolve external
 assets, upload to a GPU or stream individual objects. The separate OPR1
 value-tree feature cannot represent these pointer cycles.
 
+## Smart pointers and observers in OPK v3
+
+Use ordinary C++ declarations. For example, a party can own an actor, expose
+a raw selection and let children refer back to the parent weakly.
+
+```cpp
+opclass Actor
+{
+public:
+    std::weak_ptr<Actor> parent;
+    std::vector<std::shared_ptr<Actor>> children;
+};
+
+opstruct Party
+{
+    Actor* selected = nullptr;
+    std::shared_ptr<Actor> leader;
+    std::unique_ptr<Actor> guard;
+};
+```
+
+Each package operation has its own object table. The first edge writes a
+dense 32-bit ID, an ownership tag and the pointee. Polymorphic objects also
+carry their registered class name. Later edges use the same ID. The writer
+updates the first tag when a raw observer precedes its owner. The reader
+registers an object before loading its fields so back-links work immediately.
+
+- Use `unique_ptr<T>` with the default deleter for single ownership. A raw
+  reflected pointer can observe the same object before or after that field.
+- Use `shared_ptr<T>` for shared ownership. Aliases to the same object,
+  including compatible base, derived and const handles, share one new control
+  block per instance. A derived opclass may list
+  `public std::enable_shared_from_this<Derived>` after its one reflected
+  parent. The generated `Super` names only that parent. Additional reflected
+  bases are unsupported.
+- Use `weak_ptr<T>` for non-owning back-links. Empty, expired and external-only
+  weak targets load empty. A live weak reference encountered before a shared
+  owner can require a second serialization pass. Keep the graph stable during
+  save. C++20 atomic shared and weak handles take individual snapshots.
+- For raw-only reflected graphs, the application retains its own deletion
+  convention. A raw observer of a smart-owned object must never delete it.
+  Discard observers before their target is destroyed.
+- A borrowed string view or const span can reference metadata pinned by a
+  read-only OPK handle. Editable loads reject those views. Use owning strings
+  and vectors for independent instances.
+
+The writer throws `std::invalid_argument` on conflicting smart owners,
+cycles of owning smart pointers, array owners, custom unique deleters and
+detected aliases to different subobjects of a shared owner. Only whole
+objects are supported. An isolated alias cannot be identified portably.
+Shared deleter and allocator state are not serialized. Avoid pointers into
+inline members, array slices, the by-value root and external resources.
+Use an explicit adapter or a transient field for handles with special
+construction or lifetime rules. The graph path covers typed Direct codecs.
+Custom visitor implementations must define their own reference policy.
+
+From the SDK's `example/PointerGraph` directory, use a Windows developer
+prompt and a fresh output path.
+
+```bat
+..\..\bin\opcplusplus.exe -d ..\..\dialects -doh Project.doh -oh Pointers.oh -gd Generated -globmode -force
+cl /std:c++20 /EHsc /bigobj /utf-8 /I. /IGenerated /I..\..\headers main.cpp /Fe:pointers.exe
+pointers.exe team.opk
+```
+
 ## Select integrity checks per level
 
 Each load API accepts an optional final argument of type `opcpp::package_check`.
@@ -224,12 +289,15 @@ The default package path and CRC32C have no crypto library dependency.
 
 ## Format and trust boundary
 
-The writer emits a 24-byte native version 2 header with ABI tags, payload length
+The writer emits a 24-byte native version 3 header with ABI tags, payload length
 and total image size, followed by aligned numeric data and Direct metadata.
-Version 1 packages with the original 16-byte header remain readable. For
-both versions the loader checks the ABI tags, payload bounds, vector offsets,
-alignment, counts, canonical packing and full metadata consumption. Version 2
-also rejects any total length mismatch before decoding.
+Version 3 adds the graph encoding above. Versions 1 and 2 use their original
+Direct pointer encoding. Sharing lost in an old smart-pointer archive cannot
+be recovered. Version 1 has a 16-byte header. All versions check ABI tags,
+payload bounds, numeric vector offsets, alignment, counts, canonical packing
+and full metadata consumption. Versions 2 and 3 also reject total length
+mismatches before decoding. Version 3 checks dense IDs, compatible pointer
+types and ownership as it decodes. It has no schema fingerprint yet.
 
 Use the same schema and ABI on both ends. Mapped numeric access relies on
 the host's native representation and aligned typed access to mapped storage. These checks do not make arbitrary

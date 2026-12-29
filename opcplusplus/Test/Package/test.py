@@ -33,13 +33,20 @@ def test(sdk, cxx):
         subprocess.run([cxx, *flags, "main.cpp"], cwd=work, check=True)
         subprocess.run([exe, work / "mapped.opk"], cwd=work, check=True)
 
+        def build_example(folder, model):
+            target = work / folder
+            shutil.copytree(sdk / "example" / folder, target)
+            generate(target, model)
+            subprocess.run([cxx, *flags, "main.cpp"], cwd=target, check=True)
+            return target
+
         # Run the shipped graph example with no source objects alive in the reader.
-        graph = work / "GameGraph"
-        shutil.copytree(sdk / "example" / "GameGraph", graph)
-        generate(graph, "GameLevel.oh")
-        subprocess.run([cxx, *flags, "main.cpp"], cwd=graph, check=True)
+        graph = build_example("GameGraph", "GameLevel.oh")
         subprocess.run([exe, "write", "ridge.opk"], cwd=graph, check=True)
         subprocess.run([exe, "verify", "ridge.opk"], cwd=graph, check=True)
+
+        pointers = build_example("PointerGraph", "Pointers.oh")
+        subprocess.run([exe, "team.opk"], cwd=pointers, check=True)
 
         # The standalone read-only feature preserves the source field types.
         shutil.copy2(here / "Readonly.doh", work / "Project.doh")
