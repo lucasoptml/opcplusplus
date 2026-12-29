@@ -21,17 +21,28 @@ namespace opcpp::features
 		std::set<path> Includes;
 		std::string Description;
 		std::string Error;
+		int MinimumCpp = 0;
 		bool Reading = false;
 	};
 
 	struct Result
 	{
 		Names Provides, Needs, Missing, Conflicts;
+		int MinimumCpp = 0;
+		bool Selected = false;
+		bool Available = false;
 
-		bool Compatible() const { return Missing.empty() && Conflicts.empty(); }
+		void PrintJson(const path& file, const std::string& name, const Feature& feature) const;
+		void PrintText(const std::string& name, const Feature& feature) const;
+
+		bool Compatible(int target) const
+		{
+			return Missing.empty() && Conflicts.empty() && (!target || MinimumCpp <= target);
+		}
 
 		void Apply(const Feature& feature, const Names& selected)
 		{
+			MinimumCpp = (std::max)(MinimumCpp, feature.MinimumCpp);
 			for(const auto& declaration : feature.Declarations)
 			{
 				const auto& name = declaration.Name;
@@ -53,6 +64,11 @@ namespace opcpp::features
 	static std::string Quote(const std::string& text)
 	{
 		return "\"" + EscapeJsonString(text) + "\"";
+	}
+
+	static std::string JsonStandard(int year)
+	{
+		return year ? Quote(CppStandardName(year)) : "null";
 	}
 
 	static std::string List(const Names& names, bool json)
@@ -119,6 +135,7 @@ namespace opcpp::features
 		{
 			if(auto* declaration = node_cast<DialectCapabilityNode>(*child))
 			{
+				feature.MinimumCpp = (std::max)(feature.MinimumCpp, declaration->MinimumCpp);
 				std::string description = declaration->Description.GetString();
 				for(const auto& name : declaration->Names)
 					feature.Declarations.push_back({declaration->Provides, name.GetString(), description});
@@ -134,6 +151,7 @@ namespace opcpp::features
 					feature.Error = included.Error;
 					break;
 				}
+				feature.MinimumCpp = (std::max)(feature.MinimumCpp, included.MinimumCpp);
 				feature.Includes.insert(dependency);
 				feature.Includes.insert(included.Includes.begin(), included.Includes.end());
 				feature.Declarations.insert(feature.Declarations.end(),
@@ -160,9 +178,48 @@ namespace opcpp::features
 		}
 	}
 
+	void Result::PrintJson(const path& file, const std::string& name, const Feature& feature) const
+	{
+		std::cout << "\n{\"name\":" << Quote(name) << ",\"path\":" << Quote(file.generic_string())
+		          << ",\"minimumCpp\":" << JsonStandard(feature.MinimumCpp)
+		          << ",\"description\":" << Quote(feature.Description)
+		          << ",\"implements\":" << List(Provides,true)
+		          << ",\"requires\":" << List(Needs,true)
+		          << ",\"missing\":" << List(Missing,true)
+		          << ",\"conflicts\":" << List(Conflicts,true)
+		          << ",\"selected\":" << (Selected ? "true" : "false")
+		          << ",\"compatible\":" << (Available ? "true" : "false")
+		          << ",\"error\":" << Quote(feature.Error) << ",\"descriptions\":{";
+		bool firstDescription = true;
+		Names documented;
+		for(const auto& declaration : feature.Declarations)
+		{
+			if(!declaration.Provides || declaration.Description.empty() ||
+			   !documented.insert(declaration.Name).second) continue;
+			if(!firstDescription) std::cout << ',';
+			firstDescription = false;
+			std::cout << Quote(declaration.Name) << ':' << Quote(declaration.Description);
+		}
+		std::cout << "}}";
+	}
+
+	void Result::PrintText(const std::string& name, const Feature& feature) const
+	{
+		const char* status = Selected ? "selected" : Available ? "available" : "unavailable";
+		std::cout << '[' << status << "] " << name;
+		if(feature.MinimumCpp) std::cout << " [" << CppStandardName(feature.MinimumCpp) << "+]";
+		std::cout << "  " << feature.Description << '\n';
+		if(!Provides.empty()) std::cout << "  implements " << List(Provides,false) << '\n';
+		if(!Needs.empty()) std::cout << "  requires " << List(Needs,false) << '\n';
+		if(!Missing.empty()) std::cout << "  missing " << List(Missing,false) << '\n';
+		if(!Conflicts.empty()) std::cout << "  conflicts " << List(Conflicts,false) << '\n';
+		if(!feature.Error.empty()) std::cout << "  " << feature.Error << '\n';
+	}
+
 	bool Catalog::Print(const opParameters& params, const std::vector<path>& roots)
 	{
 		bool json = params.AvailableFeaturesJson;
+		const int target = params.CppTargetYear;
 		for(const auto& dir : params.Directories.GetValues())
 			Scan(dir.GetString());
 
@@ -185,6 +242,7 @@ namespace opcpp::features
 		if(Candidates.empty() && roots.empty() && !params.Directories.GetUsed())
 			Scan(".");
 
+		const bool targetExceeded = target && selection.MinimumCpp > target;
 		if(json)
 		{
 			std::cout << "{\"schemaVersion\":1,\"roots\":[";
@@ -193,68 +251,49 @@ namespace opcpp::features
 			std::cout << "],\"capabilities\":" << List(selection.Provides,true)
 			          << ",\"missing\":" << List(selection.Missing,true)
 			          << ",\"conflicts\":" << List(selection.Conflicts,true)
+			          << ",\"minimumCpp\":" << JsonStandard(selection.MinimumCpp)
+			          << ",\"targetCpp\":" << JsonStandard(target)
+			          << ",\"targetExceeded\":" << (targetExceeded ? "true" : "false")
 			          << ",\"features\":[";
 		}
 		else
 		{
 			if(!roots.empty()) std::cout << "Selected capabilities: " << List(selection.Provides,false) << '\n';
+			if(selection.MinimumCpp) std::cout << "Minimum: " << CppStandardName(selection.MinimumCpp) << '\n';
+			if(target) std::cout << "Target: " << CppStandardName(target) << '\n';
+			if(targetExceeded) std::cout << "Selected dialects require a newer C++ standard.\n";
 			if(!selection.Missing.empty()) std::cout << "Missing: " << List(selection.Missing,false) << '\n';
 			if(!selection.Conflicts.empty()) std::cout << "Duplicate providers: " << List(selection.Conflicts,false) << '\n';
 		}
 
+		const Names empty;
 		bool first = true;
 		for(const auto& [file, name] : Candidates)
 		{
 			const auto& feature = Read(file);
-			if(feature.Declarations.empty() && feature.Error.empty()) continue;
+			if(feature.Declarations.empty() && !feature.MinimumCpp && feature.Error.empty()) continue;
 
 			Result result;
-			bool active = selected.count(file) != 0;
-			result.Apply(feature, active ? Names{} : selection.Provides);
-			if(active)
+			result.Selected = selected.count(file) != 0;
+			result.Apply(feature, result.Selected ? empty : selection.Provides);
+			if(result.Selected)
 			{
-				for(const auto& name : selection.Provides)
-					if(!selection.Missing.count(name)) result.Missing.erase(name);
+				for(const auto& capability : selection.Provides)
+					if(!selection.Missing.count(capability)) result.Missing.erase(capability);
 			}
-			bool compatible = !active && selection.Compatible() && result.Compatible() && feature.Error.empty();
+			result.Available = !result.Selected && selection.Compatible(target) &&
+				result.Compatible(target) && feature.Error.empty();
 			if(json)
 			{
 				if(!first) std::cout << ',';
 				first = false;
-				std::cout << "\n{\"name\":" << Quote(name) << ",\"path\":" << Quote(file.generic_string())
-				          << ",\"description\":" << Quote(feature.Description)
-				          << ",\"implements\":" << List(result.Provides,true)
-				          << ",\"requires\":" << List(result.Needs,true)
-				          << ",\"missing\":" << List(result.Missing,true)
-				          << ",\"conflicts\":" << List(result.Conflicts,true)
-				          << ",\"selected\":" << (active ? "true" : "false")
-				          << ",\"compatible\":" << (compatible ? "true" : "false")
-				          << ",\"error\":" << Quote(feature.Error) << ",\"descriptions\":{";
-				bool firstDescription = true;
-				Names documented;
-				for(const auto& declaration : feature.Declarations)
-				{
-					if(!declaration.Provides || declaration.Description.empty() ||
-					   !documented.insert(declaration.Name).second) continue;
-					if(!firstDescription) std::cout << ',';
-					firstDescription = false;
-					std::cout << Quote(declaration.Name) << ':' << Quote(declaration.Description);
-				}
-				std::cout << "}}";
+				result.PrintJson(file, name, feature);
 			}
 			else
-			{
-				const char* status = active ? "selected" : compatible ? "available" : "unavailable";
-				std::cout << '[' << status << "] " << name << "  " << feature.Description << '\n';
-				if(!result.Provides.empty()) std::cout << "  implements " << List(result.Provides,false) << '\n';
-				if(!result.Needs.empty()) std::cout << "  requires " << List(result.Needs,false) << '\n';
-				if(!result.Missing.empty()) std::cout << "  missing " << List(result.Missing,false) << '\n';
-				if(!result.Conflicts.empty()) std::cout << "  conflicts " << List(result.Conflicts,false) << '\n';
-				if(!feature.Error.empty()) std::cout << "  " << feature.Error << '\n';
-			}
+				result.PrintText(name, feature);
 		}
 		if(json) std::cout << "\n]}\n";
-		return selection.Compatible();
+		return selection.Compatible(target);
 	}
 }
 

@@ -36,6 +36,12 @@ void LocationNodeBase::PrintXml(opXmlStream& stream)
 
 void DialectCapabilityNode::PrintXml(opXmlStream& stream)
 {
+	if(MinimumCpp)
+	{
+		opXmlTextTag field(stream, "Compatibility");
+		stream << CppStandardName(MinimumCpp);
+		return;
+	}
 	for(const opString& name : Names)
 	{
 		opXmlTag tag(stream, Provides ? "Implements" : "Requires");

@@ -66,14 +66,18 @@ bool opDriver::Convert(const opParameters &p, std::ostringstream* session)
 		if(!bResult)
 			return false;
 		
-		// Timestamps alone cannot detect a removed or reordered layer. Leave
-		// single-root builds alone unless this directory previously used a list.
+		// A change of layers, target standard or attribute output can invalidate
+		// the generated code even when all source timestamps match.
 		const path rootsPath = GetOutputPath(p, "Generated.dialects");
 		string roots;
 		bool rootsChanged = false;
-		if (p.NormalMode && (DohFiles.size() > 1 || exists(rootsPath)))
+		if (p.NormalMode && (DohFiles.size() > 1 || p.CppTargetYear || p.NoAttributes || exists(rootsPath)))
 		{
 			roots = "opC++ dialect roots v1\n";
+			if (p.CppTargetYear)
+				roots += string("--cpp-standard ") + CppStandardName(p.CppTargetYear) + "\n";
+			if (p.NoAttributes)
+				roots += "-noattributes\n";
 			for (const auto& file : DohFiles)
 				roots += file.generic_string() + "\n";
 			std::ifstream previous(rootsPath, std::ios::binary);
@@ -986,7 +990,7 @@ bool opDriver::DialectModeFile(const opParameters& p, const path& filename)
 
 	//load the oh file, it will be tracked elsewhere
 #ifdef __linux__
-	DialectSession session(p, DohFiles.size() == 1);
+	DialectSession session(p, DohFiles.size() == 1 && !p.CppTargetYear);
 	session.TryReuse();
 #endif
 	DialectFileNode* filenode = FileNode::Load<DialectFileNode>(to_generic_string(filename),opScanner::SM_DialectMode);

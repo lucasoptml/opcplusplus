@@ -12,6 +12,7 @@
 //   - Optional OPCPP_COMPACT_INTERNAL_ONLY mode to omit reflection strings
 //****************************************************************
 
+compatibility(c++11);
 description("Use compact field tables and shared accessors for reflected C++ types.")
 implements(reflection, compact);
 

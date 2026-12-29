@@ -11,6 +11,7 @@
 // opC++ Standard Dialect
 //****************************************************************
 
+compatibility(c++98);
 description("Reflect classes, structs and enums with the standard visitor and accessor interfaces.")
 implements(reflection, standard);
 

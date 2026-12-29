@@ -1,5 +1,6 @@
 // A parallel, lazy view. Ordinary C++ declarations and archives stay unchanged.
 requires(direct);
+compatibility(c++20);
 description("Generate lazy read-only views of binary images for reflected records.")
 implements(readonly);
 

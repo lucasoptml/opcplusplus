@@ -67,6 +67,8 @@ public:
 	bool PostOperations();
 
 private:
+	bool HasCapabilityDescription();
+	opString ReadCapabilityDescription();
 	void FindCapabilities();
 
 	//output filenames
@@ -78,15 +80,22 @@ private:
 /// Dialect capability declarations
 ///==========================================
 
+// Years sort chronologically even across the C++98 / C++03 boundary.
+// Zero means the dialect has no declared minimum.
+int CppStandard(const opString& name);
+const char* CppStandardName(int year);
+
 class DialectCapabilityNode : public DialectNodeBase
 {
 public:
 	DECLARE_NODE(DialectCapabilityNode,DialectNodeBase,G_DIALECT_CAPABILITY);
 
+	int MinimumCpp = 0;
 	bool Provides = false;
 	opString Description;
 	vector<opString> Names;
 
+	void ReadCompatibility(ParenBlockNode* args);
 	void ReadNames(ParenBlockNode* args);
 	void PrintDialectNode(opDialectStream&) {}
 	void PrintXml(opXmlStream& stream);

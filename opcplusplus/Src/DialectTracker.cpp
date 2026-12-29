@@ -98,6 +98,15 @@ DialectTypeBase::~DialectTypeBase()
 // Registration visits roots and nested opincludes in declaration order.
 void DialectTracker::Register(DialectCapabilityNode* node)
 {
+	if(node->MinimumCpp)
+	{
+		const int target = opParameters::Get().CppTargetYear;
+		if(target && target < node->MinimumCpp)
+			opError::MessageError(node, opString("Dialect requires ") + CppStandardName(node->MinimumCpp) +
+				" or later. Selected target is " + CppStandardName(target) + ".");
+		return;
+	}
+
 	auto& capabilities = GetInstance().Capabilities;
 	for(const opString& name : node->Names)
 	{

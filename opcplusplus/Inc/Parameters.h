@@ -386,6 +386,8 @@ public:
 	opBoolOption    Version;
 	opBoolOption    AvailableFeatures;
 	opBoolOption    AvailableFeaturesJson;
+	opStringOption  CppTarget;
+	int             CppTargetYear = 0;
 	opListOption    Files;
 	opListOption	Directories;
 	opListOption	FileDirectories;

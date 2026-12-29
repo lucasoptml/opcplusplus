@@ -19,6 +19,7 @@ code heading
 }
 
 opinclude "compact/opc++dialect.doh"
+compatibility(c++11);
 description("Add typed Direct reflection tables and codecs on top of Compact.")
 implements(direct);
 

@@ -52,8 +52,49 @@ static bool IsCapabilityKeyword(opNode* node)
 		return true;
 	if(node->GetId() != T_ID)
 		return false;
+
 	const opString& name = node_cast<TerminalNode>(node)->GetValue();
-	return name == "implements" || name == "requires";
+	return name == "implements" || name == "requires" || name == "compatibility";
+}
+
+// A description on a category, note or modifier belongs to the normal parser.
+// Look ahead without consuming any of its tokens.
+bool DialectFileNode::HasCapabilityDescription()
+{
+	if(!IsCurrent(T_ID) || node_cast<TerminalNode>(CurrentNode())->GetValue() != "description")
+		return false;
+
+	iterator next = GetPosition();
+	bool foundArgs = false;
+	for(++next; next != GetEnd(); ++next)
+	{
+		if(next->IsWhitespace() || next->IsComment())
+			continue;
+		if(foundArgs)
+			return IsCapabilityKeyword(*next);
+		if(next->GetId() != G_PAREN_BLOCK)
+			return false;
+		foundArgs = true;
+	}
+	return false;
+}
+
+opString DialectFileNode::ReadCapabilityDescription()
+{
+	Erase(T_ID);
+	EatWhitespaceAndComments();
+	stacked<ParenBlockNode> args = Expect<ParenBlockNode>(G_PAREN_BLOCK);
+	args->ResetPosition();
+	args->EatWhitespaceAndComments();
+	stacked<TerminalNode> text = args->Expect<TerminalNode>(T_STRING);
+	opString description = text->GetValue();
+	text.Delete();
+	description.TrimQuotes();
+	args->EatWhitespaceAndComments();
+	args->CheckNone();
+	args.Delete();
+	EatWhitespaceAndComments();
+	return description;
 }
 
 void DialectFileNode::FindCapabilities()
@@ -62,35 +103,9 @@ void DialectFileNode::FindCapabilities()
 	while(GetPosition() != GetEnd())
 	{
 		opString description;
-		if(IsCurrent(T_ID) && node_cast<TerminalNode>(CurrentNode())->GetValue() == "description")
-		{
-			// Leave descriptions on categories and other dialect statements alone.
-			IncrementPosition();
-			EatWhitespaceAndComments();
-			if(!IsCurrent(G_PAREN_BLOCK))
-				continue;
-			iterator next = GetPosition();
-			++next;
-			while(next != GetEnd() && (next->IsWhitespace() || next->IsComment()))
-				++next;
-			if(next == GetEnd() || !IsCapabilityKeyword(*next))
-				continue;
-
-			DecrementPosition();
-			Erase(T_ID);
-			stacked<ParenBlockNode> args = Expect<ParenBlockNode>(G_PAREN_BLOCK);
-			args->ResetPosition();
-			args->EatWhitespaceAndComments();
-			stacked<TerminalNode> text = args->Expect<TerminalNode>(T_STRING);
-			description = text->GetValue();
-			text.Delete();
-			description.TrimQuotes();
-			args->EatWhitespaceAndComments();
-			args->CheckNone();
-			args.Delete();
-			EatWhitespaceAndComments();
-		}
-		if(!IsCapabilityKeyword(CurrentNode()))
+		if(HasCapabilityDescription())
+			description = ReadCapabilityDescription();
+		else if(!IsCapabilityKeyword(CurrentNode()))
 		{
 			IncrementPosition();
 			continue;
@@ -98,17 +113,60 @@ void DialectFileNode::FindCapabilities()
 
 		Token keyword = CurrentNode()->GetId();
 		stackedcontext<DialectCapabilityNode> declaration = Make<DialectCapabilityNode>(keyword);
-		declaration->Provides = CurrentNode()->GetStringValue() == "implements";
+		const opString& name = node_cast<TerminalNode>(CurrentNode())->GetValue();
+		const bool compatibility = name == "compatibility";
+		declaration->Provides = name == "implements";
 		declaration->Description = description;
 		Erase(keyword);
 		EatWhitespaceAndComments();
 		stacked<ParenBlockNode> args = Expect<ParenBlockNode>(G_PAREN_BLOCK);
-		declaration->ReadNames(*args);
+		if(compatibility)
+			declaration->ReadCompatibility(*args);
+		else
+			declaration->ReadNames(*args);
 		args.Delete();
 		EatWhitespaceAndComments();
 		Erase(T_SEMICOLON);
 		InsertNodeAtCurrent(declaration);
 	}
+}
+
+namespace dialect_nodes
+{
+	static constexpr struct { int Year; const char* Name; } CppStandards[] = {
+		{1998, "c++98"}, {2003, "c++03"}, {2011, "c++11"}, {2014, "c++14"},
+		{2017, "c++17"}, {2020, "c++20"}, {2023, "c++23"}, {2026, "c++26"}
+	};
+
+	int CppStandard(const opString& name)
+	{
+		std::string text = name.GetString();
+		if(!text.empty() && text[0] == 'C') text[0] = 'c';
+		for(const auto& standard : CppStandards)
+			if(text == standard.Name) return standard.Year;
+		return 0;
+	}
+
+	const char* CppStandardName(int year)
+	{
+		for(const auto& standard : CppStandards)
+			if(year == standard.Year) return standard.Name;
+		return "";
+	}
+}
+
+void DialectCapabilityNode::ReadCompatibility(ParenBlockNode* args)
+{
+	opString value;
+	for(auto it = args->GetBegin(); it != args->GetEnd(); ++it)
+	{
+		if(it->IsWhitespace() || it->IsComment())
+			continue;
+		value += it->GetStringValue();
+	}
+	MinimumCpp = CppStandard(value);
+	if(!MinimumCpp)
+		opError::MessageError(this, "Expected one C++ standard in compatibility(...), e.g. compatibility(c++17).");
 }
 
 void DialectCapabilityNode::ReadNames(ParenBlockNode* args)

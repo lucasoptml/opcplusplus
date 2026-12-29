@@ -7,6 +7,7 @@ checks declarations in the order it reads the `-doh` list and each nested
 ```cpp
 // In the provider
 requires(direct);
+compatibility(c++20);
 description("Store components in archetype columns and run matching systems.")
 implements(ecs);
 ```
@@ -14,6 +15,7 @@ implements(ecs);
 ```cpp
 // In a consumer
 requires(ecs);
+compatibility(c++20);
 description("Access fields and inline methods through an entity handle.")
 implements(ecs_proxy);
 ```
@@ -29,6 +31,30 @@ The compiler reports an unsatisfied requirement or a second provider on its
 declaration line. It leaves the include order alone. Capabilities describe
 the author's promises. Ordinary note, modifier and C++ validation still
 apply. C++20 `requires` inside code blocks keeps its C++ meaning.
+
+## Target a C++ standard
+
+`compatibility(c++17);` declares the minimum standard needed to compile
+the generated C++. Accepted values are `c++98`, `c++03`, `c++11`, `c++14`,
+`c++17`, `c++20`, `c++23` and `c++26`. Omit the declaration to leave the
+minimum blank. The highest declared minimum across the selected roots
+and their includes applies. A layer with no declaration adds no restriction.
+
+Pass `--cpp-standard` to check the selection during discovery or generation.
+Without it, generation keeps its normal defaults and discovery lists every
+standard. The check covers declared requirements. Your own code, optional
+libraries and enabled features may require a newer compiler.
+
+For Standard with C++98 or C++03, the target automatically enables the
+existing `-noattributes` output mode. Pass the same standard to your C++
+compiler. This supports ordinary legacy compiler modes, which allow
+extensions such as `long long`. Strict `-pedantic-errors` builds can still
+reject those extensions.
+
+```sh
+opcplusplus -doh opc++dialect.doh -oh Player.oh -gd Gen -globmode --cpp-standard c++98
+opcplusplus --available-features -doh opc++directdialect.doh --cpp-standard c++17
+```
 
 ## Query the compiler
 
@@ -53,30 +79,33 @@ Discovery does not generate files, compile C++ or validate method bodies.
 
 The JSON document has `schemaVersion` 1. It includes the ordered `roots`,
 selected `capabilities`, unresolved `missing` names, duplicate `conflicts`
-and a `features` array. Each entry contains a relative `name`, absolute
-`path`, summary `description`, per-capability `descriptions`, `implements`,
+and a `features` array. `minimumCpp` gives the highest declared minimum,
+`targetCpp` the requested standard, and `targetExceeded` flags a selection
+that needs a newer standard. Unspecified standards are JSON `null`.
+Each entry contains a relative `name`, absolute
+`path`, `minimumCpp` including its `opinclude` files, summary `description`, per-capability `descriptions`, `implements`,
 `requires`, `missing`, `conflicts`, `selected`, `compatible` and `error`.
 Filter for `compatible` to show layers that can be appended now. A selected
 entry is already present. With no selection the list includes all advertised
 features and shows which ones can start a composition. A missing or conflicting
 requirement in the selected composition gives a nonzero exit status. Normal
-`-printxml` exports also include `Requires` and `Implements` elements.
+`-printxml` exports also include `Requires`, `Implements` and `Compatibility` elements.
 
 ## Bundled capabilities
 
-| Layer | Requires | Implements |
-| --- | --- | --- |
-| `opc++dialect.doh` | | `reflection`, `standard` |
-| `opc++compactdialect.doh` | | `reflection`, `compact` |
-| `opc++directdialect.doh` | | `reflection`, `compact`, `direct` |
-| `features/fast_json.doh` | `reflection` | `fast_json` |
-| `features/fast_xml.doh` | `reflection` | `fast_xml` |
-| `features/checked_access.doh` | `reflection` | `checked_access` |
-| `features/ecs.doh` | `direct` | `ecs` |
-| `features/ecs2.doh` | `ecs` | `ecs_proxy` |
-| `features/ecs_flow.doh` | `ecs` | `ecs_flow` |
-| `features/package.doh` (engine SDK) | `direct` | `package` |
-| `features/readonly.doh` (engine SDK) | `direct` | `readonly` |
+| Layer | Requires | Implements | Minimum |
+| --- | --- | --- | --- |
+| `opc++dialect.doh` | | `reflection`, `standard` | C++98 |
+| `opc++compactdialect.doh` | | `reflection`, `compact` | C++11 |
+| `opc++directdialect.doh` | | `reflection`, `compact`, `direct` | C++11 |
+| `features/fast_json.doh` | `reflection` | `fast_json` | C++17 |
+| `features/fast_xml.doh` | `reflection` | `fast_xml` | C++17 |
+| `features/checked_access.doh` | `reflection` | `checked_access` | C++20 |
+| `features/ecs.doh` | `direct` | `ecs` | C++20 |
+| `features/ecs2.doh` | `ecs` | `ecs_proxy` | C++20 |
+| `features/ecs_flow.doh` | `ecs` | `ecs_flow` | C++20 |
+| `features/package.doh` (engine SDK) | `direct` | `package` | C++20 |
+| `features/readonly.doh` (engine SDK) | `direct` | `readonly` | C++20 |
 
 ## Check an access at runtime
 

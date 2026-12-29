@@ -1,5 +1,6 @@
 // Load after opc++directdialect.doh. Systems borrow their bindings for one row.
 requires(direct);
+compatibility(c++20);
 description("Store components in archetype columns and run systems over matching entities.")
 implements(ecs);
 

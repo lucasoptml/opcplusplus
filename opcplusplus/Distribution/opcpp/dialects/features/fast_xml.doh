@@ -1,5 +1,6 @@
 // Use instead of visitors/xml_archiver.doh after one reflection dialect.
 requires(reflection);
+compatibility(c++17);
 description("Generate field and tag lookup for the XML archive visitor.")
 implements(fast_xml);
 

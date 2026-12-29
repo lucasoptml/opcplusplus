@@ -119,6 +119,9 @@ AvailableFeatures("-available-features",
 AvailableFeaturesJson("-available-features-json",
 "Print the dialect feature catalog as JSON without generating files."),
 
+CppTarget("-cpp-standard",
+"Check dialect requirements against the downstream C++ standard (e.g. c++17).", false, ""),
+
 // Files
 Files("oh",
 "Input code (.oh) files to be compiled, separated by commas.",
@@ -432,6 +435,17 @@ bool opParameters::Parse()
 	if(FileDirectories.GetUsed())
 		NormalMode = true;
 	
+	CppTargetYear = CppStandard(CppTarget.GetValue());
+	if(CppTarget.GetUsed() && !CppTargetYear)
+	{
+		Log("Expected --cpp-standard c++98, c++03, c++11, c++14, c++17, c++20, c++23 or c++26.");
+		return false;
+	}
+
+	// C++98 and C++03 do not understand [[...]] attributes.
+	if(CppTargetYear && CppTargetYear < 2011)
+		NoAttributes = true;
+
 	if((AvailableFeatures || AvailableFeaturesJson) &&
 	   (NormalMode || GlobMode || CleanMode || Version || (AvailableFeatures && AvailableFeaturesJson)))
 	{

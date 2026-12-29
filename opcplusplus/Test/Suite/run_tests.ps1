@@ -86,10 +86,7 @@ function Compile-And-Run-Cpp {
     }
     else {
         $args = @("-Wall", "-Wno-unused-function", "-Wno-unused-variable")
-        if ($Standard -eq "c++14") { $args += "-std=c++14" }
-        elseif ($Standard -eq "c++17") { $args += "-std=c++17" }
-        elseif ($Standard -eq "c++20") { $args += "-std=c++20" }
-        elseif ($Standard -eq "c++23") { $args += "-std=c++23" }
+        if ($Standard) { $args += "-std=$Standard" }
         foreach ($def in $Defines) { $args += "-D$def" }
         foreach ($inc in $IncludeDirs) { $args += "-I$inc" }
         $args += $SourceFile
@@ -1411,6 +1408,48 @@ int main()
         }
     }
 
+    Invoke-TestCase "Standard supports legacy targets and restores attributes on a target change" {
+        $dir = Join-Path $WorkRoot "Legacy"
+        New-Item -ItemType Directory -Path $dir | Out-Null
+        Push-Location $dir
+        try {
+            @'
+openum Color { Red, Green, Blue };
+opstruct Point { int x; int y; };
+opclass Actor { public: Point position; Color color; };
+opclass Player : public Actor { public: int health; };
+'@ | Set-Content -Encoding Ascii Legacy.oh
+            @'
+#include "Generated.oohindex"
+#include "Generated.ocppindex"
+int main()
+{
+    Player player;
+    player.position.x = 9;
+    player.health = 42;
+    Actor* actor = &player;
+    Player* cast = opcpp::casting::class_cast<Player>(actor);
+    return !cast || cast->health != 42 || cast->position.x != 9;
+}
+'@ | Set-Content -Encoding Ascii main.cpp
+            $inputs = @("-d", $DialectDir, "-doh", "opc++dialect.doh", "-oh", "Legacy.oh", "-gd", "Gen", "-globmode")
+            foreach ($std in @("c++98", "c++03")) {
+                $log = & $ExePath @inputs --cpp-standard $std 2>&1
+                Assert-True ($LASTEXITCODE -eq 0) "Generation for $std failed`n$log"
+                $header = Get-Content Gen/Legacy.oh.ooh -Raw
+                Assert-True (!$header.Contains("[[opcpp::")) "Unexpected attributes for $std"
+                if ($CppCompiler.Kind -eq "posix") {
+                    Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "main.cpp" -Standard $std `
+                        -IncludeDirs @("Gen", (Join-Path $DialectDir "../headers")) -OutExe (Join-Path $dir "legacy$ExeExt")
+                }
+            }
+            $log = & $ExePath @inputs 2>&1
+            Assert-True ($LASTEXITCODE -eq 0) "Default generation failed`n$log"
+            Assert-True ((Get-Content Gen/Legacy.oh.ooh -Raw).Contains("[[opcpp::")) "Legacy output was reused"
+        }
+        finally { Pop-Location }
+    }
+
     Invoke-TestCase "Dialect capabilities, nested providers, descriptions and read-only discovery" {
         $dir = Join-Path $WorkRoot "Capability Catalog"
         New-Item -ItemType Directory -Path $dir | Out-Null
@@ -1418,9 +1457,11 @@ int main()
         try {
             $utf8 = [Text.UTF8Encoding]::new($false)
             $files = @{
-                "Support.doh" = 'description("Enable scoring & stats.") implements(scoring, stats);'
+                "Support.doh" = 'compatibility(c++98); description("Enable scoring & stats.") implements(scoring, stats);'
+                "Old.doh" = 'compatibility(C++03); implements(legacy);'
+                "Unspecified.doh" = 'implements(extra);'
                 "Project.doh" = 'opinclude "opc++directdialect.doh"' + "`n" + 'opinclude "Support.doh"'
-                "Extra.doh" = 'requires(scoring, stats);' + "`n" + 'description("Display the score.") implements(hud);'
+                "Extra.doh" = 'compatibility(c++17); requires(scoring, stats);' + "`n" + 'description("Display the score.") implements(hud);'
                 "Ignored.doh" = '// implements(comment);' + "`n" + 'code heading { const char* text = "implements(fake);"; }'
                 "Probe.oh" = 'opstruct Probe { int value; };'
             }
@@ -1438,6 +1479,22 @@ int main()
             Assert-True ($proxy.compatible -and $proxy.descriptions.ecs_proxy -match "proxies") "Proxy capability or documentation missing"
             Assert-True (!($catalog.features.name -contains "Ignored.doh")) "A comment or code block registered a feature"
             Assert-True (!(Test-Path Generated)) "Discovery created an output directory"
+            Assert-True ($catalog.minimumCpp -eq "c++20" -and !$catalog.targetCpp) "Missing composition minimum"
+            $unspecified = $catalog.features | Where-Object name -eq "Unspecified.doh"
+            Assert-True ($unspecified.compatible -and $null -eq $unspecified.minimumCpp) "Undeclared minimum must be blank"
+
+            $json = & $ExePath --available-features-json @search -doh "Support.doh,Old.doh" --cpp-standard c++98
+            Assert-True ($LASTEXITCODE -eq 1) "C++03 should exceed a C++98 target"
+            $legacy = ($json -join "`n") | ConvertFrom-Json
+            Assert-True ($legacy.minimumCpp -eq "c++03" -and $legacy.targetCpp -eq "c++98") "Incorrect ordering of legacy standards"
+
+            $json = & $ExePath --available-features-json @search -doh Project.doh --cpp-standard C++17
+            Assert-True ($LASTEXITCODE -eq 0) "Direct should support a C++17 target"
+            $filtered = ($json -join "`n") | ConvertFrom-Json
+            $ecs = $filtered.features | Where-Object name -eq "features/ecs.doh"
+            $xmlFeature = $filtered.features | Where-Object name -eq "features/fast_xml.doh"
+            Assert-True (!$ecs.compatible -and $ecs.minimumCpp -eq "c++20" -and $xmlFeature.compatible) "Wrong C++17 feature selection"
+            Assert-True (($filtered.features | Where-Object name -eq "Unspecified.doh").compatible) "Missing declaration should impose no constraint"
 
             $json = & $ExePath --available-features-json @search -doh "opc++dialect.doh"
             $standard = ($json -join "`n") | ConvertFrom-Json
@@ -1450,7 +1507,12 @@ int main()
             Assert-True ($LASTEXITCODE -eq 0) "Could not compile ordered features`n$log"
             $xml = Get-Content "Gen/Extra.doh.xml" -Raw
             Assert-True ($xml.Contains("<Requires>") -and $xml.Contains("<Implements>") -and $xml.Contains("Display the score.")) "Capability XML missing"
+            Assert-True ($xml.Contains("<Compatibility>c++17</Compatibility>")) "Missing compatibility XML"
+            $log = & $ExePath @search -doh "Project.doh,Extra.doh" -oh Probe.oh -gd Gen --cpp-standard c++14 2>&1
+            Assert-True ($LASTEXITCODE -ne 0 -and "$log".Contains("Dialect requires c++17")) "Target check skipped on current output`n$log"
+            [IO.File]::WriteAllText((Join-Path $dir "Invalid.doh"), 'compatibility(c++19);', $utf8)
             foreach ($bad in @(
+                @{ Roots = "Invalid.doh"; Message = "Expected one C++ standard" },
                 @{ Roots = "Extra.doh,Project.doh"; Message = "Missing dialect capability 'scoring'" },
                 @{ Roots = "Project.doh,Support.doh"; Message = "capability 'scoring' is already implemented" },
                 @{ Roots = "opc++directdialect.doh,features/ecs2.doh"; Message = "Missing dialect capability 'ecs'" }

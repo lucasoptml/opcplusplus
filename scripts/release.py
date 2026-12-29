@@ -98,6 +98,8 @@ def smoke(root, work):
         exe, "--available-features-json", "-doh", "opc++directdialect.doh,features/ecs.doh"
     ], cwd=work))
     available = {name for item in catalog["features"] if item["compatible"] for name in item["implements"]}
+    if catalog["minimumCpp"] != "c++20":
+        raise ValueError("The Direct + ECS catalog should require C++20")
     if not {"ecs_proxy", "ecs_flow", "checked_access"} <= available:
         raise ValueError(f"Incomplete feature catalog: {available}")
     example = work / "Starter Project"
