@@ -163,11 +163,6 @@ namespace visitors
 	class opVisitor;
 }
 
-namespace demo
-{
-
-}
-
 namespace beta
 {
 
@@ -198,7 +193,6 @@ using namespace parameters;
 using namespace dialect;
 using namespace walkers;
 using namespace visitors;
-using namespace demo;
 using namespace beta;
 using namespace delegates;
 

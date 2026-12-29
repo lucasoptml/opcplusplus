@@ -122,6 +122,39 @@ try {
     $CppCompiler = Find-CppCompiler
     $ExeExt = if ($IsWin) { ".exe" } else { "" }
 
+    Invoke-TestCase "Version output, generated logo and reproducible reflected types" {
+        $versionText = & $ExePath -version 2>&1
+        Assert-True ($LASTEXITCODE -eq 0) "Version query failed"
+        Assert-True (($versionText -join " ") -match 'opC\+\+ Compiler v\.') "Missing compiler version"
+        $retiredText = 'demo version|evaluation use|non-commercial|buy to remove|licensing restrictions'
+        Assert-True (!(($versionText -join " ") -match $retiredText)) "Retired message in version output"
+        $invalid = & $ExePath -license unused -version 2>&1
+        Assert-True ($LASTEXITCODE -ne 0 -and ($invalid -join " ") -match 'Unknown Argument\s*:\s*license') "The retired -license option must be rejected"
+
+        Push-Location $WorkRoot
+        try {
+            [IO.File]::WriteAllText((Join-Path $WorkRoot "LogoProbe.oh"), 'opstruct LogoProbe { int value; };')
+            $first = @{}
+            foreach ($pass in 1, 2) {
+                $output = & $ExePath -oh LogoProbe.oh -gd LogoOut -d $DialectDir -doh opc++dialect.doh -force 2>&1
+                Assert-True ($LASTEXITCODE -eq 0) "LogoProbe generation failed"
+                Assert-True (!(($output -join " ") -match $retiredText)) "Retired message in compiler output"
+                foreach ($suffix in "ooh", "ocpp") {
+                    $file = "LogoOut/LogoProbe.oh.$suffix"
+                    $code = [IO.File]::ReadAllText((Join-Path $WorkRoot $file))
+                    Assert-True ($code.Contains('MMOZMDDDNM?')) "Missing ASCII logo in $file"
+                    Assert-True ($code -notmatch $retiredText) "Retired message in $file"
+                    Assert-True ($code -notmatch '\bclass LogoProbe[a-j]+\b') "Unexpected watermark class in $file"
+                    if ($pass -eq 1) { $first[$suffix] = $code }
+                    else { Assert-True ($first[$suffix] -ceq $code) "Regeneration changed $file" }
+                }
+            }
+        }
+        finally {
+            Pop-Location
+        }
+    }
+
     # -------------------------------------------------------------------------
     # Test 1: Trailing-slash -gd, multi-dir -ohd, opinclude, -globmode, -printxml
     # -------------------------------------------------------------------------

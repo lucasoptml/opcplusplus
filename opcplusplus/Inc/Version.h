@@ -36,20 +36,16 @@ public:
 		return VersionString;
 	}
 
+	static const char* GetLogo();
+
 	// Print the compiler version (for -version).
 	static void PrintVersion()
 	{
 		Log("");
 
-		if ( opDemoSupport::IsDemoMode() )
-			Log("======= DEMO VERSION - EVALUATION USE ONLY =======");
-
 		Log( "opC++ Compiler v. " + VersionString );
 		Log( "Build Date: " + opString(__DATE__) + " @ " + __TIME__ );
 		Log( "Copyright 2007 opGames LLC" );
-		
-		if ( opDemoSupport::IsDemoMode() )
-			Log("======= DEMO VERSION - EVALUATION USE ONLY =======");
 
 		Log("");
 	}

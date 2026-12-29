@@ -384,7 +384,6 @@ public:
 	/*=== normal options ===*/
 
 	opBoolOption    Version;
-	opStringOption  License;
 	opListOption    Files;
 	opListOption	Directories;
 	opListOption	FileDirectories;

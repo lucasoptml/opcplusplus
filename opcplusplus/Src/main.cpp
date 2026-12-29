@@ -60,7 +60,7 @@ int main(int argc, char** argv)
 	vector<opString> params;
 
 	// -session is a stdio front end for repeated checks against a fixed
-	// dialect. Keep startup messages (including the license banner) on stderr.
+	// dialect. Keep startup messages on stderr.
 	const bool session = argc > 1 && std::string(argv[1]) == "-session";
 	if (session)
 	{
@@ -85,14 +85,6 @@ int main(int argc, char** argv)
 		opBetaSupport::PrintBetaExpiredString();
 
 		return -1;
-	}
-
-	/*=== validate the license file ===*/
-
-	if ( !opDemoSupport::ValidateLicense(p) )
-	{
-		if ( !p.Version )
-			opVersion::PrintVersion();
 	}
 
 	/*=== if we're to print compiler version, do it and quit ===*/
