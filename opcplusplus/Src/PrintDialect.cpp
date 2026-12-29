@@ -34,6 +34,23 @@ void LocationNodeBase::PrintXml(opXmlStream& stream)
 	PrintXmlChildren(stream);
 }
 
+void DialectCapabilityNode::PrintXml(opXmlStream& stream)
+{
+	for(const opString& name : Names)
+	{
+		opXmlTag tag(stream, Provides ? "Implements" : "Requires");
+		{
+			opXmlTextTag field(stream, "Name");
+			stream << name;
+		}
+		if(Description.Length())
+		{
+			opXmlTextTag field(stream, "Description");
+			stream << Description;
+		}
+	}
+}
+
 void CategoryNode::PrintXml(opXmlStream& stream)
 {
 	opXmlTag categorytag(stream,"Category");

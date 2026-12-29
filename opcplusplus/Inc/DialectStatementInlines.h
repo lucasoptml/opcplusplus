@@ -608,6 +608,13 @@ inline void interfaces::GlobalDialectStatements<Parent>::FindGlobalDialectStatem
 
 	while (!bFinished)
 	{
+		// Capability declarations were parsed before include expansion.
+		if(this->IsCurrent(G_DIALECT_CAPABILITY))
+		{
+			this->IncrementPosition();
+			continue;
+		}
+
 		stacked<opNode> stuff = opNode::PushUntilOr<opNode>(T_SEMICOLON,
 			G_NOTE_DEFINITION,
 			G_OPMACRO,
@@ -656,7 +663,8 @@ inline void interfaces::GlobalDialectStatements<Parent>::FindGlobalDialectStatem
 template<class Parent>
 inline void interfaces::GlobalDialectStatements<Parent>::AllowOnlyGlobalDialectStatements()
 {
-	opNode::AllowOnly(G_NOTE_DEFINITION_STATEMENT,
+	opNode::AllowOnly(G_DIALECT_CAPABILITY,
+		G_NOTE_DEFINITION_STATEMENT,
 		G_DIALECT_OPMACRO_STATEMENT,
 		G_CATEGORY_STATEMENT,
 		G_DIALECT_NAMESPACE_STATEMENT,

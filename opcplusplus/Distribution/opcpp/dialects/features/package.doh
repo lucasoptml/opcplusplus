@@ -1,5 +1,9 @@
 // Include after opc++directdialect.doh. Empty extension points leave ordinary
 // Direct archive sessions unchanged when this feature is absent.
+requires(direct);
+description("Save and instantiate editable binary packages with attached array storage.")
+implements(package);
+
 extendpoint direct_archive_includes
 {
     #include <opcpp/package.hpp>

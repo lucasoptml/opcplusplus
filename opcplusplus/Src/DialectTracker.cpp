@@ -95,6 +95,27 @@ DialectTypeBase::~DialectTypeBase()
 //
 
 // register a category
+// Registration visits roots and nested opincludes in declaration order.
+void DialectTracker::Register(DialectCapabilityNode* node)
+{
+	auto& capabilities = GetInstance().Capabilities;
+	for(const opString& name : node->Names)
+	{
+		if(node->Provides)
+		{
+			if(capabilities.Contains(name))
+				opError::MessageError(node,"Dialect capability '" + name + "' is already implemented.");
+			capabilities.Insert(name);
+		}
+		else if(!capabilities.Contains(name))
+		{
+			opError::MessageError(node,"Missing dialect capability '" + name +
+				"'. Load a dialect declaring implements(" + name +
+				") earlier in -doh or opinclude. See --available-features.");
+		}
+	}
+}
+
 DialectCategory* DialectTracker::Register(CategoryNode* node)
 {
 	return GetInstance().RegisterCategory(node);

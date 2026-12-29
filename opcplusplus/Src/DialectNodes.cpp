@@ -34,6 +34,101 @@ bool DialectNodeBase::GetDescription(opString& description)
 	return false;
 }
 
+// Keep these declarations at file scope. Code blocks, notes and macro bodies
+// are already grouped, so C++ requires expressions keep their usual meaning.
+// Discovery stops after this same pass, before expansion and registration.
+bool DialectFileNode::PreParse()
+{
+	PREPARSE_START;
+	{
+		FindCapabilities();
+	}
+	PREPARSE_END;
+}
+
+static bool IsCapabilityKeyword(opNode* node)
+{
+	if(node->GetId() == T_REQUIRES)
+		return true;
+	if(node->GetId() != T_ID)
+		return false;
+	const opString& name = node_cast<TerminalNode>(node)->GetValue();
+	return name == "implements" || name == "requires";
+}
+
+void DialectFileNode::FindCapabilities()
+{
+	ResetPosition();
+	while(GetPosition() != GetEnd())
+	{
+		opString description;
+		if(IsCurrent(T_ID) && node_cast<TerminalNode>(CurrentNode())->GetValue() == "description")
+		{
+			// Leave descriptions on categories and other dialect statements alone.
+			IncrementPosition();
+			EatWhitespaceAndComments();
+			if(!IsCurrent(G_PAREN_BLOCK))
+				continue;
+			iterator next = GetPosition();
+			++next;
+			while(next != GetEnd() && (next->IsWhitespace() || next->IsComment()))
+				++next;
+			if(next == GetEnd() || !IsCapabilityKeyword(*next))
+				continue;
+
+			DecrementPosition();
+			Erase(T_ID);
+			stacked<ParenBlockNode> args = Expect<ParenBlockNode>(G_PAREN_BLOCK);
+			args->ResetPosition();
+			args->EatWhitespaceAndComments();
+			stacked<TerminalNode> text = args->Expect<TerminalNode>(T_STRING);
+			description = text->GetValue();
+			text.Delete();
+			description.TrimQuotes();
+			args->EatWhitespaceAndComments();
+			args->CheckNone();
+			args.Delete();
+			EatWhitespaceAndComments();
+		}
+		if(!IsCapabilityKeyword(CurrentNode()))
+		{
+			IncrementPosition();
+			continue;
+		}
+
+		Token keyword = CurrentNode()->GetId();
+		stackedcontext<DialectCapabilityNode> declaration = Make<DialectCapabilityNode>(keyword);
+		declaration->Provides = CurrentNode()->GetStringValue() == "implements";
+		declaration->Description = description;
+		Erase(keyword);
+		EatWhitespaceAndComments();
+		stacked<ParenBlockNode> args = Expect<ParenBlockNode>(G_PAREN_BLOCK);
+		declaration->ReadNames(*args);
+		args.Delete();
+		EatWhitespaceAndComments();
+		Erase(T_SEMICOLON);
+		InsertNodeAtCurrent(declaration);
+	}
+}
+
+void DialectCapabilityNode::ReadNames(ParenBlockNode* args)
+{
+	args->ResetPosition();
+	for(;;)
+	{
+		args->EatWhitespaceAndComments();
+		if(!args->IsCurrent(T_ID))
+			opError::MessageError(this, "Expected a dialect capability name in " + ErrorName() + ".");
+		stacked<TerminalNode> name = args->Expect<TerminalNode>(T_ID);
+		Names.push_back(name->GetValue());
+		name.Delete();
+		args->EatWhitespaceAndComments();
+		if(args->GetPosition() == args->GetEnd())
+			break;
+		args->Erase(T_COMMA);
+	}
+}
+
 // This is called for dialect files after post parsing is complete.
 bool DialectFileNode::PostOperations()
 {

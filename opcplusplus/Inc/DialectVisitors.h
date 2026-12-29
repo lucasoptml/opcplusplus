@@ -24,6 +24,12 @@ public:
 
 	/*=== visiting methods ===*/
 
+	bool enter(DialectCapabilityNode* node)
+	{
+		DialectTracker::Register(node);
+		return false;
+	}
+
 	// enter a category
 	bool enter(CategoryNode* node)
 	{

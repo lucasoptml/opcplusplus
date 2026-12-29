@@ -63,13 +63,34 @@ public:
 
 	void PrintHighlighting(opSectionStream& stream);
 
+	bool PreParse();
 	bool PostOperations();
 
 private:
+	void FindCapabilities();
 
 	//output filenames
 	opString SourceFile;
 	opString HeaderFile;
+};
+
+///==========================================
+/// Dialect capability declarations
+///==========================================
+
+class DialectCapabilityNode : public DialectNodeBase
+{
+public:
+	DECLARE_NODE(DialectCapabilityNode,DialectNodeBase,G_DIALECT_CAPABILITY);
+
+	bool Provides = false;
+	opString Description;
+	vector<opString> Names;
+
+	void ReadNames(ParenBlockNode* args);
+	void PrintDialectNode(opDialectStream&) {}
+	void PrintXml(opXmlStream& stream);
+	opString ErrorName() { return Provides ? "implements(...)" : "requires(...)"; }
 };
 
 ///==========================================

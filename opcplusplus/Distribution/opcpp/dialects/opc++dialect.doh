@@ -11,6 +11,9 @@
 // opC++ Standard Dialect
 //****************************************************************
 
+description("Reflect classes, structs and enums with the standard visitor and accessor interfaces.")
+implements(reflection, standard);
+
 code heading
 {
 	//guards for dialect heading support code.

@@ -384,6 +384,8 @@ public:
 	/*=== normal options ===*/
 
 	opBoolOption    Version;
+	opBoolOption    AvailableFeatures;
+	opBoolOption    AvailableFeaturesJson;
 	opListOption    Files;
 	opListOption	Directories;
 	opListOption	FileDirectories;

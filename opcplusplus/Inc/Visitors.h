@@ -42,6 +42,7 @@ public:
 	//       opC++ compiler!!  :( 
 
 	DECLARE_VISIT(opNode)
+	DECLARE_VISIT(DialectCapabilityNode)
 	DECLARE_VISIT(CategoryNode)
 	DECLARE_VISIT(EnumerationNode)
 	DECLARE_VISIT(NoteDefinitionNode)

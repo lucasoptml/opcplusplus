@@ -28,6 +28,7 @@ SOURCE_PATHS = [
     "opcplusplus/Distribution/opcpp/headers/opcpp/ecs.hpp",
     "opcplusplus/Distribution/opcpp/headers/opcpp/ecs/flow.hpp",
     "opcplusplus/Distribution/opcpp/headers/opcpp/ecs/proxy.hpp", "opcplusplus/Documentation/ECS.md",
+    "opcplusplus/Documentation/DialectFeatures.md",
 ]
 
 
@@ -93,6 +94,12 @@ def stage(root, binary):
 def smoke(root, work):
     exe = root / EXECUTABLE
     check_binary(exe)
+    catalog = json.loads(subprocess.check_output([
+        exe, "--available-features-json", "-doh", "opc++directdialect.doh,features/ecs.doh"
+    ], cwd=work))
+    available = {name for item in catalog["features"] if item["compatible"] for name in item["implements"]}
+    if not {"ecs_proxy", "ecs_flow", "checked_access"} <= available:
+        raise ValueError(f"Incomplete feature catalog: {available}")
     example = work / "Starter Project"
     shutil.copytree(root / "examples/starter", example)
     for name in ["opcpp/headers/simdjson/simdjson.cpp", "opcpp/headers/tinyxml2/tinyxml2.cpp",

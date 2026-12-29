@@ -1,5 +1,9 @@
 // Optional layer after features/ecs.doh. A proxy borrows the current row
 // for a method call or field access, even after the entity changes tables.
+requires(ecs);
+description("Access live ECS fields and inline methods through generation-checked entity proxies.")
+implements(ecs_proxy);
+
 code heading
 {
     #include <opcpp/ecs/proxy.hpp>

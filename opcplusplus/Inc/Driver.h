@@ -21,6 +21,7 @@ public:
 	// utility
 	bool Convert(const opParameters &p, std::ostringstream* session = nullptr);
 	static bool Reply(std::ostringstream& log, const char* state, int status);
+	bool ListFeatures(const opParameters& p);
 
 	//only to be called once
 	void Initialize();

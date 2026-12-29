@@ -1,5 +1,9 @@
 // Optional layer after features/ecs.doh. Request the flow body only for
 // defined system updates. A handwritten describe() can override the result.
+requires(ecs);
+description("Analyze ECS updates at compile time and diagnose unknown effects in the original .oh file.")
+implements(ecs_flow);
+
 category opstruct
 {
 	location body

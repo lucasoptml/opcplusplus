@@ -19,6 +19,9 @@ code heading
 }
 
 opinclude "compact/opc++dialect.doh"
+description("Add typed Direct reflection tables and codecs on top of Compact.")
+implements(direct);
+
 opinclude "direct/direct.doh"
 
 expand add_direct_reflection(opclass, 1u);

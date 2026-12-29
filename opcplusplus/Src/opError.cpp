@@ -207,6 +207,7 @@ void opError::InitParseErrors()
 	
 	/*=== dialect grammars ===*/
 	
+	ParseErrors[G_DIALECT_CAPABILITY] = "requires(name) or implements(name)";
 	ParseErrors[G_DIALECTFILE] = "opC++ Dialect File";//ok
 	ParseErrors[G_CATEGORY] = "category Name { ... }";//ErrorNamed
 	ParseErrors[G_CATEGORY_BODY] = "category Name {" LCHEV " ... " RCHEV "}";//ErrorNamed

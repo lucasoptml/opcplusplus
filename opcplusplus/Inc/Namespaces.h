@@ -60,6 +60,7 @@ namespace nodes
 
 namespace dialect_nodes
 {
+	class DialectCapabilityNode;
 	class CategoryBodyNode;
 	class CategoryMapBodyNode;
 	class NoteNode;

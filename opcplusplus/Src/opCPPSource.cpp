@@ -137,6 +137,9 @@ OPCOMPILING_SOURCE("States.cpp")
 OPCOMPILING_SOURCE("ErrorNames.cpp")
 #include "ErrorNames.cpp"
 
+OPCOMPILING_SOURCE("FeatureCatalog.cpp");
+#include "FeatureCatalog.cpp"
+
 OPCOMPILING_SOURCE("main.cpp");
 #include "main.cpp"
 

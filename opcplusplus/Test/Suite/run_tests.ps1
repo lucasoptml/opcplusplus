@@ -1166,6 +1166,18 @@ int main()
                     -IncludeDirs @("Gen", $headers) -Standard "c++20" -ExpectedOutput "opC++ ECS proxy passed"
             }
 
+            $log = & $ExePath -d $DialectDir -doh "$layers,features/checked_access.doh" -oh proxy.oh -gd Checked -globmode -force 2>&1
+            Assert-True ($LASTEXITCODE -eq 0) "Checked access generation failed`n$log"
+            if ($CppCompiler) {
+                foreach ($mode in @("checked", "unchecked")) {
+                    $defines = @()
+                    if ($mode -eq "unchecked") { $defines += "OPCPP_DISABLE_ACCESS_CHECKS" }
+                    Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "access.cpp" `
+                        -OutExe (Join-Path $proxyDir ($mode + $ExeExt)) -Defines $defines `
+                        -IncludeDirs @("Checked", $headers) -Standard "c++20" -ExpectedOutput "opC++ checked access passed"
+                }
+            }
+
             $log = & $ExePath -d $DialectDir -doh "$layers,features/ecs_flow.doh" -oh proxy.oh -gd Flow -globmode -force 2>&1
             Assert-True ($LASTEXITCODE -eq 0) "ECS proxy and flow generation failed`n$log"
             Assert-True ("$log".Contains("HitNeighbor::update - unknown effects of call to 'Hit'")) "Cross-entity call needs external effects"
@@ -1397,6 +1409,57 @@ int main()
         finally {
             Pop-Location
         }
+    }
+
+    Invoke-TestCase "Dialect capabilities, nested providers, descriptions and read-only discovery" {
+        $dir = Join-Path $WorkRoot "Capability Catalog"
+        New-Item -ItemType Directory -Path $dir | Out-Null
+        Push-Location $dir
+        try {
+            $utf8 = [Text.UTF8Encoding]::new($false)
+            $files = @{
+                "Support.doh" = 'description("Enable scoring & stats.") implements(scoring, stats);'
+                "Project.doh" = 'opinclude "opc++directdialect.doh"' + "`n" + 'opinclude "Support.doh"'
+                "Extra.doh" = 'requires(scoring, stats);' + "`n" + 'description("Display the score.") implements(hud);'
+                "Ignored.doh" = '// implements(comment);' + "`n" + 'code heading { const char* text = "implements(fake);"; }'
+                "Probe.oh" = 'opstruct Probe { int value; };'
+            }
+            foreach ($entry in $files.GetEnumerator()) {
+                [IO.File]::WriteAllText((Join-Path $dir $entry.Key), $entry.Value, $utf8)
+            }
+            $search = @("-nostandardincludes", "-d", $DialectDir, "-d", ".")
+            $json = & $ExePath --available-features-json @search -doh "Project.doh,features/ecs.doh"
+            Assert-True ($LASTEXITCODE -eq 0) "Could not discover nested providers"
+            $catalog = ($json -join "`n") | ConvertFrom-Json
+            $extra = $catalog.features | Where-Object name -eq "Extra.doh"
+            $proxy = $catalog.features | Where-Object name -eq "features/ecs2.doh"
+            Assert-True ($catalog.schemaVersion -eq 1 -and $catalog.capabilities -contains "direct") "Missing transitive Direct capability"
+            Assert-True ($extra.compatible -and $extra.description -eq "Display the score." -and $extra.requires.Count -eq 2) "Custom feature metadata missing"
+            Assert-True ($proxy.compatible -and $proxy.descriptions.ecs_proxy -match "proxies") "Proxy capability or documentation missing"
+            Assert-True (!($catalog.features.name -contains "Ignored.doh")) "A comment or code block registered a feature"
+            Assert-True (!(Test-Path Generated)) "Discovery created an output directory"
+
+            $json = & $ExePath --available-features-json @search -doh "opc++dialect.doh"
+            $standard = ($json -join "`n") | ConvertFrom-Json
+            $ecs = $standard.features | Where-Object name -eq "features/ecs.doh"
+            Assert-True (!$ecs.compatible -and $ecs.missing -contains "direct") "Standard must not satisfy Direct"
+            $listing = & $ExePath --available-features @search
+            Assert-True ("$listing".Contains("Display the score.") -and "$listing".Contains("features/ecs_flow.doh")) "Incomplete feature listing"
+
+            $log = & $ExePath @search -doh "Project.doh,Extra.doh" -oh Probe.oh -gd Gen -force -printxml 2>&1
+            Assert-True ($LASTEXITCODE -eq 0) "Could not compile ordered features`n$log"
+            $xml = Get-Content "Gen/Extra.doh.xml" -Raw
+            Assert-True ($xml.Contains("<Requires>") -and $xml.Contains("<Implements>") -and $xml.Contains("Display the score.")) "Capability XML missing"
+            foreach ($bad in @(
+                @{ Roots = "Extra.doh,Project.doh"; Message = "Missing dialect capability 'scoring'" },
+                @{ Roots = "Project.doh,Support.doh"; Message = "capability 'scoring' is already implemented" },
+                @{ Roots = "opc++directdialect.doh,features/ecs2.doh"; Message = "Missing dialect capability 'ecs'" }
+            )) {
+                $log = & $ExePath @search -doh $bad.Roots -oh Probe.oh -gd Invalid -force 2>&1
+                Assert-True ($LASTEXITCODE -ne 0 -and "$log".Contains($bad.Message)) "Expected $($bad.Message)`n$log"
+            }
+        }
+        finally { Pop-Location }
     }
 
     Invoke-TestCase "Ordered dialect roots, duplicate paths, and incremental layer removal" {

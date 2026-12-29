@@ -113,6 +113,12 @@ Version("version",
 "Prints the opC++ compiler version to the standard out.",
 false),
 
+AvailableFeatures("-available-features",
+"List dialect features from -d and the SDK, optionally checking compatibility with -doh."),
+
+AvailableFeaturesJson("-available-features-json",
+"Print the dialect feature catalog as JSON without generating files."),
+
 // Files
 Files("oh",
 "Input code (.oh) files to be compiled, separated by commas.",
@@ -426,7 +432,14 @@ bool opParameters::Parse()
 	if(FileDirectories.GetUsed())
 		NormalMode = true;
 	
-	if(!NormalMode && !GlobMode && !CleanMode && !Version)
+	if((AvailableFeatures || AvailableFeaturesJson) &&
+	   (NormalMode || GlobMode || CleanMode || Version || (AvailableFeatures && AvailableFeaturesJson)))
+	{
+		Log("Choose one feature listing mode, with optional -d and -doh inputs.");
+		return false;
+	}
+
+	if(!NormalMode && !GlobMode && !CleanMode && !Version && !AvailableFeatures && !AvailableFeaturesJson)
 	{
 		Log("Error: No Valid Processing Mode Specified.");
 		PrintSyntax();

@@ -19,6 +19,10 @@ extension with its bundled compiler. Copy the [starter](examples/starter/)
 to a writable directory and follow its README. Editing and generation need
 no separate native C++ compiler. Building an application needs a C++ toolchain.
 
+Use `opcplusplus --available-features` to browse compatible layers. See the
+[dialect feature guide](opcplusplus/Documentation/DialectFeatures.md) for
+requirements, descriptions, JSON output and checked access.
+
 ### Maintainers
 
 The manual **Release opC++ compiler** workflow builds and tests both archives,

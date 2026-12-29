@@ -72,6 +72,8 @@ int main(int argc, char** argv)
 	for (int i = session ? 2 : 1; i < argc; i++)
 		params.push_back(opString(argv[i]));
 
+	if(find(params.begin(), params.end(), opString("--available-features-json")) != params.end())
+		opLog::SetStream(std::cerr);
 	p.Init(params);
 
 	if (!p.Parse())
@@ -101,6 +103,13 @@ int main(int argc, char** argv)
 	opDriver driver;
 
 	driver.Initialize();
+	if(p.AvailableFeatures || p.AvailableFeaturesJson)
+	{
+		if(session) { Log("Feature discovery cannot be combined with -session."); return 1; }
+		const bool ok = driver.ListFeatures(p);
+		opParameters::Destroy();
+		return ok ? 0 : 1;
+	}
 	std::ostringstream reports;
 	if (session)
 	{

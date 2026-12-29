@@ -338,6 +338,7 @@ Add_Keyword(T_FILE_DECLARATION, "file")
 ///==========================================
 
 Add_Grammar(G_DIALECTFILE,DialectFileNode)
+Add_Grammar(G_DIALECT_CAPABILITY,DialectCapabilityNode)
 Add_Grammar(G_CATEGORY,CategoryNode)
 Add_Grammar(G_CATEGORY_BODY,CategoryBodyNode)
 Add_Grammar(G_DATAMODIFIER,DataModifierNode)

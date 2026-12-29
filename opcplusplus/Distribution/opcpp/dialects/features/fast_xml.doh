@@ -1,4 +1,8 @@
 // Use instead of visitors/xml_archiver.doh after one reflection dialect.
+requires(reflection);
+description("Generate field and tag lookup for the XML archive visitor.")
+implements(fast_xml);
+
 code heading
 {
     #define OPCPP_FAST_XML_TAGS 1

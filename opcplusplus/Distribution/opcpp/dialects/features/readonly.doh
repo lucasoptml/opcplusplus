@@ -1,4 +1,8 @@
 // A parallel, lazy view. Ordinary C++ declarations and archives stay unchanged.
+requires(direct);
+description("Generate lazy read-only views of binary images for reflected records.")
+implements(readonly);
+
 code heading
 {
     #define OPCPP_READONLY_DOH 1

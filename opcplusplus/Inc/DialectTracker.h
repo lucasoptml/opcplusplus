@@ -931,6 +931,7 @@ public:
 	
 	/**** static registration ****/
 	
+	static void Register(DialectCapabilityNode* node);
 	static DialectCategory*		Register(CategoryNode* node);
 	static DialectEnumeration*	Register(EnumerationNode* node);
 	static bool					Register(const opString& name, opNode* node);
@@ -991,6 +992,8 @@ private:
 	
 	/**** registration data ****/
 	
+	opSet<opString> Capabilities;
+
 	//category registration
 	opHashTable<opString,DialectCategory*>	 CategoryNodes;
 	opHashTable<opString,DialectEnumeration*> EnumerationNodes;
