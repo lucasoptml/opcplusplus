@@ -1,0 +1,134 @@
+// Archetypes and generated systems for the update benchmarks.
+// All four implementations call the same inline math in kernels.hpp.
+opstruct Position { float x; float y; float z; };
+opstruct Velocity { float x; float y; float z; };
+opstruct Mover { Position p; Velocity v; };
+
+opstruct Life { float age; float duration; unsigned int seed; };
+opstruct Forces { float ax; float ay; float az; float drag; };
+opstruct Sprite
+{
+    float angle;
+    float spin;
+    float size;
+    float alpha;
+    float red;
+    float green;
+    float blue;
+};
+opstruct Particle : public Mover { Life life; Forces forces; Sprite sprite; };
+
+system opstruct Move
+{
+    Position& p;
+    const Velocity& v;
+    inline void update(const Frame& f) { sim::move(p, v, f.dt); }
+};
+
+system opstruct Simulate
+{
+    Position& p;
+    Velocity& v;
+    Life& life;
+    const Forces& forces;
+    inline void update(const Frame& f) { sim::particle(p, v, life, forces, f); }
+};
+
+system opstruct Shade
+{
+    const Life& life;
+    Sprite& sprite;
+    inline void update(const Frame& f) { sim::shade(life, sprite, f.dt); }
+};
+
+system opstruct SimulateAndShade
+{
+    Position& p;
+    Velocity& v;
+    Life& life;
+    const Forces& forces;
+    Sprite& sprite;
+    inline void update(const Frame& f)
+    {
+        sim::particle(p, v, life, forces, f);
+        sim::shade(life, sprite, f.dt);
+    }
+};
+
+opstruct Identity { unsigned int id; unsigned int color; };
+opstruct History { float shot; float falling; float connected; float assisted; };
+opstruct Links { unsigned int a; unsigned int b; float tension; };
+opstruct Ice { unsigned int hits; unsigned int countdown; };
+opstruct Goo { float resistance; float lift; };
+opstruct Wild { float delay; unsigned int nextColor; };
+
+opstruct Bubble : public Mover { Identity tag; History history; };
+opstruct StickyBubble : public Bubble { Links links; };
+opstruct FrozenBubble : public StickyBubble { Ice ice; };
+opstruct GooBubble : public StickyBubble { Goo goo; };
+opstruct WildBubble : public StickyBubble { Wild wild; };
+
+system opstruct Remember
+{
+    const Identity& tag;
+    History& history;
+    const Velocity& v;
+    inline void update(const Frame& f) { sim::history(tag, history, v, f); }
+};
+system opstruct Thaw
+{
+    Ice& ice;
+    inline void update(const Frame&) { sim::thaw(ice); }
+};
+system opstruct Lift
+{
+    const Goo& goo;
+    Velocity& v;
+    inline void update(const Frame& f) { sim::lift(goo, v, f.dt); }
+};
+system opstruct Morph
+{
+    Wild& wild;
+    Identity& tag;
+    inline void update(const Frame& f) { sim::morph(wild, tag, f.dt); }
+};
+system opstruct FloatBubble
+{
+    Position& p;
+    Velocity& v;
+    const History& history;
+    const Ice* ice;
+    inline void update(const Frame& f) { sim::bubble(p, v, history, ice, f.dt); }
+};
+system opstruct Publish
+{
+    const Identity& tag;
+    const Position& p;
+    inline void update(const Frame& f) { sim::publish(tag, p, f); }
+};
+system opstruct Pull
+{
+    const Position& p;
+    const Identity& tag;
+    const Links& links;
+    Velocity& v;
+    History& history;
+    inline void update(const Frame& f) { sim::pull(p, tag, links, v, history, f); }
+};
+
+// Fuse only work with no cross-entity dependency. Pull must still wait for
+// a complete snapshot, including neighbors in other archetypes.
+system opstruct BubbleStep
+{
+    Identity& tag;
+    History& history;
+    Position& p;
+    Velocity& v;
+    Ice* ice;
+    const Goo* goo;
+    Wild* wild;
+    inline void update(const Frame& f)
+    {
+        sim::local(tag, history, p, v, ice, goo, wild, f);
+    }
+};

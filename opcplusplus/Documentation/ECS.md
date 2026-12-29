@@ -30,6 +30,11 @@ exercise a bubble that freezes, thaws and moves between archetypes. The full
 `run_tests.ps1 -RequireCppCompile` suite also builds the tracing variant and
 checks generation errors.
 
+For update timings, run the [ECS benchmark suite](../Test/Suite/ECS/Benchmark/README.md).
+Its [measurements](../Test/Suite/ECS/Benchmark/RESULTS.md) compare object arrays,
+flat component columns, handwritten loops over the actual ECS chunks and
+generated systems for particle and bubble populations.
+
 ## Describe the data once
 
 Each reflected instance field of a recipe becomes one component column. A
