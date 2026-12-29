@@ -124,6 +124,7 @@ namespace opcpp
 // forward declarations
 //==========================================
 
+opinclude "features/annotations.doh"
 opinclude "forward.doh"
 
 //==========================================

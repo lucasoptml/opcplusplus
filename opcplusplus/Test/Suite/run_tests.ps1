@@ -1158,9 +1158,15 @@ public:
 #include "Generated/AttrOut/Generated.oohindex"
 #include "Generated/AttrOut/Generated.ocppindex"
 
+OPCPP_STAGE inline void step(AttrParticle& p) { p.x += 1; }
+OPCPP_PIPELINE inline void run_step(AttrParticle& p) { step(p); }
+
 int main()
 {
     static_assert(opcpp::is_soa_v<AttrParticle>);
+    AttrParticle p;
+    run_step(p);
+    assert(p.x == 1.0f);
     AttrParticle::SoA ps;
     ps.emplace_back(5.0f, 1.0f);
     assert(ps.size() == 1 && ps[0].x == 5.0f);
@@ -1199,7 +1205,7 @@ int main()
             Assert-True ($dohOoh.Contains("OPCPP_COLD")) "Missing OPCPP_COLD macro in .doh.ooh default mode"
             Assert-True ($ooh.Contains("[[nodiscard]] inline View view()")) "Missing [[nodiscard]] on generated SoA::view()"
             Assert-True ($ooh.Contains("[[opcpp::generated, opcpp::soa_of(::AttrParticle)]]")) "Missing [[opcpp::generated, opcpp::soa_of(::AttrParticle)]] on AttrParticle::SoA"
-            Assert-True ($ooh.Contains("struct [[opcpp::generated]] View")) "Missing [[opcpp::generated]] on SoA::View"
+            Assert-True ($ooh.Contains('struct OPCPP_ANNOTATE("opcpp.soa.v1") [[opcpp::generated]] View')) "Missing [[opcpp::generated]] on SoA::View"
             Assert-True ($ooh.Contains("[[opcpp::generated, opcpp::reflection_for(::AttrParticle)]]")) "Missing [[opcpp::reflection_for(::AttrParticle)]] in .oh.ooh"
             Assert-True ($ooh.Contains("[[opcpp::generated, opcpp::reflection_for(::AttrEntity)]]")) "Missing [[opcpp::reflection_for(::AttrEntity)]] in .oh.ooh"
             Assert-True ($ocpp.Contains("[[opcpp::generated, opcpp::reflection_for(::AttrParticle)]]")) "Missing [[opcpp::reflection_for(::AttrParticle)]] in .oh.ocpp"
@@ -1249,12 +1255,12 @@ int main()
                 $genContent = Get-Content $genFile.FullName -Raw
                 Assert-True (!$genContent.Contains("[[")) "Found unstripped [[ in $($genFile.FullName) under -noattributes"
             }
-            Assert-True ($oohNoAttr -match "struct\s+AttrParticle::SoA") "[[opcpp::SoA]] input must still activate SoA under -noattributes"
+            Assert-True ($oohNoAttr -match 'struct\s+OPCPP_ANNOTATE\("opcpp\.soa_owner\.v1"\)\s+AttrParticle::SoA') "[[opcpp::SoA]] input must still activate SoA under -noattributes"
             Assert-True ($dohOohNoAttr.Contains("table[i]")) "Normal array subscript table[i] must remain intact under -noattributes"
 
             if ($CppCompiler -or $RequireCppCompile) {
                 $exe2 = Join-Path $WorkRoot ("attr_noattr" + $ExeExt)
-                Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "AttrTest/main.cpp" -OutExe $exe2 `
+                Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "AttrTest/main.cpp" -OutExe $exe2 -Defines @("OPCPP_ENABLE_ANNOTATIONS") `
                     -IncludeDirs @(".", $genRel) -Standard "c++20" `
                     -ExpectedOutput "opC++ attributes test passed"
             }

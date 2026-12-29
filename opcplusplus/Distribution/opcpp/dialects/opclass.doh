@@ -185,6 +185,11 @@ classprefix(op) category opclass
 	}
 };
 
+note opclass::identifier()
+{
+	class OPCPP_ANNOTATE("opcpp.record.v1")
+}
+
 note opclass::body::thistype(class_name)
 {
 public:
