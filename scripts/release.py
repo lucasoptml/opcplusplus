@@ -109,12 +109,15 @@ def smoke(root, work):
     views = [f for f in catalog["features"] if "readonly" in f["implements"]]
     if len(views) != 1 or not views[0]["experimental"] or not views[0]["compatible"]:
         raise ValueError("Expected one experimental readonly feature")
-    if not {"ecs_proxy", "ecs_flow", "checked_access"} <= available:
+    if not {"ecs", "ecs_proxy"} <= set(catalog["capabilities"]):
+        raise ValueError("The latest ECS should include systems and proxies")
+    if not {"ecs_flow", "checked_access"} <= available:
         raise ValueError(f"Incomplete feature catalog: {available}")
     example = work / "Starter Project"
     shutil.copytree(root / "examples/starter", example)
     for name in ["opcpp/headers/simdjson/simdjson.cpp", "opcpp/headers/tinyxml2/tinyxml2.cpp",
-                 "opcpp/dialects/features/ecs.doh", "opcpp/dialects/features/ecs_flow.doh",
+                 "opcpp/dialects/features/ecs.doh", "opcpp/dialects/features/ecs1.doh",
+                 "opcpp/dialects/features/ecs_flow.doh",
                  "opcpp/dialects/features/ecs2.doh", "opcpp/headers/opcpp/ecs/proxy.hpp",
                  "opcpp/headers/opcpp/ecs.hpp", "opcpp/headers/opcpp/readonly.hpp",
                  "opcpp/headers/opcpp/readonly_file.hpp", "opcpp/headers/opcpp/package_mapping.hpp",

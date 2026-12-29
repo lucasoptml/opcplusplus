@@ -1079,11 +1079,12 @@ int main()
         Copy-Item -LiteralPath (Join-Path $SuiteDir "ECS") -Destination $ecsDir -Recurse
         Push-Location $ecsDir
         try {
-            $layers = "opc++directdialect.doh,features/ecs.doh"
+            $layers = "opc++directdialect.doh,features/ecs1.doh"
             $log = & $ExePath -d $DialectDir -doh $layers -oh types.oh -gd Gen -globmode -force 2>&1
             Assert-True ($LASTEXITCODE -eq 0) "ECS generation failed`n$($log -join "`n")"
             $ooh = Get-Content "Gen/types.oh.ooh" -Raw
             Assert-True ($ooh.Contains("opcpp_ecs_bindings") -and $ooh.Contains("opcpp_ecs_probe")) "ECS bindings or probe missing"
+            Assert-True (!$ooh.Contains("struct opcpp_ecs_proxy")) "ECS 1 should not generate proxies"
             if ($CppCompiler) {
                 $headers = Join-Path $RepoRoot "opcplusplus/Distribution/opcpp/headers"
                 foreach ($mode in @("normal", "trace")) {
@@ -1151,7 +1152,7 @@ int main()
         Copy-Item -LiteralPath (Join-Path $SuiteDir "ECS/Proxy") -Destination $proxyDir -Recurse
         Push-Location $proxyDir
         try {
-            $layers = "opc++directdialect.doh,features/ecs.doh,features/ecs2.doh"
+            $layers = "opc++directdialect.doh,features/ecs2.doh"
             $log = & $ExePath -d $DialectDir -doh $layers -oh proxy.oh -gd Gen -globmode -force 2>&1
             Assert-True ($LASTEXITCODE -eq 0) "ECS proxy generation failed`n$log"
             $ooh = Get-Content "Gen/proxy.oh.ooh" -Raw
@@ -1476,7 +1477,8 @@ int main()
             $proxy = $catalog.features | Where-Object name -eq "features/ecs2.doh"
             Assert-True ($catalog.schemaVersion -eq 1 -and $catalog.capabilities -contains "direct") "Missing transitive Direct capability"
             Assert-True ($extra.compatible -and $extra.description -eq "Display the score." -and $extra.requires.Count -eq 2) "Custom feature metadata missing"
-            Assert-True ($proxy.compatible -and $proxy.descriptions.ecs_proxy -match "proxies") "Proxy capability or documentation missing"
+            Assert-True ($proxy.selected -and $proxy.descriptions.ecs_proxy -match "proxies") "Latest ECS must include ECS 2"
+            Assert-True ($catalog.capabilities -contains "ecs" -and $catalog.capabilities -contains "ecs_proxy") "Incomplete ECS alias"
             Assert-True (!($catalog.features.name -contains "Ignored.doh")) "A comment or code block registered a feature"
             Assert-True (!(Test-Path Generated)) "Discovery created an output directory"
             Assert-True ($catalog.minimumCpp -eq "c++20" -and $catalog.targetCpp -eq "c++latest") "Missing composition minimum"
@@ -1515,7 +1517,7 @@ int main()
                 @{ Roots = "Invalid.doh"; Message = "Expected one C++ standard" },
                 @{ Roots = "Extra.doh,Project.doh"; Message = "Missing dialect capability 'scoring'" },
                 @{ Roots = "Project.doh,Support.doh"; Message = "capability 'scoring' is already implemented" },
-                @{ Roots = "opc++directdialect.doh,features/ecs2.doh"; Message = "Missing dialect capability 'ecs'" }
+                @{ Roots = "opc++directdialect.doh,features/ecs_flow.doh"; Message = "Missing dialect capability 'ecs'" }
             )) {
                 $log = & $ExePath @search -doh $bad.Roots -oh Probe.oh -gd Invalid -force 2>&1
                 Assert-True ($LASTEXITCODE -ne 0 -and "$log".Contains($bad.Message)) "Expected $($bad.Message)`n$log"

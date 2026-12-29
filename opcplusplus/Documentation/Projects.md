@@ -38,7 +38,7 @@ Run `opcplusplus --project ui` to generate it independently.
   "projects": {
     "default": {
       "dialect": "opc++directdialect.doh",
-      "features": ["features/ecs.doh", "features/ecs2.doh"],
+      "features": ["features/ecs.doh", "features/ecs_flow.doh"],
       "cppStandard": "c++latest",
       "headerDirectories": ["Oh"],
       "includeDirectories": ["."],
@@ -88,8 +88,11 @@ run the native compiler or imply that every draft C++ feature is available.
 
 Use `opcplusplus --available-features-json --project default`. Append a
 compatible file to the project's `features` in dependency order. Use the
-SDK-relative name for a bundled layer. For instance, add `features/ecs.doh`
-before `features/ecs2.doh`. Run discovery again after each addition.
+SDK-relative name for a bundled layer. Pick `features/ecs.doh` to follow the
+latest ECS version or pin `features/ecs1.doh` or `features/ecs2.doh` instead.
+Each version is complete. Replace older two-entry ECS lists with one entry.
+Add `features/ecs_flow.doh` after ECS for optional flow analysis.
+Run discovery again after each addition.
 
 In VS Code, **Configure Project** initializes or opens the config, selects
 a project, and changes its target. **Add Feature** writes a compatible layer.

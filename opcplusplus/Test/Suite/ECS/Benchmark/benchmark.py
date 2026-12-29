@@ -41,7 +41,7 @@ def build(args, work, control=False):
     schema = inputs.name
     shutil.copyfile(inputs, work / schema)
     subprocess.run([args.opcpp.resolve(), "-d", sdk / "dialects",
-                    "-doh", "opc++directdialect.doh,features/ecs.doh", "-oh", schema,
+                    "-doh", "opc++directdialect.doh,features/ecs1.doh", "-oh", schema,
                     "-gd", "Gen", "-globmode", "-force"], cwd=work, check=True)
     windows = Path(args.cxx).stem.lower() in ("cl", "clang-cl")
     binary = work / ("bench.exe" if windows else "bench")

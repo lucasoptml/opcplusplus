@@ -1,8 +1,11 @@
-// Optional layer after features/ecs.doh. A proxy borrows the current row
-// for a method call or field access, even after the entity changes tables.
+// ECS 2 adds proxies to the archetype and system bindings from ECS 1.
+opinclude "ecs1.doh"
+
+// A proxy borrows the current row for a method call or field access,
+// even after the entity changes tables.
 requires(ecs);
 compatibility(c++20);
-description("Access live ECS fields and inline methods through generation-checked entity proxies.")
+description("ECS 2 adds generation-checked proxies for live fields and inline methods to ECS 1.")
 implements(ecs_proxy);
 
 code heading

@@ -65,8 +65,9 @@ identify reflected types, SoA columns and explicitly marked stages and pipelines
 ## Archetype ECS prototype
 
 [Create entities and run systems](opcplusplus/Documentation/ECS.md) with Direct
-and `features/ecs.doh`. Reflected structs describe archetypes, and a `system`
-binds references and optional pointers to matching component columns.
+and `features/ecs.doh` for the latest version. Pin `features/ecs1.doh` for
+archetypes and systems or `features/ecs2.doh` to include entity proxies.
+A `system` binds references and optional pointers to matching component columns.
 
 ## JSON and XML archives
 

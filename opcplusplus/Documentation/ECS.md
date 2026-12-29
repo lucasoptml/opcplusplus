@@ -1,6 +1,17 @@
 # Archetype ECS prototype
 
-Add [features/ecs.doh](../Distribution/opcpp/dialects/features/ecs.doh) after Direct.
+Choose one ECS file after Direct.
+
+| Feature | Behavior |
+| --- | --- |
+| [features/ecs.doh](../Distribution/opcpp/dialects/features/ecs.doh) | Follows the latest version, currently ECS 2. |
+| [features/ecs1.doh](../Distribution/opcpp/dialects/features/ecs1.doh) | Pins the original archetype columns and system bindings. |
+| [features/ecs2.doh](../Distribution/opcpp/dialects/features/ecs2.doh) | Includes ECS 1 and adds entity proxies for fields and inline methods. |
+
+If your project listed both `ecs.doh` and `ecs2.doh`, keep just one.
+Select `ecs1.doh` to preserve the original behavior without proxies.
+You can append `features/ecs_flow.doh` to any version for flow analysis.
+
 The only new modifier is `system`. The prototype uses C++20 and the header
 [opcpp/ecs.hpp](../Distribution/opcpp/headers/opcpp/ecs.hpp). It works with the
 0.11 generator and has no external ECS dependency. The existing SoA containers
@@ -156,12 +167,11 @@ lets a system stream just the components it needs across many shapes.
 
 ## Use object-style access with ecs2.doh
 
-Add [features/ecs2.doh](../Distribution/opcpp/dialects/features/ecs2.doh)
-after `features/ecs.doh`. It works with or without the flow layer. From
+Use `features/ecs2.doh` to pin this example. It works with or without the flow layer. From
 [Test/Suite/ECS/Proxy](../Test/Suite/ECS/Proxy), run
 
 ```sh
-opcplusplus -d ../../../../Distribution/opcpp/dialects -doh opc++directdialect.doh,features/ecs.doh,features/ecs2.doh -oh proxy.oh -gd Gen -globmode -force
+opcplusplus -d ../../../../Distribution/opcpp/dialects -doh opc++directdialect.doh,features/ecs2.doh -oh proxy.oh -gd Gen -globmode -force
 c++ -std=c++20 -I../../../../Distribution/opcpp/headers -IGen proxy.cpp -o proxy-test
 ./proxy-test
 ```

@@ -4,7 +4,7 @@ Use an entity handle for a durable reference. Use columns to select rows in
 bulk. For algorithms that revisit links, resolve the topology into dense indices
 once and reuse that representation while it is valid.
 
-These tests use the existing opC++ 0.11 generator, Direct and `features/ecs.doh`.
+These tests use the existing opC++ 0.11 generator, Direct and `features/ecs1.doh`.
 The [collision example](graph.oh) keeps real opclasses, methods and inheritance.
 The ground truth in [graph.cpp](graph.cpp) checks the exact selected actors,
 per-actor callback counts, every match-three flag, and the final value of every

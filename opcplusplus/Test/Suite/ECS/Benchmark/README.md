@@ -23,7 +23,7 @@ python3 benchmark.py --opcpp path/to/opcplusplus --cxx g++ --csv gcc.csv
 
 By default each command tests 65,536 and 1,048,576 entities with eight trials per case. For a quick correctness check that includes partial chunks, add `--sizes 4099 --trials 4 --frames 3`. Use `--sizes 100000 500000 1000000` to change the sweep. Optional `--cpu 2` pins only the runner and its child to logical CPU 2 on Windows or Linux. Choose an allowed CPU on the machine. `--sdk` accepts a different directory containing `dialects` and `headers`. Use `--cxxflag=-march=native` for a separate native-target experiment.
 
-The runner generates [workloads.oh](workloads.oh) with Direct and `features/ecs.doh`, builds [benchmark.cpp](benchmark.cpp) in a temporary directory and prints timings. Large runs keep several copies of each population for validation. Allow roughly 500 MiB at a million entities. If you change compiler floating-point options, keep contraction and reassociation consistent across paths. A numerical mismatch fails the run.
+The runner generates [workloads.oh](workloads.oh) with Direct and `features/ecs1.doh`, builds [benchmark.cpp](benchmark.cpp) in a temporary directory and prints timings. Large runs keep several copies of each population for validation. Allow roughly 500 MiB at a million entities. If you change compiler floating-point options, keep contraction and reassociation consistent across paths. A numerical mismatch fails the run.
 
 ## What is measured
 

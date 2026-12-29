@@ -49,12 +49,21 @@ with tempfile.TemporaryDirectory(prefix="opcpp project ") as folder:
     assert json.loads(run("--no-config", "--project-json"))["hasConfig"] is False
     cat = json.loads(run("-available-features-json", "--project", "default"))
     assert "ecs" in cat["capabilities"] and cat["targetCpp"] == "c++latest"
-    assert any("ecs_proxy" in f["implements"] and f["compatible"] for f in cat["features"])
+    assert "ecs_proxy" in cat["capabilities"] and "ecs_flow" not in cat["capabilities"]
+    assert any("ecs_flow" in f["implements"] and f["compatible"] for f in cat["features"])
+    for version in ("ecs1", "ecs2"):
+        pinned = json.loads(run("--available-features-json", "--doh",
+                                f"opc++directdialect.doh,features/{version}.doh"))
+        expected = set(cat["capabilities"])
+        if version == "ecs1":
+            expected.remove("ecs_proxy")
+        assert set(pinned["capabilities"]) == expected
+        assert not pinned["missing"] and not pinned["conflicts"]
     views = [f for f in cat["features"] if "readonly" in f["implements"]]
     assert len(views) == 1 and views[0]["experimental"] and views[0]["compatible"]
     assert not (root / "Generated").exists()
     run()
-    assert (root / "Generated/Oh/Thing.oh.ooh").exists()
+    assert "struct opcpp_ecs_proxy" in (root / "Generated/Oh/Thing.oh.ooh").read_text()
     assert not (root / "Generated/Other").exists()
     run("--config", str(file), "-project", "ui", cwd=root / "Oh")
     index = root / "Generated-ui/Generated.oohindex"

@@ -1,4 +1,4 @@
-// Optional layer after features/ecs.doh. Request the flow body only for
+// Optional layer after any ECS version. Request the flow body only for
 // defined system updates. A handwritten describe() can override the result.
 requires(ecs);
 compatibility(c++20);

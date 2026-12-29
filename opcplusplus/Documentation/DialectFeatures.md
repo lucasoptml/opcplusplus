@@ -104,8 +104,9 @@ requirement in the selected composition gives a nonzero exit status. Normal
 | `features/fast_json.doh` | `reflection` | `fast_json` | C++17 |
 | `features/fast_xml.doh` | `reflection` | `fast_xml` | C++17 |
 | `features/checked_access.doh` | `reflection` | `checked_access` | C++20 |
-| `features/ecs.doh` | `direct` | `ecs` | C++20 |
-| `features/ecs2.doh` | `ecs` | `ecs_proxy` | C++20 |
+| `features/ecs.doh` (latest, currently ECS 2) | `direct` | `ecs`, `ecs_proxy` | C++20 |
+| `features/ecs1.doh` | `direct` | `ecs` | C++20 |
+| `features/ecs2.doh` | `direct` | `ecs`, `ecs_proxy` | C++20 |
 | `features/ecs_flow.doh` | `ecs` | `ecs_flow` | C++20 |
 | `features/experimental/package.doh` (engine SDK) | `direct` | `package` | C++20 |
 | `features/experimental/readonly.doh` | `direct` | `readonly` | C++20 |
