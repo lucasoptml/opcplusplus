@@ -43,7 +43,7 @@
 				Name="VCPostBuildEventTool"/>
 			<Tool
 				Name="VCPreBuildEventTool"
-				CommandLine="G:\opEngine\opCPP\Distribution\bin\win32\release\opCPP.exe -doh &quot;g:\opEngine\opCPP\Test\TestMatrix\dialect.doh&quot; -oh &quot;g:\opEngine\opCPP\Test\TestMatrix\code.oh&quot; -dependencies &quot;G:\opEngine\opCPP\Test\TestMatrix\TestMatrixOptions.opoptions&quot;  -gd &quot;Generated/TestMatrix&quot; -verbose -highlighting -globmode -expansion-depth 100 -compact -printxml -license &quot;C:\Documents and Settings\Kevin Depue\Application Data\opCpp\opCpp.oplicense&quot;  -dependencies &quot;C:\Documents and Settings\Kevin Depue\Application Data\opCpp\GlobalOptions.opoptions&quot; -beta"/>
+				CommandLine="G:\opEngine\opCPP\Distribution\bin\win32\release\opCPP.exe -doh &quot;g:\opEngine\opCPP\Test\TestMatrix\dialect.doh&quot; -oh &quot;g:\opEngine\opCPP\Test\TestMatrix\code.oh&quot; -dependencies &quot;G:\opEngine\opCPP\Test\TestMatrix\TestMatrixOptions.opoptions&quot;  -gd &quot;Generated/TestMatrix&quot; -verbose -highlighting -globmode -expansion-depth 100 -compact -printxml  -dependencies &quot;C:\Documents and Settings\Kevin Depue\Application Data\opCpp\GlobalOptions.opoptions&quot; -beta"/>
 			<Tool
 				Name="VCPreLinkEventTool"/>
 			<Tool
@@ -94,7 +94,7 @@
 				Name="VCPostBuildEventTool"/>
 			<Tool
 				Name="VCPreBuildEventTool"
-				CommandLine="G:\opEngine\opCPP\Distribution\bin\win32\release\opCPP.exe -doh &quot;g:\opEngine\opCPP\Test\TestMatrix\dialect.doh&quot; -oh &quot;g:\opEngine\opCPP\Test\TestMatrix\code.oh&quot; -dependencies &quot;G:\opEngine\opCPP\Test\TestMatrix\TestMatrixOptions.opoptions&quot;  -gd &quot;Generated/TestMatrix&quot; -verbose -highlighting -globmode -expansion-depth 100 -compact -printxml -license &quot;C:\Documents and Settings\Kevin Depue\Application Data\opCpp\opCpp.oplicense&quot;  -dependencies &quot;C:\Documents and Settings\Kevin Depue\Application Data\opCpp\GlobalOptions.opoptions&quot; -beta"/>
+				CommandLine="G:\opEngine\opCPP\Distribution\bin\win32\release\opCPP.exe -doh &quot;g:\opEngine\opCPP\Test\TestMatrix\dialect.doh&quot; -oh &quot;g:\opEngine\opCPP\Test\TestMatrix\code.oh&quot; -dependencies &quot;G:\opEngine\opCPP\Test\TestMatrix\TestMatrixOptions.opoptions&quot;  -gd &quot;Generated/TestMatrix&quot; -verbose -highlighting -globmode -expansion-depth 100 -compact -printxml  -dependencies &quot;C:\Documents and Settings\Kevin Depue\Application Data\opCpp\GlobalOptions.opoptions&quot; -beta"/>
 			<Tool
 				Name="VCPreLinkEventTool"/>
 			<Tool

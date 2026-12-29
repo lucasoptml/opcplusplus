@@ -158,9 +158,7 @@ opString FileNode::WriteFileHeader(stringstream& o, opString filename)
 	o << "\tFile:          " << filename << endl;
 	o << "\topCPP Version: " << opString( opVersion::GetVersion() ) << endl;
 	o << "\tBuild Date:    " << __DATE__ << " at " << __TIME__ << endl;
-
-	//demo banner
-	o << opDemoSupport::GetDemoBanner();
+	o << opVersion::GetLogo();
 
 	o << "*/" << endl << endl;
 
@@ -1759,9 +1757,6 @@ void OPObjectNode::PrintNode( opFileStream& stream )
 	//De-indent header body
 	stream.header.body.DeIndent();
 	stream.header.body << "};" << endl << endl;
-	
-	// Print Demo Protection
-	opDemoSupport::PrintDemoString(stream,GetClassName(),this);
 	
 	//print post body notes
 	DialectLocation* postlocationsettings = categorysettings->FindLocation(DialectLocation::post);

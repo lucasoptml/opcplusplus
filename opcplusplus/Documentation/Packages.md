@@ -264,10 +264,9 @@ cmake -S . -B build-static -G "Visual Studio 17 2022" -A x64 -DCMAKE_MSVC_RUNTIM
 cmake --build build-static --config Release
 ```
 
-The resulting compiler is `build-static/Release/opcplusplus.exe`. Staging
-preserves the compiler's existing mode, including the evaluation banner
-when present. To stage the optional SDK,
-run these commands at the repository root. Select a fresh output directory.
+The resulting compiler is `build-static/Release/opcplusplus.exe`. To stage the
+optional SDK, run these commands at the repository root. Select a fresh output
+directory.
 
 ```sh
 git submodule update --init --depth 1 -- third_party/EASTL third_party/EABase

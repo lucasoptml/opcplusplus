@@ -113,15 +113,6 @@ Version("version",
 "Prints the opC++ compiler version to the standard out.",
 false),
 
-// License
-License(
-"license",
-"Location of the compiler's license file.  The default is the directory in which the opC++"
-"\n\tcompiler executable resides.",
-false,
-opPlatform::GetOpCppDirectory().MakeValidPath() + opDemoSupport::LicenseFileName
-),
-
 // Files
 Files("oh",
 "Input code (.oh) files to be compiled, separated by commas.",

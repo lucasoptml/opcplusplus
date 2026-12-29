@@ -137,12 +137,6 @@ OPCOMPILING_SOURCE("ErrorNames.cpp")
 OPCOMPILING_SOURCE("main.cpp");
 #include "main.cpp"
 
-OPCOMPILING_SOURCE("Demo.cpp");
-#include "Demo.cpp"
-
-OPCOMPILING_SOURCE("Blacklist.cpp");
-#include "Blacklist.cpp"
-
 OPCOMPILING_SOURCE("Modifiers.cpp");
 #include "Modifiers.cpp"
 

@@ -24,9 +24,6 @@
     <Filter Include="Library Files\opstl">
       <UniqueIdentifier>{7e511a27-aa4f-4c3f-a991-1f6a72b43d07}</UniqueIdentifier>
     </Filter>
-    <Filter Include="Library Files\md5">
-      <UniqueIdentifier>{60ed5360-7d44-4a0e-bf3c-2e91d0fb680b}</UniqueIdentifier>
-    </Filter>
     <Filter Include="Globs">
       <UniqueIdentifier>{8444d649-9404-4958-bab5-66c915ebac98}</UniqueIdentifier>
     </Filter>
@@ -99,12 +96,6 @@
     <ClCompile Include="Src\Beta.cpp">
       <Filter>Source Files\opC++</Filter>
     </ClCompile>
-    <ClCompile Include="Src\Blacklist.cpp">
-      <Filter>Source Files\opC++</Filter>
-    </ClCompile>
-    <ClCompile Include="Src\Demo.cpp">
-      <Filter>Source Files\opC++</Filter>
-    </ClCompile>
     <ClCompile Include="Src\Driver.cpp">
       <Filter>Source Files\opC++</Filter>
     </ClCompile>
@@ -170,9 +161,6 @@
     </ClCompile>
     <ClCompile Include="Src\WindowsSource.cpp">
       <Filter>Globs</Filter>
-    </ClCompile>
-    <ClCompile Include="inc\md5\md5.c">
-      <Filter>Library Files\md5</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
@@ -252,9 +240,6 @@
       <Filter>Header Files\opC++</Filter>
     </ClInclude>
     <ClInclude Include="Inc\Delegates.h">
-      <Filter>Header Files\opC++</Filter>
-    </ClInclude>
-    <ClInclude Include="Inc\Demo.h">
       <Filter>Header Files\opC++</Filter>
     </ClInclude>
     <ClInclude Include="Inc\Driver.h">
@@ -388,12 +373,6 @@
     </ClInclude>
     <ClInclude Include="inc\fastdelegate\FastDelegate.h">
       <Filter>Library Files\fastdelegate</Filter>
-    </ClInclude>
-    <ClInclude Include="inc\md5\md5.h">
-      <Filter>Library Files\md5</Filter>
-    </ClInclude>
-    <ClInclude Include="inc\md5\opmd5.h">
-      <Filter>Library Files\md5</Filter>
     </ClInclude>
   </ItemGroup>
 </Project>
