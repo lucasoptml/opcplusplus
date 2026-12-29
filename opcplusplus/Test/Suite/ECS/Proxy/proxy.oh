@@ -1,0 +1,59 @@
+namespace demo
+{
+    opstruct Position { float x; float y; };
+    opstruct Velocity { float x; float y; };
+    opstruct Frozen { int hits; };
+    opstruct Bubble
+    {
+        demo::Position position;
+        demo::Velocity velocity;
+
+        inline void Move(float dt)
+        {
+            position.x += velocity.x * dt;
+            position.y += velocity.y * dt;
+        }
+    public:
+        inline float Height() const { return position.y; }
+        inline void TryDestroy(opcpp::ecs::Entity target) { target.destroy(); }
+    private:
+        inline void Hidden() { velocity.y = -1; }
+    };
+
+    opstruct FrozenBubble : public Bubble
+    {
+        demo::Frozen ice;
+        inline void Hit()
+        {
+            if (--ice.hits == 0) velocity.y = 5;
+        }
+    };
+
+    opstruct Reverse { demo::Velocity speed; demo::Position origin; };
+    opstruct Particle { float velocity; float position; };
+    opstruct Scalar { float value; };
+
+    system opstruct Fall
+    {
+        demo::Position& position;
+        const demo::Velocity& velocity;
+        inline void update(float dt) { position.y += velocity.y * dt; }
+    };
+
+    // A persistent reference to another entity, held inside a component.
+    opstruct Contact
+    {
+        opcpp::ecs::proxy<demo::FrozenBubble> target;
+        inline void OnHit() { if (target) target->Hit(); }
+    };
+    opstruct Collider { demo::Contact contact; };
+
+    system opstruct HitNeighbor
+    {
+        const demo::Contact& contact;
+        inline void update()
+        {
+            if (contact.target) contact.target->Hit();
+        }
+    };
+}

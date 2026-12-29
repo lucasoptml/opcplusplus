@@ -120,6 +120,98 @@ bubbles.each([](ecs::Entity id, auto row) {
   recipes share storage regardless of declaration order. A base recipe's handle
   only covers its own set. Systems can match both base and derived sets.
 
+## Where a bubble lives in memory
+
+`Bubble` describes what to put in a row. After spawning A, B and C, the
+world owns three arrays in this example. Each column has its own allocation
+per chunk. Values with the same index belong to the same entity.
+
+```text
+                   row 0        row 1        row 2
+Entity IDs           A            B            C
+Position[]         (1, 2)       (3, 4)       (5, 6)
+Velocity[]         (7, 8)       (9, 0)       (1, 1)
+```
+
+Movement binds the column pointers once per chunk and updates positions
+in place. A frame does not copy the population into the ECS and back.
+An original C++ value supplied by the caller remains independent.
+
+Adding `Frozen` to B moves its position and velocity into the table with
+a third component column. The old table fills the gap with C. The world
+updates the row locations for B and C. Both entity handles keep their
+identities. Removing a component also moves the row. Destroying B changes
+its slot generation so that old handles fail even after the slot is reused.
+
+On the x64 Windows [proxy example](../Test/Suite/ECS/Proxy/proxy.oh),
+`Position` and `Velocity` are 8 bytes each. An 8-byte row ID brings that
+to 24 bytes of column storage per bubble, or 682 rows per default 16 KiB
+chunk budget. A separate slot holds a table pointer, row and generation
+(24 bytes on this build). That is **48 bytes per live bubble** before
+spare capacity, allocator overhead, shared table data and any handles the
+application keeps. Each stored `Entity` or `proxy<Bubble>` is another 24
+bytes. No proxy is allocated automatically. For a tiny example like this,
+a plain contiguous array of 16-byte bubbles uses less memory. Column storage
+lets a system stream just the components it needs across many shapes.
+
+## Use object-style access with ecs2.doh
+
+Add [features/ecs2.doh](../Distribution/opcpp/dialects/features/ecs2.doh)
+after `features/ecs.doh`. It works with or without the flow layer. From
+[Test/Suite/ECS/Proxy](../Test/Suite/ECS/Proxy), run
+
+```sh
+opcplusplus -d ../../../../Distribution/opcpp/dialects -doh opc++directdialect.doh,features/ecs.doh,features/ecs2.doh -oh proxy.oh -gd Gen -globmode -force
+c++ -std=c++20 -I../../../../Distribution/opcpp/headers -IGen proxy.cpp -o proxy-test
+./proxy-test
+```
+
+The example's `Bubble` defines an inline `Move(float dt)` method that
+updates both coordinates. The generated proxy runs that same body with
+references to the live columns.
+
+```cpp
+namespace ecs = opcpp::ecs;
+ecs::World world;
+auto e = world.spawn(demo::Bubble{});
+ecs::proxy<demo::Bubble> bubble(e);
+ecs::proxy<demo::FrozenBubble> frozen(e);
+
+bubble->velocity.y = 4;
+bubble->Move(0.5f);              // Position.y is now 2 in the world.
+e.add<demo::Frozen>().hits = 1;
+if (frozen) frozen->Hit();       // Both proxies now match the same entity.
+e.remove<demo::Frozen>();       // Only the base proxy still matches.
+{
+    auto row = bubble.borrow();  // Resolve once for several operations.
+    row->Move(1);
+    row->position.x = 0;
+}
+e.destroy();                    // Both proxies now test false.
+```
+
+- `proxy<T>` holds one non-owning entity handle. Keep the world alive. Each
+  `->` checks the generation and finds the current recipe columns by type
+  and role. Any matching layout works, including reordered fields or extra
+  components. This is a structural match. It does not check a class ID.
+  An invalid proxy tests false and dereferencing it throws `std::logic_error`.
+- A borrow lasts to the end of the full expression or until the named
+  `borrow()` result leaves scope. Other proxies can be followed during a
+  borrow. Structural edits and starting another run on that world throw.
+  Never retain the temporary view, its `this` pointer or a reference obtained
+  from it across a structural edit. A const handle can still modify the row.
+- Generation covers public, explicitly `inline`, ordinary instance methods on
+  Direct `opstruct` recipes, including inherited methods and const overloads.
+  Use simple bodies that work with the reflected fields. Pass all arguments.
+  Default arguments, private helpers, native state, static locals shared with
+  the original method, virtual dispatch and a stable `T*` are outside this
+  prototype. Use the actor bridge below for existing polymorphic objects.
+- Use proxies for occasional callbacks and links between entities. For a
+  whole population use a system to avoid repeating the slot and column
+  lookups. Following a proxy to another row is an external effect. Keep
+  those calls out of `run_disjoint`. A proxy is a live world reference,
+  unsuitable as a persistent save-game ID.
+
 ## Repeated component types
 
 A unique component matches by C++ type. If a recipe contains multiple instances

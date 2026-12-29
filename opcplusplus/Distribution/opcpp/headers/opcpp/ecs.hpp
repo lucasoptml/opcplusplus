@@ -403,9 +403,11 @@ std::size_t execute_disjoint(const match& m, Args... args) {
 
 class World;
 template<class Recipe> class Archetype;
+namespace detail { class proxy_access; }
 
 class Entity {
     friend class World;
+    friend class detail::proxy_access;
     template<class> friend class Archetype;
     World* world_ = nullptr;
     std::size_t id_ = detail::missing;
@@ -425,6 +427,7 @@ public:
 
 class World {
     friend class Entity;
+    friend class detail::proxy_access;
     template<class> friend class Archetype;
     struct slot {
         detail::table* owner = nullptr;
@@ -442,15 +445,15 @@ class World {
     std::vector<std::unique_ptr<detail::table>> tables_;
     std::vector<query> queries_;
     // No structural change or nested update may invalidate an active row/plan.
-    bool busy_ = false;
+    std::size_t active_borrows_ = 0;
 
     void idle() const {
-        if (busy_) throw std::logic_error("ECS structural change or nested run during iteration");
+        if (active_borrows_) throw std::logic_error("ECS structural change or nested run during iteration or row borrow");
     }
     struct iteration {
         World& world;
-        explicit iteration(World& w) : world(w) { w.idle(); w.busy_ = true; }
-        ~iteration() { world.busy_ = false; }
+        explicit iteration(World& w) : world(w) { w.idle(); ++w.active_borrows_; }
+        ~iteration() { --world.active_borrows_; }
     };
     slot& require(Entity e) {
         if (e.world_ != this || !e.alive()) throw std::logic_error("Stale or foreign ECS handle");

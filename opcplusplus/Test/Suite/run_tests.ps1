@@ -1149,6 +1149,30 @@ int main()
         finally { Pop-Location }
     }
 
+    Invoke-TestCase "ECS proxy fields, methods, migration and checked lifetimes" {
+        $proxyDir = Join-Path $WorkRoot "Proxy"
+        Copy-Item -LiteralPath (Join-Path $SuiteDir "ECS/Proxy") -Destination $proxyDir -Recurse
+        Push-Location $proxyDir
+        try {
+            $layers = "opc++directdialect.doh,features/ecs.doh,features/ecs2.doh"
+            $log = & $ExePath -d $DialectDir -doh $layers -oh proxy.oh -gd Gen -globmode -force 2>&1
+            Assert-True ($LASTEXITCODE -eq 0) "ECS proxy generation failed`n$log"
+            $ooh = Get-Content "Gen/proxy.oh.ooh" -Raw
+            Assert-True ($ooh.Contains("struct opcpp_ecs_proxy")) "Missing generated ECS proxy"
+            if ($CppCompiler) {
+                $headers = Join-Path $RepoRoot "opcplusplus/Distribution/opcpp/headers"
+                Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "proxy.cpp" `
+                    -OutExe (Join-Path $proxyDir ("proxy" + $ExeExt)) `
+                    -IncludeDirs @("Gen", $headers) -Standard "c++20" -ExpectedOutput "opC++ ECS proxy passed"
+            }
+
+            $log = & $ExePath -d $DialectDir -doh "$layers,features/ecs_flow.doh" -oh proxy.oh -gd Flow -globmode -force 2>&1
+            Assert-True ($LASTEXITCODE -eq 0) "ECS proxy and flow generation failed`n$log"
+            Assert-True ("$log".Contains("HitNeighbor::update - unknown effects of call to 'Hit'")) "Cross-entity call needs external effects"
+        }
+        finally { Pop-Location }
+    }
+
     # Test 12: Compile-time disallow validation for invalid `SoA opstruct` constructs
     Invoke-TestCase "SoA compile-time disallow diagnostics (inheritance, bitfields, refs, C-arrays, const)" {
         $badCases = @(
