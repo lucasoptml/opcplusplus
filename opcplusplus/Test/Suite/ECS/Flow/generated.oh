@@ -1,0 +1,94 @@
+// No manual description. features/ecs_flow.doh requests function_body_flow.
+opstruct Stats { int score; };
+opstruct Freeze { int turns; };
+opstruct Label { std::string text; };
+opstruct Player { Stats stats; Freeze ice; Label label; };
+opstruct Plain { Stats stats; };
+
+system opstruct Advance
+{
+	Stats& stats;
+	const Freeze* ice;
+
+	inline void update(int points)
+	{
+		if(ice && ice->turns > 0)
+			return;
+
+		stats.score += points;
+	}
+};
+
+system opstruct Lookup
+{
+	const Freeze* ice;
+	Stats& stats;
+
+	inline void update()
+	{
+		if(!ice || ice->turns < 0)
+			return;
+		stats.score = ice->turns ? ice->turns : 1;
+	}
+};
+
+system opstruct Tally
+{
+	Stats& stats;
+	const Label& label;
+
+	inline void update()
+	{
+		for(char c : label.text)
+		{
+			// This comment and the character literal must not end the loop.
+			if(c == ';') continue;
+			if(c == '.') break;
+			if(c == '!') return;
+			++stats.score;
+		}
+		stats.score += 10;
+	}
+};
+
+system opstruct Risky
+{
+	const Freeze* ice;
+	Stats& stats;
+	inline void update() { stats.score += ice->turns; }
+};
+
+system opstruct Callback
+{
+	Stats& stats;
+	inline void update()
+	{
+		stats.score += external_points();
+	}
+};
+
+system opstruct Counted
+{
+	Stats& stats;
+
+	inline void update()
+	{
+		for(int i = 0; i < 5; ++i)
+		{
+			if(i == 1) continue;
+			if(i == 4) break;
+			stats.score += i;
+		}
+	}
+};
+
+system opstruct Intentional
+{
+	Stats& stats;
+	static constexpr void describe(auto& flow)
+	{
+		flow.External();
+		flow.Update("stats");
+	}
+	inline void update() { stats.score += external_points(); }
+};

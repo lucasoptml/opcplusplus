@@ -70,7 +70,14 @@ namespace nodes
 			return NULL;
 		}
 
-		//attempt to cache all modifiers
+		// A presence-only criterion can check availability without computing the value.
+		bool HasDeferredModifier(const opString& name)
+		{
+			ModifierMap::iterator found = ModifierGenerators.Find(name);
+			return found != ModifierGenerators.end() && (*found).second.Deferred;
+		}
+
+		// XML and notation output request the ordinary automatic modifiers.
 		void FetchAllModifiers()
 		{
 			ModifierMap::iterator it = ModifierGenerators.begin();
@@ -78,7 +85,7 @@ namespace nodes
 
 			while (it != end)
 			{
-				if ((*it).second.CachedModifier != NULL)
+				if ((*it).second.Deferred || (*it).second.CachedModifier != NULL)
 				{
 					++it;
 					continue;
@@ -111,11 +118,11 @@ namespace nodes
 
 	protected:
 		// you must register each modifier we want to generate with this
-		void RegisterModifier(const opString& modifiername, const ModifierDelegate& generator)
+		void RegisterModifier(const opString& modifiername, const ModifierDelegate& generator, bool deferred = false)
 		{
 			assert(!generator.empty());
 
-			ModifierGenerators.Insert(modifiername, generator);
+			ModifierGenerators.Insert(modifiername, ModifierCache(generator, deferred));
 		}
 
 		void RegisterBasicModifier(const opString& modifiername)
@@ -137,7 +144,7 @@ namespace nodes
 				CachedModifier = NULL;
 			}
 
-			ModifierCache(const ModifierDelegate& delegate)
+			ModifierCache(const ModifierDelegate& delegate, bool deferred) : Deferred(deferred)
 			{
 				GenerateModifier = delegate;
 				CachedModifier = NULL;
@@ -145,6 +152,7 @@ namespace nodes
 
 			ModifierDelegate GenerateModifier;
 			opNode* CachedModifier;
+			bool Deferred = false;
 		};
 
 		typedef opMap< opString, ModifierCache > ModifierMap;

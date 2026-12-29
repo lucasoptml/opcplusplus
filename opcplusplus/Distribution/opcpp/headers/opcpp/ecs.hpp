@@ -88,18 +88,20 @@ consteval bool conflicts() {
     return false;
 }
 
-// Handwritten today. The generator can later provide the same describe()
-// function from an update body without changing the execution API.
+// An explicit description overrides the optional generated companion.
 template<class S>
-concept DescribedSystem = is_system<S> && requires(Flow<analyze<S>().size()>& flow) {
-    { S::describe(flow) } -> std::same_as<void>;
-};
+concept DescribedSystem = is_system<S> && (
+    requires(Flow<analyze<S>().size()>& flow) { { S::describe(flow) } -> std::same_as<void>; } ||
+    requires(Flow<analyze<S>().size()>& flow) { { S::opcpp_ecs_describe(flow) } -> std::same_as<void>; });
 
 template<DescribedSystem S>
 consteval auto inspect_flow() {
     constexpr auto bindings = analyze<S>();
     Flow<bindings.size()> flow(bindings);
-    S::describe(flow);
+    if constexpr (requires { { S::describe(flow) } -> std::same_as<void>; })
+        S::describe(flow);
+    else
+        S::opcpp_ecs_describe(flow);
     return flow.report();
 }
 
@@ -297,7 +299,7 @@ struct match {
 template<class S>
 match bind(table& t) {
 #ifdef OPCPP_ECS_REQUIRE_FLOW
-    static_assert(DescribedSystem<S>, "ECS flow: provide static constexpr void describe(auto& flow)");
+    static_assert(DescribedSystem<S>, "ECS flow: provide describe(auto& flow) or enable features/ecs_flow.doh");
     if constexpr (DescribedSystem<S>) static_assert(analyze_flow<S>().valid());
 #endif
     constexpr auto access = analyze<S>();

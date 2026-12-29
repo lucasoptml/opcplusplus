@@ -95,7 +95,8 @@ def smoke(root, work):
     example = work / "Starter Project"
     shutil.copytree(root / "examples/starter", example)
     for name in ["opcpp/headers/simdjson/simdjson.cpp", "opcpp/headers/tinyxml2/tinyxml2.cpp",
-                 "opcpp/dialects/features/ecs.doh", "opcpp/headers/opcpp/ecs.hpp",
+                 "opcpp/dialects/features/ecs.doh", "opcpp/dialects/features/ecs_flow.doh",
+                 "opcpp/headers/opcpp/ecs.hpp",
                  "opcpp/headers/opcpp/ecs/flow.hpp", "opcpp/dialects/features/detail/field_walk.hpp", "Css/dialect.xsl"]:
         if not (root / name).is_file():
             raise ValueError(f"Missing {name}")

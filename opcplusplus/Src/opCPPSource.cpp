@@ -95,6 +95,9 @@ OPCOMPILING_SOURCE("FileNodes.cpp");
 OPCOMPILING_SOURCE("StatementNodes.cpp");
 #include "StatementNodes.cpp"
 
+OPCOMPILING_SOURCE("FunctionBodyFlow.cpp");
+#include "FunctionBodyFlow.cpp"
+
 OPCOMPILING_SOURCE("ModifierNodes.cpp");
 #include "ModifierNodes.cpp"
 

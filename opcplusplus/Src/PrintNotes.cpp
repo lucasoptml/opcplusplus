@@ -340,7 +340,12 @@ opNode* OPTypeBase::GetModifierArgument(const opString& argumentname, vector<Val
 opNode* OPObjectNode::GetStatementArgument(const opString& argumentname, StatementBase* statement, stackedgroup& tempmodifiers)
 {
 	if(opNode* node = statement->FetchModifier(argumentname))
+	{
+		// A deferred value may have been generated after BuildValueModifiers.
+		if(ValuedModifierNode* value = node_cast<ValuedModifierNode>(node))
+			return value->GetArguments();
 		return node;
+	}
 	
 	if(argumentname == "source_line")
 	{

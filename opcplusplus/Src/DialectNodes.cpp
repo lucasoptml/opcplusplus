@@ -772,7 +772,10 @@ bool CriteriaBodyNode::EvaluateOperand(opNode* operand, ModifierSupportBase* sta
 	{
 		const opString& name = valuemod->GetName()->GetValue();
 		
-		//attempt to grab from the user attached modifiers
+		if(!valuemod->GetArgument()->GetArgument() && statement->HasDeferredModifier(name))
+			return true;
+
+		// A regular expression needs the actual value.
 		ValuedModifierNode* node = statement->GetValuedModifier(name);
 		
 		if(!node)

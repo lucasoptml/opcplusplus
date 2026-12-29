@@ -1110,6 +1110,45 @@ int main()
         finally { Pop-Location }
     }
 
+    Invoke-TestCase "Lazy function_body_flow, source warnings and consteval analysis" {
+        $flowDir = Join-Path $WorkRoot "Flow"
+        Copy-Item -LiteralPath (Join-Path $SuiteDir "ECS/Flow") -Destination $flowDir -Recurse
+        Push-Location $flowDir
+        try {
+            $layers = "opc++directdialect.doh,features/ecs.doh"
+            $common = @("-d", $DialectDir, "-d", ".", "-oh", "generated.oh", "-globmode", "-force", "-printxml", "-notations")
+            $log = & $ExePath @common -doh "$layers,presence.doh" -gd Passive 2>&1
+            Assert-True ($LASTEXITCODE -eq 0) "Presence-only generation failed`n$log"
+            $xml = Get-Content "Passive/generated.oh.xml" -Raw
+            $ooh = Get-Content "Passive/generated.oh.ooh" -Raw
+            Assert-True ($ooh.Contains('"function definition"')) "The availability check did not match"
+            Assert-True ($xml.Contains("<Name>function_body</Name>")) "Missing raw body"
+            Assert-True (!$xml.Contains("<Name>function_body_flow</Name>") -and !("$log".Contains("OPCPP1001"))) "Flow was requested eagerly"
+
+            $auto = "$layers,features/ecs_flow.doh"
+            $log = & $ExePath @common -doh "$auto,repeat.doh" -gd Gen 2>&1
+            Assert-True ($LASTEXITCODE -eq 0) "Automatic flow generation failed`n$log"
+            $line = (Select-String -LiteralPath "generated.oh" -SimpleMatch 'stats.score += external_points();' | Select-Object -First 1).LineNumber
+            $message = "generated.oh($line) : warning OPCPP1001: Callback::update - unknown effects of call to 'external_points'"
+            Assert-True ("$log".Contains($message)) "Missing call-site warning`n$log"
+            Assert-True ([regex]::Matches("$log", "warning OPCPP1001").Count -eq 1) "Repeated or overridden flow emitted a warning"
+            $ooh = Get-Content "Gen/generated.oh.ooh" -Raw
+            Assert-True ($ooh.Contains("second_description")) "Missing repeated flow mapping"
+            if ($CppCompiler) {
+                $headers = Join-Path $RepoRoot "opcplusplus/Distribution/opcpp/headers"
+                Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "generated.cpp" `
+                    -OutExe (Join-Path $flowDir ("flow" + $ExeExt)) `
+                    -IncludeDirs @("Gen", $headers) -Standard "c++20" -ExpectedOutput "opC++ generated flow passed"
+            }
+
+            $log = & $ExePath @common -doh $auto -gd Quiet -silent 2>&1
+            Assert-True ($LASTEXITCODE -eq 0 -and !("$log".Contains("OPCPP1001"))) "Silent mode emitted a warning or failed"
+            $ooh = Get-Content "Quiet/generated.oh.ooh" -Raw
+            Assert-True ($ooh.Contains('flow.External("unknown effects')) "Silent mode lost the fallback reason"
+        }
+        finally { Pop-Location }
+    }
+
     # Test 12: Compile-time disallow validation for invalid `SoA opstruct` constructs
     Invoke-TestCase "SoA compile-time disallow diagnostics (inheritance, bitfields, refs, C-arrays, const)" {
         $badCases = @(

@@ -177,12 +177,86 @@ constant argument describes only that input. Observations never weaken the
 declared access set. The original C++ update supports normal branches and loops
 with tracing off or on.
 
-## Describe branches and loops at compile time
+## Generate a flow description from ordinary C++
+
+Add [features/ecs_flow.doh](../Distribution/opcpp/dialects/features/ecs_flow.doh)
+after `features/ecs.doh`. Use the generator and headers from the same revision
+with `function_body_flow` support. No extra system or field modifiers are needed.
+From [Test/Suite/ECS/Flow](../Test/Suite/ECS/Flow), run
+
+```sh
+opcplusplus -d ../../../../Distribution/opcpp/dialects -doh opc++directdialect.doh,features/ecs.doh,features/ecs_flow.doh -oh generated.oh -gd Gen -globmode -force
+c++ -std=c++20 -I../../../../Distribution/opcpp/headers -IGen generated.cpp -o flow-test
+./flow-test
+```
+
+The [example](../Test/Suite/ECS/Flow/generated.oh) includes this system.
+
+```cpp
+system opstruct Advance
+{
+    Stats& stats;
+    const Freeze* ice;
+
+    inline void update(int points)
+    {
+        if (ice && ice->turns > 0) return;
+        stats.score += points;
+    }
+};
+```
+
+opC++ keeps the update intact and generates a separate `opcpp_ecs_describe`
+method. The C++ compiler evaluates that method at compile time. Here the
+short-circuit check guards the dereference of `ice`, and the non-returning
+path reads and writes `stats`.
+
+The [flow parser](../Src/FunctionBodyFlow.cpp) lives in `opcpp::flow`. It
+recognizes simple component reads and assignments, arithmetic, comparisons,
+presence tests, short-circuit conditions, `if`/`else`, conditional values,
+returns, component ranges, and simple counted loops such as
+`for (int i = 0; i < 5; ++i)` with `break` and `continue`. It tracks effects
+per binding. It cannot resolve overloaded operators or prove that arbitrary
+C++ and referenced objects obey the aliasing contract.
+
+### When analysis encounters unknown effects
+
+The example deliberately calls `external_points()` in `Callback::update`.
+Expect one warning at the call in the original `.oh` file.
+
+```text
+generated.oh(66) : warning OPCPP1001: Callback::update - unknown effects of call to 'external_points'. Treating the body as external. Use a manual flow description if its effects are known.
+```
+
+An unknown call, unsupported loop or unresolved access makes the **whole**
+description external. Partial effects are discarded. Ordinary `run` still
+executes the original body. `run_disjoint` rejects the system. A manual
+`describe` takes precedence and suppresses the automatic warning.
+`-silent` suppresses the message while preserving the report.
+
+Use a compile-time check on any system that must stay analyzable.
+
+```cpp
+constexpr auto report = opcpp::ecs::analyze_flow<Advance>();
+static_assert(report.fallback_reason.empty(), "Advance needs an explicit flow description");
+```
+
+An intentional `flow.External()` sets `external` and leaves `fallback_reason`
+empty. To require a fully local system, check `report.local()` instead.
+
+For dialect authors, `is function_body_flow();` only checks availability.
+Request `mapping(function_body_flow)` to emit the flow operations into a
+context with a `flow` parameter. A value-matching regular expression also
+requests the transform. The compiler caches it per definition. Plain XML
+and notation output do not trigger it, and `function_body` still provides
+the original C++.
+
+## Describe branches and loops by hand
 
 The [flow header](../Distribution/opcpp/headers/opcpp/ecs/flow.hpp) is included
 by `<opcpp/ecs.hpp>`. Put a hand-authored `describe` method next to the actual
 update. The [regression systems](../Test/Suite/ECS/types.oh) show examples.
-No new modifier or compiler build is required.
+This option works with the base ECS layer alone.
 
 ```cpp
 system opstruct Movement
@@ -269,8 +343,8 @@ restricted pointer per column to the compiler on MSVC, Clang and GCC.
 **Caller contract** — access modified elements only through the supplied
 bindings or references derived from them during that chunk's execution.
 A captured pointer, entity lookup, global, callback or another view can
-violate this even when the columns have separate allocations. A handwritten
-description cannot verify what arbitrary C++ actually does. Violating the
+violate this even when the columns have separate allocations. Neither description style
+can verify what arbitrary C++ actually does. Violating the
 contract can produce incorrect optimized code. Use `run` for uncertain or
 external effects. Ordinary and fused runs keep their original alias rules.
 Disjoint execution provides no guarantee of parallel safety or SIMD.

@@ -7,8 +7,7 @@
 
 namespace opcpp::ecs {
 
-// A manual description records possible effects, never a proof about C++
-// outside the description. The original declared bindings remain authoritative.
+// A flow description records possible effects within the modeled subset. The original declared bindings remain authoritative.
 struct FlowAccess {
     std::string_view name;
     bool read = false, written = false, tested = false;
@@ -18,6 +17,7 @@ template<std::size_t N>
 struct FlowReport {
     std::array<FlowAccess, N> fields{};
     bool external = false;
+    std::string_view fallback_reason{};
     bool returns = false;
     bool falls_through = false;
     bool breaks = false, continues = false;
@@ -116,7 +116,11 @@ public:
     constexpr void Write(std::string_view name) { access(name, false, true); }
     constexpr void Update(std::string_view name) { access(name, true, true); }
     // A handle lookup, external argument, callback, global or unknown effect.
-    constexpr void External() { if (here_.live) report_.external = true; }
+    constexpr void External(std::string_view reason = {}) {
+        if (!here_.live) return;
+        report_.external = true;
+        if (report_.fallback_reason.empty()) report_.fallback_reason = reason;
+    }
 
     constexpr TestResult Present(std::string_view name) {
         if (!here_.live) return {};
@@ -129,9 +133,10 @@ public:
         result.no.facts[i] = Fact::absent;
         return result;
     }
+    constexpr TestResult Unknown() const { return {here_, here_}; }
     constexpr TestResult Test(std::string_view name) {
         Read(name);
-        return {here_, here_};
+        return Unknown();
     }
     constexpr TestResult Not(auto test) {
         auto [yes, no] = condition(test);

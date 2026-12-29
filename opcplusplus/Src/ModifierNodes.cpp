@@ -803,6 +803,7 @@ void FunctionDefinitionStatementNode::RegisterAutoModifiers()
 
 	ModifierDelegate function_body(this,&FunctionDefinitionStatementNode::ModifierFunctionBody);
 	RegisterModifier("function_body",function_body);
+	RegisterModifier("function_body_flow",function_body,true);
 }
 
 void ConstructorStatementBase::RegisterConstructorModifiers()
@@ -822,6 +823,7 @@ void ConstructorDefinitionStatementNode::RegisterAutoModifiers()
 	//TODO: add normal definition modifiers
 	ModifierDelegate function_body(this,&ConstructorDefinitionStatementNode::ModifierFunctionBody);
 	RegisterModifier("function_body",function_body);
+	RegisterModifier("function_body_flow",function_body,true);
 }
 
 void ConstructorPrototypeStatementNode::RegisterAutoModifiers()
@@ -849,6 +851,7 @@ void DestructorDefinitionStatementNode::RegisterAutoModifiers()
 
 	ModifierDelegate function_body(this,&DestructorDefinitionStatementNode::ModifierFunctionBody);
 	RegisterModifier("function_body",function_body);
+	RegisterModifier("function_body_flow",function_body,true);
 
 }
 
@@ -1234,6 +1237,20 @@ opNode* FuncPrototypeStatementNode::ModifierFunctionPrototype(const opString& na
 
 /*=== function definitions ===*/
 
+static opNode* BuildFunctionBodyModifier(FunctionStatementBase* statement, BraceBlockNode* body, const opString& name)
+{
+	ValuedModifierNode* value = statement->AddValueModifier(name);
+	if(name == "function_body_flow")
+		opcpp::flow::Transform(statement,body,value->GetArguments());
+	else
+	{
+		// function_body is the original body without braces.
+		stacked<opNode> cloned = body->CloneGeneric();
+		value->GetArguments()->CollapseNode(cloned,value->GetArguments()->GetBegin());
+	}
+	return value;
+}
+
 opNode* FunctionDefinitionStatementNode::ModifierFunctionDefinition(const opString& name)
 {
 	return AddBasicModifier(name,T_MODIFIER);
@@ -1241,13 +1258,7 @@ opNode* FunctionDefinitionStatementNode::ModifierFunctionDefinition(const opStri
 
 opNode* FunctionDefinitionStatementNode::ModifierFunctionBody(const opString& name)
 {
-	//function body (no braces)
-	stacked<opNode> cloned = FunctionDefinition->GetBody()->CloneGeneric();
-	
-	ValuedModifierNode* function_body = AddValueModifier(name);
-	function_body->GetArguments()->CollapseNode(cloned,function_body->GetArguments()->GetBegin());
-	
-	return function_body;
+	return BuildFunctionBodyModifier(this,FunctionDefinition->GetBody(),name);
 }
 
 /*=== destructors ===*/
@@ -1259,13 +1270,7 @@ opNode* DestructorStatementBase::ModifierFunctionDestructor(const opString& name
 
 opNode* DestructorDefinitionStatementNode::ModifierFunctionBody(const opString& name)
 {
-	//function body (no braces)
-	stacked<opNode> cloned = DestructorDefinition->GetBody()->CloneGeneric();
-
-	ValuedModifierNode* function_body = AddValueModifier(name);
-	function_body->GetArguments()->CollapseNode(cloned,function_body->GetArguments()->GetBegin());
-
-	return function_body;
+	return BuildFunctionBodyModifier(this,DestructorDefinition->GetBody(),name);
 }
 
 /*=== constructors ===*/
@@ -1277,13 +1282,7 @@ opNode* ConstructorStatementBase::ModifierFunctionConstructor(const opString& na
 
 opNode* ConstructorDefinitionStatementNode::ModifierFunctionBody(const opString& name)
 {
-	//function body (no braces)
-	stacked<opNode> cloned = ConstructorDefinition->GetBody()->CloneGeneric();
-	
-	ValuedModifierNode* function_body = AddValueModifier(name);
-	function_body->GetArguments()->CollapseNode(cloned,function_body->GetArguments()->GetBegin());
-	
-	return function_body;
+	return BuildFunctionBodyModifier(this,ConstructorDefinition->GetBody(),name);
 }
 
 /*=== function pointer ===*/
