@@ -64,16 +64,21 @@ python opcplusplus/Test/Suite/SoA/test.py --opcpp opcplusplus/Distribution/bin/w
 
 ```sh
 python3 opcplusplus/Test/Suite/SoA/test.py --opcpp ./build/opcplusplus --cxx g++ --cxxflag=-march=x86-64-v3 --benchmark
+python3 opcplusplus/Test/Suite/SoA/test.py --opcpp ./build/opcplusplus --cxx clang++-16 --cxxflag=-march=x86-64-v3 --benchmark
 ```
 
-The harness builds both variants separately and verifies updates, intentional aliasing on the ordinary path, 258 lengths, empty and invalid ranges, two concurrent chunks, bool and mixed types. The [update kernel](../Test/Suite/SoA/update.cpp) is in a separate translation unit. The [timed workload](../Test/Suite/SoA/benchmark.cpp) repeatedly updates warm columns and checks the result. The harness alternates build order, discards two warm-up pairs and reports the median of 20 paired control/restricted time ratios. Values above 1 favor the restricted loop.
+The harness builds both variants separately and verifies updates, intentional aliasing on the ordinary path, 258 lengths, empty and invalid ranges, two concurrent chunks, bool and mixed types. The [update kernel](../Test/Suite/SoA/update.cpp) is in a separate translation unit. The [timed workload](../Test/Suite/SoA/benchmark.cpp) repeatedly updates warm columns and checks the result. The harness alternates run order, discards two warm-up pairs and reports the median of 20 paired control/restricted time ratios. Values above 1 favor the restricted loop.
 
-| Rows | GCC 14.1, WSL x64 | MSVC 19.41, Windows x64 |
-| ---: | ---: | ---: |
-| 8 | 1.363 | 0.994 |
-| 16 | 1.307 | 1.001 |
-| 64 | 1.168 | 1.007 |
-| 256 | 0.981 | 0.986 |
-| 4,096 | 0.984 | 1.001 |
+| Rows | Clang 15.0.7 | Clang 16.0.6 | GCC 14.1 | MSVC 19.41 |
+| ---: | ---: | ---: | ---: | ---: |
+| 8 | 2.351 | 2.382 | 1.363 | 0.994 |
+| 16 | 2.945 | 3.185 | 1.307 | 1.001 |
+| 64 | 1.227 | 1.255 | 1.168 | 1.007 |
+| 256 | 1.031 | 1.027 | 0.981 | 0.986 |
+| 4,096 | 0.997 | 1.022 | 0.984 | 1.001 |
 
-Local Core i7-12700KF results with Direct, C++20, GCC `-O3 -ffp-contract=off -march=x86-64-v3` and MSVC `/O2 /fp:precise /arch:AVX2`. Both used Windows-generated indexes. GCC reported 32-byte vectorization in both builds. Only the control build needed alias checks for the disjoint kernel. The hot `update_disjoint` symbol shrank from 635 to 473 bytes. The measured advantage was concentrated in small GCC batches. Check representative workloads before relying on a speedup.
+Local Core i7-12700KF results with Direct, C++20 and the same Windows-generated indexes. Clang and GCC ran under WSL x64 with `-O3 -ffp-contract=off -march=x86-64-v3`. MSVC ran on Windows x64 with `/O2 /fp:precise /arch:AVX2`. Each ratio compares the two builds of that compiler.
+
+Both Clang versions generated eight-float SIMD loops. In this kernel the control builds used scalar updates below 24 rows. The restricted builds removed the column overlap checks and entered the SIMD loop at 8 rows. At 16 rows, Clang 16 measured 8.79 ns per call for the control and 2.75 ns with the qualifier. A second set of 20 pairs gave a 3.174× median ratio. The `update_disjoint` symbol shrank from 612 to 377 bytes on Clang 16 and from 741 to 480 bytes on Clang 15.
+
+GCC reported 32-byte vectorization in both builds. Only the control build needed alias checks for the disjoint kernel. Its hot symbol shrank from 635 to 473 bytes. At 256 and 4,096 rows the middle half of the measured ratios included 1.0 on every compiler. Check representative workloads before relying on a speedup.
