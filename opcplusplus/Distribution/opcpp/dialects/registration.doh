@@ -218,7 +218,7 @@ namespace opcpp
 					class_type* prev = 0;
 					class_type* current = child_type;
 
-					while( current && strcmp(current->get_name(),entry->get_name()) < 0 )
+					while( current && std::strcmp(current->get_name(),entry->get_name()) < 0 )
 					{
 						prev = current;
 						current = current->next_type;
@@ -695,7 +695,7 @@ namespace opcpp
 					class_type* prev = 0;
 					class_type* current = first_type;
 
-					while( current && strcmp(current->get_name(),entry->get_name()) < 0 )
+					while( current && std::strcmp(current->get_name(),entry->get_name()) < 0 )
 					{
 						prev = current;
 						current = current->next_type;

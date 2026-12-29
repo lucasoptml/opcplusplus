@@ -20,6 +20,7 @@ code heading
 
 	//NOTE: opC++ Standard Dialect depends on std::string
 	#include <string>
+	#include <cstring>
 	#include <iterator>
 
 	// C++ standard version detection (works on MSVC without /Zc:__cplusplus as well as GCC/Clang)
