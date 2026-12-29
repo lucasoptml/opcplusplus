@@ -19,7 +19,7 @@ TARGET = HOST + "-x64"
 EXECUTABLE = Path("bin") / HOST / "Release" / ("opcplusplus.exe" if WINDOWS else "opcplusplus")
 SOURCE_PATHS = [
     "LICENSE", "README.md", "CMakeLists.txt", "scripts/release.py", "scripts/install.sh",
-    "examples/starter", "opcplusplus/Inc", "opcplusplus/Src", "opcplusplus/Test/Suite",
+    "scripts/test-install.sh", "RELEASE.md", "examples/starter", "opcplusplus/Inc", "opcplusplus/Src", "opcplusplus/Test/Suite",
     "opcplusplus/Distribution/Css", "opcplusplus/Distribution/opcpp/dialects",
     "opcplusplus/Distribution/opcpp/headers/tinyxml/tiny*.h",
     "opcplusplus/Distribution/opcpp/headers/tinyxml/tiny*.cpp",

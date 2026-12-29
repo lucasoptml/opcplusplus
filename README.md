@@ -12,6 +12,30 @@ default extension dialect generates mirrored reflection structure, fast dynamic 
 supports reflection of stl data structures.
 
 
+## 0.11 preview
+
+[Install the Windows or Linux x64 compiler](RELEASE.md) or use the VS Code
+extension with its bundled compiler. Copy the [starter](examples/starter/)
+to a writable directory and follow its README. Editing and generation need
+no separate native C++ compiler. Building an application needs a C++ toolchain.
+
+### Maintainers
+
+The manual **Release opC++ compiler** workflow builds and tests both archives,
+including an extracted starter and the Linux installer. Run it from the default
+branch after pushing. The default creates a draft GitHub prerelease tagged from
+the compiler version. Review and publish it before running the extension's
+release workflow. The optional publish checkbox makes the prerelease public
+immediately. Use a new version for every published build.
+
+To reproduce the packaging step on a clean checkout, configure a Release x64
+CMake build. Use `-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded` in a Visual Studio
+x64 developer shell or `-DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc"`
+on glibc Linux. Run `python scripts/release.py --binary <executable> --out dist`
+with Python 3.12 and CMake on PATH. Use the compiler commit recorded in
+`release.json` when pinning the VSIX. The matching source archive includes
+the CMake build inputs.
+
 ## dialect files
 
 [dialect definition files](opcplusplus/Distribution/opcpp/dialects/)

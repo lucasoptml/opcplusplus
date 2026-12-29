@@ -54,7 +54,12 @@ fi
 mkdir -p "$base" "$prefix/bin"
 touch "$base/.opcpp-managed"
 tmp=$(mktemp -d "$base/.install.XXXXXXXX")
-trap 'rm -rf -- "$tmp"' EXIT
+incomplete=
+cleanup() {
+    if [ -n "$incomplete" ]; then rm -rf -- "$incomplete"; fi
+    rm -rf -- "$tmp"
+}
+trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 old=$(readlink "$base/current" || true)
 if [ "$mode" = rollback ]; then
@@ -77,13 +82,17 @@ else
     if [ -e "$base/$version" ]; then
         [ "$(cat "$base/$version/.opcpp-installed" 2>/dev/null)" = "$actual" ] || die "Version directory already exists with different contents"
     else
-        tar -xzf "$archive" --no-same-owner -C "$tmp"
-        sdk=$tmp/opcplusplus
+        # Windows-backed WSL directories can stay locked after executing a binary.
+        # Stage at the final path, then atomically switch just the current link.
+        sdk=$base/$version
+        mkdir "$sdk"
+        incomplete=$sdk
+        tar -xzf "$archive" --no-same-owner --strip-components=1 -C "$sdk" opcplusplus
         "$sdk/$exe" -version | grep -Fx "opC++ Compiler v. $version" || die "Compiler version mismatch"
         (cd "$sdk/examples/starter" && "$sdk/$exe" -silent -force -doh Project.doh -ohd Oh -d . -gd "$tmp/check" -globmode)
         [ -f "$tmp/check/Generated.oohindex" ] || die "Generation failed"
         printf '%s\n' "$actual" > "$sdk/.opcpp-installed"
-        mv -T "$sdk" "$base/$version"
+        incomplete=
     fi
 fi
 if [ -n "$old" ] && [ "$old" != "$version" ]; then
