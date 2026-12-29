@@ -565,6 +565,26 @@ namespace suite::cxx26
     }
 
     # -------------------------------------------------------------------------
+    Invoke-TestCase "Pointer visitors and ownership across Standard, Compact and Direct" {
+        $pointerDir = Join-Path $WorkRoot "Pointers"
+        Copy-Item (Join-Path $SuiteDir "Pointers") $pointerDir -Recurse
+        Push-Location $pointerDir
+        try {
+            foreach ($dialect in @("opc++dialect.doh", "opc++compactdialect.doh", "opc++directdialect.doh")) {
+                $generated = "Generated/$dialect"
+                $result = & $ExePath -oh "Links.oh" -gd $generated -d $DialectDir -doh $dialect -globmode -force 2>&1
+                Assert-True ($LASTEXITCODE -eq 0) "Pointer generation failed for $dialect. $result"
+                if ($CppCompiler) {
+                    Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "main.cpp" `
+                        -OutExe (Join-Path $pointerDir ("test-" + $dialect + $ExeExt)) `
+                        -IncludeDirs @(".", $generated) -Standard "c++20" -ExpectedOutput "Pointer reflection passed"
+                }
+            }
+        }
+        finally { Pop-Location }
+    }
+
+    # -------------------------------------------------------------------------
     # Test 10: Tier 1 - Standard dialect binary_archiver.doh round-trip and legacy archive presence
     # -------------------------------------------------------------------------
     Invoke-TestCase "Tier 1 Standard dialect binary_archiver.doh round-trip and legacy archive check" {

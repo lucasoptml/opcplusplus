@@ -19,6 +19,56 @@ supports reflection of stl data structures.
 [reflection dialect definition](opcplusplus/Distribution/opcpp/dialects/opc++dialect.doh)
 
 
+## Inspect pointer ownership
+
+Standard, Compact and Direct share the same pointer visitor interface. Override
+`visit(pointer_info&)` to handle every pointer field. Use `.to<...>()` to
+distinguish specific handle types inside that callback.
+
+```cpp
+using namespace opcpp::accessors;
+
+struct Inspect : opcpp::base::visitor_base {
+    void visit(pointer_info& field) override {
+        auto target = field.read();
+        if (!target) return;
+        if (auto* shared = field.to<shared_ptr_info>()) {
+            // target.get() identifies the address, target.owner() the owner.
+            // shared->use_count() includes the snapshot's temporary reference.
+        }
+    }
+};
+```
+
+| Accessor | Meaning |
+| --- | --- |
+| `raw_pointer_info` | Plain pointer with application-defined ownership. Only this accessor exposes the raw rebinding operations. |
+| `smart_pointer_info` | Common smart handle interface, including reset. |
+| `owning_pointer_info` | Ordinary `unique_ptr_info` or `shared_ptr_info` with a stable inner accessor and default allocation. |
+| `snapshot_pointer_info` | `weak_ptr_info` or `atomic_shared_ptr_info`. An atomic weak pointer reports `weak_ptr_info` with `is_atomic()` true. |
+
+Keep the snapshot alive while inspecting its address. Shared and live weak
+targets stay alive for that scope. Raw and unique targets borrow their
+owner's lifetime. For atomic handles, `target.get()` and `target.owner()`
+come from the same load. Use `field.owner()` to inspect a weak control
+block even after expiration. Two handles can refer to different member
+addresses in one ownership group. Compare nonempty owner tokens with
+`!a.owner_before(b) && !b.owner_before(a)`. Never group raw or unique
+objects by their empty owner tokens.
+
+The most specific override wins. A visitor that also wants the generic
+callback can explicitly forward to the base implementation. Existing
+raw-only visitors should override `visit(raw_pointer_info&)`, especially
+when calling a setter. Custom raw pointer accessors should derive from
+`raw_pointer_info`. Regenerate and rebuild all translation units together.
+
+A reflected class can add `std::enable_shared_from_this<Derived>` after
+one reflected parent. That parent remains `Super`. See the
+[declarations](opcplusplus/Test/Suite/Pointers/Links.oh) and
+[visitor test](opcplusplus/Test/Suite/Pointers/main.cpp).
+Ordinary binary serialization keeps its existing format. Use
+[Direct packages](opcplusplus/Documentation/Packages.md) to restore graph ownership.
+
 ## JSON and XML archives
 
 [Save and load reflected data](opcplusplus/Documentation/Archives.md) with

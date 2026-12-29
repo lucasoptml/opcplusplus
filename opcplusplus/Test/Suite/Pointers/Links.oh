@@ -1,0 +1,31 @@
+#include <atomic>
+#include <memory>
+#include <vector>
+
+namespace squad
+{
+    opclass Actor
+    {
+    public:
+        int id = 0;
+    };
+
+    opclass Scout : public Actor, public std::enable_shared_from_this<squad::Scout>
+    {
+    public:
+        int range = 0;
+    };
+
+    opclass Links
+    {
+    public:
+        std::unique_ptr<squad::Actor> guard;
+        std::shared_ptr<squad::Actor> leader;
+        std::weak_ptr<const squad::Actor> target;
+        std::atomic<std::shared_ptr<squad::Actor>> active;
+        std::atomic<std::weak_ptr<squad::Actor>> watched;
+        std::vector<std::weak_ptr<squad::Actor>> observers;
+        squad::Actor* selected = nullptr;
+        std::shared_ptr<int> range;
+    };
+}
