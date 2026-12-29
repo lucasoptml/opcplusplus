@@ -17,9 +17,9 @@ namespace {
 enum class Case { move, wide, sparks, split, bubbles, fused, linked, joined };
 template<Case K> constexpr bool linked = K == Case::linked || K == Case::joined;
 template<Case K> constexpr bool fused = K == Case::fused || K == Case::joined;
-enum class Path { objects, flat, chunks, generated };
+enum class Path { objects, flat, chunks, generated, composed, manual };
 constexpr const char* names[] = {"move", "wide", "sparks", "split", "bubbles", "fused", "linked", "joined"};
-constexpr const char* paths[] = {"objects", "flat", "chunks", "generated"};
+constexpr const char* paths[] = {"objects", "flat", "chunks", "generated", "composed", "manual"};
 
 template<class T>
 T seed(unsigned i, unsigned count) {
@@ -303,7 +303,7 @@ struct Scene {
     std::tuple<Population<Recipes>...> groups;
     std::vector<Block> flat, chunks;
     std::vector<Sample> samples;
-    explicit Scene(unsigned n) : samples(linked<K> ? n : 0) {
+    explicit Scene(unsigned n, unsigned kib = 16) : world(kib * 1024), samples(linked<K> ? n : 0) {
         unsigned first = 0, group = 0;
         auto setup = [&](auto& g) {
             const unsigned count = n / sizeof...(Recipes) + (group++ < n % sizeof...(Recipes));
@@ -335,6 +335,21 @@ struct Scene {
             case Path::flat: column_step<K>(flat, f); break;
             case Path::chunks: column_step<K>(chunks, f); break;
             case Path::generated: generated_step<K>(world, f); break;
+            case Path::composed:
+                if constexpr (K == Case::split) world.run_fused<Simulate, Shade>(f);
+                else if constexpr (K == Case::bubbles)
+                    world.run_fused<Remember, Thaw, Lift, Morph, FloatBubble>(f);
+                else if constexpr (K == Case::linked) {
+                    world.run_fused<Remember, Thaw, Lift, Morph, FloatBubble, Publish>(f);
+                    world.run<Pull>(f);
+                } else throw std::logic_error("No fusion experiment for this case");
+                break;
+            case Path::manual:
+                if constexpr (K == Case::split) generated_step<Case::sparks>(world, f);
+                else if constexpr (K == Case::bubbles) generated_step<Case::fused>(world, f);
+                else if constexpr (K == Case::linked) generated_step<Case::joined>(world, f);
+                else throw std::logic_error("No combined system for this case");
+                break;
         }
     }
 
@@ -351,8 +366,8 @@ struct Scene {
 };
 
 template<Case K, class... R>
-void bench(unsigned n, unsigned trials, unsigned frames) {
-    Scene<K, R...> scene(n);
+void bench(unsigned n, unsigned trials, unsigned frames, unsigned kib = 0) {
+    Scene<K, R...> scene(n, kib ? kib : 16);
     for (unsigned t = 0; t < frames + warmup; ++t)
         scene.objects(Frame{1.f / 60.f, t, scene.samples.data()}, true);
     // Balanced Latin square: every path appears once in each timing slot
@@ -360,10 +375,23 @@ void bench(unsigned n, unsigned trials, unsigned frames) {
     constexpr int order[] = {0, 1, 3, 2};
     for (unsigned trial = 0; trial < trials; ++trial) {
         double ns[4]{};
+        if constexpr (K == Case::wide) {
+            if (kib) {
+                for (unsigned j = 0; j < 2; ++j) {
+                    unsigned p = (trial + j) % 2;
+                    ns[p] = scene.time(Path(p + 2), frames);
+                }
+                std::cout << kib << ",wide," << n << ",1," << scene.chunks.size() << ','
+                          << frames << ',' << trial << ',' << std::fixed << std::setprecision(3)
+                          << ns[0] << ',' << ns[1] << ",," << std::endl;
+                continue;
+            }
+        }
         for (int shift : order) {
             unsigned p = (shift + trial) % 4;
-            ns[p] = scene.time(Path(p), frames);
+            ns[p] = scene.time(Path(p + (kib ? 2 : 0)), frames);
         }
+        if (kib) std::cout << kib << ',';
         std::cout << names[int(K)] << ',' << n << ',' << sizeof...(R) << ',' << scene.chunks.size()
                   << ',' << frames << ',' << trial;
         for (double t : ns) std::cout << ',' << std::fixed << std::setprecision(3) << t;
@@ -383,10 +411,21 @@ unsigned number(const char* str, unsigned lo, unsigned hi) {
 } // namespace
 
 int main(int argc, char** argv) try {
-    if (argc != 4) throw std::invalid_argument("Usage: benchmark entities trials frames");
+    const bool tune = argc == 5 && std::string_view(argv[4]) == "tune";
+    if (!tune && argc != 4) throw std::invalid_argument("Usage: benchmark entities trials frames [tune]");
     const unsigned n = number(argv[1], 5, 16000000);
     const unsigned trials = number(argv[2], 1, 1000);
     const unsigned frames = number(argv[3], 1, 10000);
+    if (tune) {
+        std::cout << "KiB,case,entities,archetypes,chunks,frames,trial,chunks_ns,split_ns,composed_ns,manual_ns\n";
+        for (unsigned kib : {4u, 16u, 64u, 256u}) {
+            bench<Case::wide, Particle>(n, trials, frames, kib);
+            bench<Case::split, Particle>(n, trials, frames, kib);
+            bench<Case::bubbles, Bubble, StickyBubble, FrozenBubble, GooBubble, WildBubble>(n, trials, frames, kib);
+            bench<Case::linked, Bubble, StickyBubble, FrozenBubble, GooBubble, WildBubble>(n, trials, frames, kib);
+        }
+        return 0;
+    }
     std::cout << "case,entities,archetypes,chunks,frames,trial,objects_ns,flat_ns,chunks_ns,generated_ns\n";
     bench<Case::move, Mover>(n, trials, frames);
     bench<Case::wide, Particle>(n, trials, frames);

@@ -4,6 +4,11 @@ Compare a compact object loop, two handwritten column loops, and generated Direc
 
 [Measured results](RESULTS.md) cover two population sizes on MSVC, Clang and GCC.
 
+The [graph and fusion experiments](EXPERIMENTS.md) add two optional modes.
+`--mode graph` tests actor handles, inheritance, connected groups and parallel
+vertex updates. `--mode tune` varies chunk capacity and composes existing systems
+into one pass. The rest of this page describes the default `updates` mode.
+
 ## Run
 
 Start in this directory with Python 3.9+ and an opC++ 0.11 compiler. Use an x64 Visual Studio developer prompt for MSVC.

@@ -177,9 +177,82 @@ constant argument describes only that input. Observations never weaken the
 declared access set. The original C++ update supports normal branches and loops
 with tracing off or on.
 
+## Use handles for persistent links
+
+An `opcpp::ecs::ref<T>` holds an entity and resolves it each time. The world
+must outlive all its handles. For a unique component, `get()` returns its
+current address or null if the entity is dead, the component is absent, or
+the type has multiple named roles. Dereferencing an unresolved handle throws.
+After re-adding a component to the same live entity, the handle sees the new
+component. After destruction, reusing its slot never revives the old handle.
+
+```cpp
+namespace ecs = opcpp::ecs;
+ecs::World world;
+auto entity = world.spawn(Bubble{});
+ecs::ref<Position> position(entity);
+position->x = 4;
+entity.add<Frozen>();      // the old row can move
+position->y = 6;           // resolves the new row
+entity.destroy();
+assert(!position);
+```
+
+For an existing `opclass`, keep the real object alive and attach a non-owning
+`ecs::ActorLink` to its entity. A separate `ecs::ClassId` column supports
+dense inheritance tests. [graph.oh](../Test/Suite/ECS/Benchmark/graph.oh)
+shows the complete collision callback and two query systems.
+
+```cpp
+ActorRow row{};
+row.link.actor = actor;
+row.kind = ecs::ClassId(actor);
+auto entity = world.spawn(row);
+ecs::ref<LegacyActor> other(entity);
+using opcpp::casting::class_cast;
+if (LegacyBubble* bubble = class_cast<LegacyBubble>(other))
+    bubble->Banish();
+```
+
+- `ref<LegacyActor>` resolves the current link and uses Direct's checked cast.
+  The unqualified call finds the handle overload by argument-dependent lookup.
+  Returned pointers are temporary borrows. An ECS row cannot serve as a
+  polymorphic object. An opstruct recipe's fields remain separate columns.
+- For bulk queries, `kind.is<LegacyBubble>()` includes derived classes.
+  `kind.try_cast<LegacyFrozen>(link.actor)` filters first and checks the
+  live actor before returning a pointer. Update the ID and link together on
+  replacement. A stale ID can hide a match. Unlink or destroy the entity
+  **before** freeing its actor. Generation checks cannot detect an external
+  owner deleting an object behind a live link.
+- These are process-local values. Keep handles, registry IDs and raw links
+  out of archives. Persist stable game IDs and rebuild bindings on load.
+  The bridge supplies neither ownership nor a replacement for game-specific
+  reference tracking. Keep one authoritative copy of each mutable field.
+
+## Combine row-local systems
+
+```cpp
+world.run_fused<Simulate, Shade>(frame);
+world.run_fused<Remember, Thaw, Lift, Morph, FloatBubble, Publish>(frame);
+world.run<Pull>(frame);  // all neighbor samples are now available
+```
+
+Each call performs one row walk in template argument order, with each system's
+own required and optional bindings. A missing requirement skips that system
+only. Every system receives the same arguments. The return value counts update
+calls. A fused walk can change the order of visible effects between rows.
+Only opt in when the work is row-local or independent, such as writing a
+unique snapshot slot per entity. The access declarations cannot prove this
+for arbitrary C++ calls or aliases. Keep cross-row reads behind a separate pass.
+
+The [graph and fusion experiments](../Test/Suite/ECS/Benchmark/EXPERIMENTS.md)
+show the performance tradeoffs and the explicit four-worker example.
+
 ## Storage and lifetime rules
 
-- Each chunk targets 16 KiB of combined component and entity-index data.
+- Each chunk defaults to 16 KiB of combined component and entity-index data.
+  Use `ecs::World world(64 * 1024)` to change the byte budget for a world.
+  Zero is rejected. A row larger than the budget gets a chunk to itself.
   Columns have separate aligned allocations. Cached queries resolve the column
   order once per table and discover newly created tables on the next run.
 - Components require nonthrowing move construction and destruction. Migration
@@ -196,5 +269,5 @@ with tracing off or on.
   recipes. Recipes skip native and static members, include transient fields,
   and reject reflected references and bitfields. Use mutable value columns.
   System instances are excluded from Direct factory construction and serialization.
-- Execution is single-threaded. The prototype has no automatic parallel scheduler,
+- Each world is single-threaded. The prototype has no automatic parallel scheduler,
   graph remapping, world serialization or general control-flow analysis.

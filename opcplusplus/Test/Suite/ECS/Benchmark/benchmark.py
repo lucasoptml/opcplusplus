@@ -1,4 +1,4 @@
-"""Generate, build and compare the four ECS update paths on identical inputs."""
+"""Build and compare ECS updates, system fusion or actor and graph workloads."""
 import argparse
 import csv
 import os
@@ -31,9 +31,12 @@ def pin(cpu):
 
 def build(args, work):
     sdk = args.sdk.resolve()
-    shutil.copyfile(HERE / "workloads.oh", work / "workloads.oh")
+    graph = args.mode == "graph"
+    source = HERE / ("graph.cpp" if graph else "benchmark.cpp")
+    schema = "graph.oh" if graph else "workloads.oh"
+    shutil.copyfile(HERE / schema, work / schema)
     subprocess.run([args.opcpp.resolve(), "-d", sdk / "dialects",
-                    "-doh", "opc++directdialect.doh,features/ecs.doh", "-oh", "workloads.oh",
+                    "-doh", "opc++directdialect.doh,features/ecs.doh", "-oh", schema,
                     "-gd", "Gen", "-globmode", "-force"], cwd=work, check=True)
     windows = Path(args.cxx).stem.lower() in ("cl", "clang-cl")
     binary = work / ("bench.exe" if windows else "bench")
@@ -45,7 +48,9 @@ def build(args, work):
     else:
         flags = ["-std=c++20", "-O3", "-DNDEBUG", "-ffp-contract=off", "-Wno-attributes",
                  "-Wno-invalid-offsetof", "-IGen", f"-I{sdk / 'headers'}", "-o", binary]
-    subprocess.run([args.cxx, *flags, *args.cxxflag, HERE / "benchmark.cpp"], cwd=work, check=True)
+        if graph:
+            flags.append("-pthread")
+    subprocess.run([args.cxx, *flags, *args.cxxflag, source], cwd=work, check=True)
     return binary
 
 
@@ -61,6 +66,25 @@ def summarize(rows):
               + f"    {statistics.median(ratios):6.3f}x   {low:.3f}-{high:.3f}")
 
 
+def experiments(rows, graph):
+    print("     median milliseconds per step")
+    if graph:
+        for case in dict.fromkeys(r["case"] for r in rows):
+            group = [r for r in rows if r["case"] == case]
+            timings = {}
+            for path in dict.fromkeys(r["path"] for r in group):
+                times = [float(r["step_ns"]) for r in group if r["path"] == path]
+                timings[path] = statistics.median(times) / 1e6
+            print(f"{case:10}", "  ".join(f"{k} {v:.4f}" for k, v in timings.items()))
+    else:
+        print("  KiB  case         chunks     split  composed    manual")
+        for kib, case in dict.fromkeys((r["KiB"], r["case"]) for r in rows):
+            group = [r for r in rows if (r["KiB"], r["case"]) == (kib, case)]
+            times = [statistics.median(float(r[k]) for r in group) / 1e6
+                     for k in ("chunks_ns", "split_ns", "composed_ns", "manual_ns") if group[0][k]]
+            print(f"{kib:>5}  {case:9}" + "".join(f"{t:10.4f}" for t in times))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--opcpp", required=True, type=Path, help="path to the opC++ executable")
@@ -68,13 +92,20 @@ def main():
     parser.add_argument("--cxx", default="cl" if os.name == "nt" else "c++")
     parser.add_argument("--cxxflag", action="append", default=[])
     parser.add_argument("--sizes", nargs="+", type=int, default=[65536, 1048576])
-    parser.add_argument("--trials", type=int, default=8, help="positive multiple of four")
+    parser.add_argument("--mode", choices=["updates", "tune", "graph"], default="updates")
+    parser.add_argument("--trials", type=int, help="multiple of four (graph uses multiples of twelve)")
     parser.add_argument("--frames", type=int, help="override the per-size timed frame count")
     parser.add_argument("--cpu", type=int, help="pin the benchmark runner and child to a logical CPU")
     parser.add_argument("--csv", type=Path, help="save all paired per-frame timings in nanoseconds")
     args = parser.parse_args()
-    if not 4 <= args.trials <= 1000 or args.trials % 4:
-        parser.error("Use a multiple of four trials between 4 and 1000")
+    graph = args.mode == "graph"
+    if graph and args.cpu is not None:
+        parser.error("Omit --cpu for the four-worker graph run")
+    if args.trials is None:
+        args.trials = 12 if graph else 8
+    block = 12 if graph else 4
+    if not block <= args.trials <= 1000 or args.trials % block:
+        parser.error(f"Use a multiple of {block} trials between {block} and 1000")
     if any(not 5 <= n <= 16_000_000 for n in args.sizes):
         parser.error("Use at least five entities and at most 16 million")
     if args.frames is not None and not 1 <= args.frames <= 10000:
@@ -88,12 +119,19 @@ def main():
         for n in args.sizes:
             frames = args.frames or max(6, min(128, 4194304 // n))
             print(f"Checking {n:,} entities, {args.trials} trials, {frames} timed frames", flush=True)
-            output = subprocess.check_output([binary, str(n), str(args.trials), str(frames)],
-                                             cwd=work, text=True)
+            command = [binary, str(n), str(args.trials), str(frames)]
+            if args.mode == "tune":
+                command.append("tune")
+            output = subprocess.check_output(command, cwd=work, text=True)
             batch = list(csv.DictReader(output.splitlines()))
-            if len(batch) != 8 * args.trials:
+            expected = {"updates": 8 * args.trials, "tune": 16 * args.trials,
+                        "graph": 14 * args.trials + 2}
+            if len(batch) != expected[args.mode]:
                 raise RuntimeError("Incomplete benchmark output")
-            summarize(batch)
+            if args.mode == "updates":
+                summarize(batch)
+            else:
+                experiments(batch, graph)
             rows.extend(batch)
         if args.csv:
             with args.csv.open("w", newline="", encoding="utf-8") as out:

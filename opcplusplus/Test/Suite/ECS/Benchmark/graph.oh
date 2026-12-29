@@ -1,0 +1,73 @@
+// Keep the legacy methods and single-inheritance hierarchy on live objects.
+opclass LegacyActor
+{
+public:
+    unsigned int calls;
+    unsigned int index;
+};
+opclass LegacyBubble : public LegacyActor
+{
+public:
+    inline void Banish() { ++calls; }
+};
+opclass LegacySticky : public LegacyBubble {};
+opclass LegacyFrozen : public LegacySticky {};
+opclass LegacyFood : public LegacyActor {};
+
+// A collision callback can keep its existing pointer-and-method syntax.
+// Only the long-lived reference needs an entity-aware type.
+opstruct Collision
+{
+    opcpp::ecs::ref<LegacyActor> other;
+    inline void OnHit()
+    {
+        using opcpp::casting::class_cast;
+        if (LegacyBubble* bubble = class_cast<LegacyBubble>(other))
+            bubble->Banish();
+    }
+};
+
+opstruct ActorRow
+{
+    opcpp::ecs::ClassId kind;
+    opcpp::ecs::ActorLink link;
+};
+
+system opstruct SelectBubble
+{
+    const opcpp::ecs::ClassId& kind;
+    inline void update(unsigned int& count)
+    {
+        count += kind.is<LegacyBubble>();
+    }
+};
+
+system opstruct TouchFrozen
+{
+    const opcpp::ecs::ClassId& kind;
+    const opcpp::ecs::ActorLink& link;
+    inline void update(unsigned int& count)
+    {
+        if (auto actor = kind.try_cast<LegacyFrozen>(link.actor))
+        {
+            actor->Banish();
+            ++count;
+        }
+    }
+};
+
+opstruct Vertex { unsigned int index; };
+opstruct GraphRow { Vertex vertex; Adjacency edges; };
+system opstruct Relax
+{
+    const Vertex& vertex;
+    const Adjacency& edges;
+    inline void update(unsigned int* values) { relax_vertex(vertex.index, edges, values); }
+};
+
+opstruct CellRow { Cell cell; };
+system opstruct PublishCells
+{
+    const Cell& cell;
+    inline void update(Cell* snapshot) { snapshot[cell.index] = cell; }
+};
