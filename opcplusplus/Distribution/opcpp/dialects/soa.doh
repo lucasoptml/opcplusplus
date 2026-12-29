@@ -13,6 +13,7 @@
 //   - T::SoA::ConstView / opcpp::SoAConstView<T> (non-owning const array view)
 //   - T::SoA::Ref       / opcpp::SoARef<T>       (mutable proxy element reference)
 //   - T::SoA::ConstRef  / opcpp::SoAConstRef<T>  (const proxy element reference)
+//   - each / each_disjoint on the owner and both views (C++11 and later)
 //   - T::SoA::Iter / T::SoA::ConstIter           (random-access iterators)
 //   - opcpp::SoATraits<T>, opcpp::is_soa<T>, opcpp::is_soa_v<T>
 //
@@ -43,6 +44,62 @@ code heading
 			struct index_tag {};
 
 		#ifdef OPCPP_CXX11
+			// Move the alias promise to individual function parameters. It never
+			// applies to a stored View, operator[], or an ordinary each() call.
+			#if defined(OPCPP_SOA_DISABLE_RESTRICT)
+				#define OPCPP_SOA_RESTRICT
+			#elif defined(_MSC_VER)
+				#define OPCPP_SOA_RESTRICT __restrict
+			#elif defined(__clang__) || defined(__GNUC__)
+				#define OPCPP_SOA_RESTRICT __restrict__
+			#else
+				#define OPCPP_SOA_RESTRICT
+			#endif
+
+			template<class Row, class Fn, class... T>
+			inline void disjoint_loop(size_t n, Fn& fn, T* OPCPP_SOA_RESTRICT ... columns)
+			{
+				for (size_t i = 0; i < n; ++i)
+					fn(Row(ctor_tag(), columns[i]...));
+			}
+
+			#undef OPCPP_SOA_RESTRICT
+
+			template<class Row, class Fn, class... T>
+			inline void ordinary_loop(size_t n, Fn& fn, T* ... columns)
+			{
+				for (size_t i = 0; i < n; ++i)
+					fn(Row(ctor_tag(), columns[i]...));
+			}
+
+			// An owner exposes growable vectors, whereas a view already holds
+			// pointers. Check the parallel columns once before pointer arithmetic.
+			template<class T>
+			inline T* iteration_data(T* p, size_t)
+			{
+				if (!p) throw ::std::invalid_argument("SoA null column");
+				return p;
+			}
+
+			template<class Vector>
+			inline auto iteration_data(Vector& v, size_t n) -> decltype(v.data())
+			{
+				if (v.size() != n) throw ::std::length_error("SoA column length mismatch");
+				return v.data();
+			}
+
+			template<bool Disjoint, class Row, class Fn, class... Columns>
+			inline void each_range(size_t size, size_t first, size_t count, Fn& fn, Columns&... columns)
+			{
+				if (first > size || count > size - first) OPCPP_UNLIKELY
+					throw ::std::out_of_range("SoA iteration range");
+				if (!count) return;
+				if (Disjoint)
+					disjoint_loop<Row>(count, fn, (iteration_data(columns, size) + first)...);
+				else
+					ordinary_loop<Row>(count, fn, (iteration_data(columns, size) + first)...);
+			}
+
 			template<size_t... Is>
 			struct index_seq {};
 
@@ -416,6 +473,37 @@ note opstruct::body::soa_inner_friend(scope, class_name)
 	friend struct ::opcpp::soa_detail::inner_soa_storage< scope::class_name >;
 }
 
+// Keep const owners and ConstView read-only. A const View still refers to
+// mutable elements, just like its operator[]. No callback copy is needed.
+opmacro soa_iteration_methods(row_type, qualifier)
+{
+	#ifdef OPCPP_CXX11
+		template<class SoaFn>
+		inline void each(SoaFn&& _fn) qualifier
+		{
+			_soa_each<false, row_type>(*this, 0, size(), _fn);
+		}
+
+		template<class SoaFn>
+		inline void each(size_t _first, size_t _count, SoaFn&& _fn) qualifier
+		{
+			_soa_each<false, row_type>(*this, _first, _count, _fn);
+		}
+
+		template<class SoaFn>
+		inline void each_disjoint(SoaFn&& _fn) qualifier
+		{
+			_soa_each<true, row_type>(*this, 0, size(), _fn);
+		}
+
+		template<class SoaFn>
+		inline void each_disjoint(size_t _first, size_t _count, SoaFn&& _fn) qualifier
+		{
+			_soa_each<true, row_type>(*this, _first, _count, _fn);
+		}
+	#endif
+}
+
 //==========================================
 // Shared macro emitting `SoA` (with nested ConstRef, Ref, ConstView, View):
 //   - `post`   for non-inner structs (`struct T::SoA`, immediately complete right after `};`)
@@ -433,6 +521,8 @@ opmacro emit_soa_types(loc, inner_expr, soa_name)
 			{
 				is SoA and inner_expr;
 			}
+
+			datamap soa_each_columns      { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
 
 			// ---- 1. SoA::ConstRef ----
 			datamap soa_cref_fields       { is SoA; is inner_expr; is not native; is not static; is not opstatic; }
@@ -502,6 +592,30 @@ opmacro emit_soa_types(loc, inner_expr, soa_name)
 		struct [[opcpp::generated, opcpp::soa_of(scope::class_name)]] soa_name
 		+{}
 			typedef scope::class_name value_type;
+	}
+
+	// One column expansion serves the container and both views.
+	note opstruct::loc::soa_each_columns::start()
+	{
+		#ifdef OPCPP_CXX11
+		private:
+			template<bool SoaDisjoint, class SoaRow, class SoaRows, class SoaFn>
+			static inline void _soa_each(SoaRows& _rows, size_t _first, size_t _count, SoaFn& _fn)
+			+{}
+				::opcpp::soa_detail::each_range<SoaDisjoint, SoaRow>+() _rows.size(), _first, _count, _fn
+	}
+
+	note opstruct::loc::soa_each_columns::mapping(member_name)
+	{
+					, _rows.member_name
+	}
+
+	note opstruct::loc::soa_each_columns::end()
+	{
+				-();
+			-{}
+		public:
+		#endif
 	}
 
 	// ============================================================
@@ -817,7 +931,7 @@ opmacro emit_soa_types(loc, inner_expr, soa_name)
 
 	note opstruct::loc::soa_cview_ptr_params::end()
 	{
-					size_t _in_count
+					size_t _soa_row_count
 				-()
 	}
 
@@ -833,7 +947,7 @@ opmacro emit_soa_types(loc, inner_expr, soa_name)
 
 	note opstruct::loc::soa_cview_ptr_inits::end()
 	{
-					count_(_in_count)
+					count_(_soa_row_count)
 				{}
 
 				[[nodiscard]] inline size_t size() const { return count_; }
@@ -923,6 +1037,7 @@ opmacro emit_soa_types(loc, inner_expr, soa_name)
 	note opstruct::loc::soa_cview_spans::end()
 	{
 			#endif
+			expand soa_iteration_methods(ConstRef, const)
 			-{};
 	}
 
@@ -986,7 +1101,7 @@ opmacro emit_soa_types(loc, inner_expr, soa_name)
 
 	note opstruct::loc::soa_view_ptr_params::end()
 	{
-					size_t _in_count
+					size_t _soa_row_count
 				-()
 	}
 
@@ -1002,7 +1117,7 @@ opmacro emit_soa_types(loc, inner_expr, soa_name)
 
 	note opstruct::loc::soa_view_ptr_inits::end()
 	{
-					count_(_in_count)
+					count_(_soa_row_count)
 				{}
 
 				[[nodiscard]] inline size_t size() const { return count_; }
@@ -1125,6 +1240,7 @@ opmacro emit_soa_types(loc, inner_expr, soa_name)
 	note opstruct::loc::soa_view_spans::end()
 	{
 			#endif
+			expand soa_iteration_methods(Ref, const)
 			-{};
 	}
 
@@ -1596,6 +1712,8 @@ opmacro emit_soa_types(loc, inner_expr, soa_name)
 	note opstruct::loc::soa_vec_spans::end()
 	{
 		#endif
+		expand soa_iteration_methods(Ref, &)
+		expand soa_iteration_methods(ConstRef, const &)
 		-{};
 	}
 }
