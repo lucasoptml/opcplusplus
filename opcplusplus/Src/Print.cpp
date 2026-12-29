@@ -156,7 +156,7 @@ opString FileNode::WriteFileHeader(stringstream& o, opString filename)
 	//write normal information
 	o << "/*" << endl;
 	o << "\tFile:          " << filename << endl;
-	o << "\topCPP Version: " << opString( opVersion::GetVersion() ) << endl;
+	o << "\topCPP Version: " << opVersion::GetVersionString() << endl;
 	o << "\tBuild Date:    " << __DATE__ << " at " << __TIME__ << endl;
 	o << opVersion::GetLogo();
 
