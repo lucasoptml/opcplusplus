@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <concepts>
 #include <memory>
+#include <span>
 #include <stdexcept>
 #include <string_view>
 #include <tuple>
@@ -222,10 +223,10 @@ struct table {
     std::size_t capacity, size = 0;
     std::vector<std::unique_ptr<chunk>> chunks;
 
-    explicit table(layout schema) : fields(std::move(schema)) {
+    table(layout schema, std::size_t chunk_bytes) : fields(std::move(schema)) {
         std::size_t stride = sizeof(std::size_t);
         for (auto& c : fields) stride += c.bytes;
-        capacity = (std::max)(std::size_t(1), 16384 / stride);
+        capacity = (std::max)(std::size_t(1), chunk_bytes / stride);
     }
     std::size_t find(key type, std::string_view role = {}) const {
         for (std::size_t i = 0; i < fields.size(); ++i)
@@ -286,30 +287,35 @@ decltype(auto) row_arg(typename B::target* p, std::size_t i) {
     else return (p[i]);
 }
 
-template<class S, class MakeEntity, class... B, class... Args>
-void run_chunk(std::tuple<B...>, MakeEntity make_entity, std::size_t count,
-               std::tuple<typename B::target*...> bases, Args&... args) {
-    std::apply([&](auto*... ptr) {
-        for (std::size_t row = 0; row < count; ++row) {
-            S instance{{}, row_arg<B>(ptr, row)...};
-            if constexpr (requires { instance.update(args...); }) instance.update(args...);
-            else instance.update(make_entity(row), args...);
-        }
-    }, bases);
+// Resolve every column once per chunk. The closure owns its base pointers,
+// never a reference to the temporary binding tuple.
+template<class S, class... B, std::size_t... I>
+auto bind_chunk(const match* m, chunk& c, std::tuple<B...>, std::index_sequence<I...>) {
+    return [enabled = m != nullptr, ...ptr = (m ? start<B>(c, m->columns[I]) : nullptr)]
+           (std::size_t row, auto make_entity, auto&... args) {
+        if (!enabled) return;
+        S instance{{}, row_arg<B>(ptr, row)...};
+        if constexpr (requires { instance.update(args...); }) instance.update(args...);
+        else instance.update(make_entity(row), args...);
+    };
+}
+
+template<class S>
+auto bind_chunk(const match* m, chunk& c) {
+    constexpr auto bindings = S::opcpp_ecs_bindings();
+    return bind_chunk<S>(m, c, bindings,
+        std::make_index_sequence<std::tuple_size_v<decltype(bindings)>>{});
 }
 
 template<class S, class MakeEntity, class... Args>
 std::size_t execute(const match& m, MakeEntity make_entity, Args&... args) {
     auto& t = *m.owner;
-    constexpr auto bindings = S::opcpp_ecs_bindings();
-    using tuple = decltype(bindings);
     for (std::size_t first = 0; first < t.size; first += t.capacity) {
         auto& c = t.block(first);
-        [&]<std::size_t... I>(std::index_sequence<I...>) {
-            run_chunk<S>(bindings, [&](std::size_t i) { return make_entity(c.ids[i]); },
-                         (std::min)(t.capacity, t.size - first),
-                         std::tuple{start<std::tuple_element_t<I, tuple>>(c, m.columns[I])...}, args...);
-        }(std::make_index_sequence<std::tuple_size_v<tuple>>{});
+        auto update = bind_chunk<S>(&m, c);
+        auto count = (std::min)(t.capacity, t.size - first);
+        for (std::size_t row = 0; row < count; ++row)
+            update(row, [&](auto i) { return make_entity(c.ids[i]); }, args...);
     }
     return t.size;
 }
@@ -330,6 +336,7 @@ public:
     bool operator==(const Entity&) const = default;
     bool alive() const;
     template<class T> bool has() const;
+    template<class T> T* try_get() const;
     template<class T> T& get() const;
     template<class T, class... Args> T& add(Args&&... args) const;
     template<class T> void remove() const;
@@ -349,6 +356,7 @@ class World {
         std::size_t scanned = 0;
         std::vector<detail::match> matches;
     };
+    std::size_t chunk_bytes_ = 16 * 1024;
     std::vector<slot> slots_;
     std::size_t free_ = detail::missing;
     std::vector<std::unique_ptr<detail::table>> tables_;
@@ -373,7 +381,7 @@ class World {
         for (auto& t : tables_)
             if (std::is_permutation(fields.begin(), fields.end(), t->fields.begin(), t->fields.end()))
                 return *t;
-        tables_.push_back(std::make_unique<detail::table>(std::move(fields)));
+        tables_.push_back(std::make_unique<detail::table>(std::move(fields), chunk_bytes_));
         return *tables_.back();
     }
     template<class... T>
@@ -440,6 +448,9 @@ class World {
     }
 public:
     World() = default;
+    explicit World(std::size_t chunk_bytes) : chunk_bytes_(chunk_bytes) {
+        if (!chunk_bytes) throw std::invalid_argument("ECS chunk budget must be positive");
+    }
     World(const World&) = delete;
     World& operator=(const World&) = delete;
 
@@ -456,6 +467,48 @@ public:
         for (auto& m : prepare<S>().matches) count += execute<S>(m, args...);
         return count;
     }
+
+    // Opt in only for row-local work. This removes the barrier between
+    // systems, preserving declaration order within a row. Count callbacks.
+    template<class... Systems, class... Args>
+    std::size_t run_fused(Args&&... args) {
+        static_assert(sizeof...(Systems) >= 2);
+        iteration lock(*this);
+        // Growing queries_ may move it. Finish all insertions before taking spans.
+        (prepare<Systems>(), ...);
+        std::array<std::span<const detail::match>, sizeof...(Systems)> plans{
+            prepare<Systems>().matches...};
+        std::size_t total = 0;
+        for (auto& table : tables_) {
+            std::array<const detail::match*, sizeof...(Systems)> matches{};
+            std::size_t active = 0;
+            for (std::size_t j = 0; j < plans.size(); ++j) {
+                auto& plan = plans[j];
+                if (!plan.empty() && plan.front().owner == table.get()) {
+                    matches[j] = &plan.front();
+                    plan = plan.subspan(1);
+                    ++active;
+                }
+            }
+            if (!active) continue;
+            total += active * table->size;
+            for (std::size_t first = 0; first < table->size; first += table->capacity) {
+                auto& c = table->block(first);
+                auto count = (std::min)(table->capacity, table->size - first);
+                auto entity = [&](auto i) {
+                    auto id = c.ids[i];
+                    return Entity(*this, id, slots_[id].generation);
+                };
+                [&]<std::size_t... I>(std::index_sequence<I...>) {
+                    std::apply([&](auto... update) {
+                        for (std::size_t row = 0; row < count; ++row)
+                            (update(row, entity, args...), ...);
+                    }, std::tuple{detail::bind_chunk<Systems>(matches[I], c)...});
+                }(std::index_sequence_for<Systems...>{});
+            }
+        }
+        return total;
+    }
 };
 
 inline bool Entity::alive() const {
@@ -467,6 +520,14 @@ bool Entity::has() const {
     if (!alive()) return false;
     auto& cols = world_->slots_[id_].owner->fields;
     return std::any_of(cols.begin(), cols.end(), [](auto& c){ return c.type == &detail::token<T>; });
+}
+
+template<class T>
+T* Entity::try_get() const {
+    if (!alive()) return nullptr;
+    auto& loc = world_->slots_[id_];
+    auto col = loc.owner->find(&detail::token<T>);
+    return col == detail::missing ? nullptr : static_cast<T*>(loc.owner->at(col, loc.row));
 }
 
 template<class T>

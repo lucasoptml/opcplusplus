@@ -192,7 +192,54 @@ void lifetimes() {
     assert(Token::live == 0);
 }
 
+void fused_updates() {
+    try { ecs::World invalid(0); assert(false); } catch (const std::invalid_argument&) {}
+    ecs::World world(41);
+    auto regular = world.archetype<Bubble>();
+    assert(regular.chunk_capacity() == 1);
+    auto a = regular.create();
+    a.get<Velocity>().x = 7;
+    assert((world.run_fused<Thaw, Reset>() == 1));
+    assert(a.get<Velocity>().x == 0);
+    // Extend two cached queries with partial matches, including an empty table.
+    auto frozen = world.archetype<FrozenBubble>();
+    auto b = frozen.create();
+    b.get<Frozen>().hits = 2;
+    b.get<Velocity>().x = 3;
+    auto c = world.spawn(Stationary{});
+    a.destroy();
+    assert((world.run_fused<Thaw, Thaw, Reset>() == 4));
+    assert(b.get<Frozen>().hits == 0 && b.get<Velocity>().x == 0);
+    rejects([&]{ world.run_fused<Reset, InvalidMutation>(); });
+    assert(b.alive() && c.alive());
+    assert((world.run_fused<Reset, Thaw>() == 3));
+}
+
+void references() {
+    ecs::World world(1);
+    auto a = world.spawn(Bubble{});
+    auto b = world.spawn(Bubble{});
+    ecs::ref<Position> position(b);
+    position->x = 7;
+    a.destroy(); // swap erase moves b
+    assert(position->x == 7);
+    b.add<Frozen>();
+    assert(position.get() == &b.get<Position>() && position->x == 7);
+    b.remove<Position>();
+    assert(!position);
+    rejects([&]{ (void)position->x; });
+    b.add<Position>().x = 9;
+    assert(position->x == 9);
+    b.destroy();
+    auto replacement = world.spawn(Bubble{});
+    assert(replacement.alive() && !position && !position.get());
+    assert(!ecs::ref<Velocity>{});
+    assert(!world.spawn(Particle{}).try_get<float>());
+}
+
 int main() {
+    references();
+    fused_updates();
     lifetimes();
     populations();
     migrations();

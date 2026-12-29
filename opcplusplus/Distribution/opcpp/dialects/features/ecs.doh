@@ -4,6 +4,75 @@ code heading
     #include <opcpp/ecs.hpp>
 }
 
+// A non-owning filter for existing opclass populations. The registry owns
+// the inheritance ranges. Never treat an ID as authority to cast a pointer.
+namespace opcpp
+{
+    namespace ecs
+    {
+        class ClassId
+        {
+            int value = -1;
+        public:
+            ClassId() = default;
+            explicit ClassId(::opcpp::base::class_base* actor)
+            {
+                if (actor) value = ::opcpp::casting::detail::cast_accessor::get_id(actor);
+            }
+            template<class T> bool is() const
+            {
+                return value >= 0 && ::opcpp::registration::get_class_type<T>::get()->contains_id(value);
+            }
+            template<class T> T* try_cast(::opcpp::base::class_base* actor) const
+            {
+                if (!is<T>()) return nullptr;
+                return ::opcpp::casting::class_cast<T>(actor);
+            }
+        };
+        // Never persist this bridge. The external owner must unlink the
+        // actor (or destroy its entity) before releasing it.
+        struct ActorLink
+        {
+            ::opcpp::base::class_base* actor = nullptr;
+        };
+
+        // One generation-checked handle, including after swap erase and
+        // migration. Pointers returned by get() are short-lived borrows.
+        template<class T>
+        class ref
+        {
+            Entity handle;
+        public:
+            ref() = default;
+            explicit ref(Entity entity) : handle(entity) {}
+            Entity entity() const { return handle; }
+            T* get() const
+            {
+                if constexpr (::std::is_base_of_v<::opcpp::base::class_base, T>)
+                {
+                    auto link = handle.try_get<ActorLink>();
+                    return link ? ::opcpp::casting::class_cast<T>(link->actor) : nullptr;
+                }
+                else return handle.try_get<T>();
+            }
+            T& operator*() const { return *operator->(); }
+            explicit operator bool() const { return get() != nullptr; }
+            T* operator->() const
+            {
+                if (auto target = get()) return target;
+                throw ::std::logic_error("Unresolved ECS reference");
+            }
+        };
+
+        // ADL keeps existing unqualified class_cast<T>(actor) call sites.
+        template<class T, class U>
+        [[nodiscard]] T* class_cast(ref<U> source)
+        {
+            return ::opcpp::casting::class_cast<T>(source.get());
+        }
+    }
+}
+
 category opstruct
 {
     description("Bind a temporary update() object to matching ECS component columns.")
