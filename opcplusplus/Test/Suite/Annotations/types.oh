@@ -1,0 +1,25 @@
+namespace attr_fixture
+{
+    SoA opstruct Particle
+    {
+    public:
+        float x;
+        float y;
+        float vx;
+        float vy;
+        float ax;
+        float ay;
+        native int scratch;
+        static int shared;
+    };
+
+    // Free functions in a .oh and ordinary C++ share the same markers.
+    OPCPP_STAGE inline void accelerate(Particle& p, float dt) {
+        p.vx += p.ax * dt;
+        p.vy += p.ay * dt;
+    }
+
+    opstruct Plain { float x; };
+    opclass Body { public: float mass; };
+    openum Color { Red, Green, Blue };
+}

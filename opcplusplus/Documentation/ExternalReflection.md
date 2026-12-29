@@ -48,6 +48,8 @@ struct [[opcpp::reflect]] Vertex {
 
 In a local Clang 16 probe, raw `opcpp::reflect` and `opcpp::rename` were warned about and ignored. The record and fields survived but those attributes were absent from the semantic AST. The equivalent `clang::annotate` markers survived as `AnnotateAttr`. For the first release prefer a manifest, or a project macro expanding to `[[clang::annotate("opcpp.reflect")]]` during extraction and to an empty token sequence during normal compilation. For the literal namespace syntax, a [Clang attribute plugin](https://clang.llvm.org/docs/ClangPlugins.html) can register the spellings in the extractor. Another route is to capture active attribute tokens before they are discarded and attach them by source location. That route needs tests for macro expansion, templates and inactive branches.
 
+For code generated from `.oh` files, Standard, Compact and Direct now provide [optional compiler annotations](CompilerAnnotations.md). The same dialect hook can emit a private tag for a downstream compiler. The proposal above covers extraction from existing C++ headers.
+
 The local opcplusplusFTL checkout already has useful extension points.
 
 - `src/plugin/derive.cpp` recognizes registered attribute namespaces and associates markers with declarations. `src/plugin/view.cpp` builds the plugin-facing model.

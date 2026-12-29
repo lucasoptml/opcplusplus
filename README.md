@@ -25,6 +25,9 @@ supports reflection of stl data structures.
 `each_disjoint` on generated containers and views. The guide covers checked
 ranges, aliasing, parallel jobs and paired benchmark results.
 
+[Optional compiler annotations](opcplusplus/Documentation/CompilerAnnotations.md) let Clang or a custom backend
+identify reflected types, SoA columns and explicitly marked stages and pipelines.
+
 ## JSON and XML archives
 
 [Save and load reflected data](opcplusplus/Documentation/Archives.md) with

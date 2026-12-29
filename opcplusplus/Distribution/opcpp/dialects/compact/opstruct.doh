@@ -16,7 +16,7 @@ structprefix(op) category opstruct
 
 note opstruct::identifier()
 {
-	struct
+	struct OPCPP_ANNOTATE("opcpp.record.v1")
 }
 
 extension struct_base_body;

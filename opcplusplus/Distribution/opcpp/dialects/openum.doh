@@ -61,7 +61,7 @@ note openum::heading::prototype(enum_type,namespace_start,namespace_end)
 
 note openum::identifier()
 {
-	struct
+	struct OPCPP_ANNOTATE("opcpp.enum.v1")
 }
 
 namespace opcpp

@@ -589,7 +589,7 @@ opmacro emit_soa_types(loc, inner_expr, soa_name)
 
 	note opstruct::loc::soa_open(scope, class_name)
 	{
-		struct [[opcpp::generated, opcpp::soa_of(scope::class_name)]] soa_name
+		struct OPCPP_ANNOTATE("opcpp.soa_owner.v1") [[opcpp::generated, opcpp::soa_of(scope::class_name)]] soa_name
 		+{}
 			typedef scope::class_name value_type;
 	}
@@ -624,14 +624,14 @@ opmacro emit_soa_types(loc, inner_expr, soa_name)
 
 	note opstruct::loc::soa_cref_fields::start(scope, class_name)
 	{
-			struct [[opcpp::generated]] ConstRef : public ::opcpp::soa_detail::soa_ref_base
+			struct OPCPP_ANNOTATE("opcpp.soa_const_ref.v1") [[opcpp::generated]] ConstRef : public ::opcpp::soa_detail::soa_ref_base
 			+{}
 				typedef scope::class_name value_type;
 	}
 
 	note opstruct::loc::soa_cref_fields::mapping(data_full_type, member_name)
 	{
-				::opcpp::soa_detail::column_storage< data_full_type >::const_ref_type member_name;
+				OPCPP_ANNOTATE("opcpp.column_ref.v1") ::opcpp::soa_detail::column_storage< data_full_type >::const_ref_type member_name;
 	}
 
 	note opstruct::loc::soa_cref_ctor_params::start()
@@ -698,14 +698,14 @@ opmacro emit_soa_types(loc, inner_expr, soa_name)
 
 	note opstruct::loc::soa_ref_fields::start(scope, class_name)
 	{
-			struct [[opcpp::generated]] Ref : public ::opcpp::soa_detail::soa_ref_base
+			struct OPCPP_ANNOTATE("opcpp.soa_ref.v1") [[opcpp::generated]] Ref : public ::opcpp::soa_detail::soa_ref_base
 			+{}
 				typedef scope::class_name value_type;
 	}
 
 	note opstruct::loc::soa_ref_fields::mapping(data_full_type, member_name)
 	{
-				::opcpp::soa_detail::column_storage< data_full_type >::ref_type member_name;
+				OPCPP_ANNOTATE("opcpp.column_ref.v1") ::opcpp::soa_detail::column_storage< data_full_type >::ref_type member_name;
 	}
 
 	note opstruct::loc::soa_ref_ctor_params::start()
@@ -877,7 +877,7 @@ opmacro emit_soa_types(loc, inner_expr, soa_name)
 
 	note opstruct::loc::soa_cview_fields::start(scope, class_name)
 	{
-			struct [[opcpp::generated]] ConstView
+			struct OPCPP_ANNOTATE("opcpp.soa_const.v1") [[opcpp::generated]] ConstView
 			+{}
 				typedef scope::class_name                                                     value_type;
 				typedef ConstRef                                                              reference;
@@ -892,7 +892,7 @@ opmacro emit_soa_types(loc, inner_expr, soa_name)
 
 	note opstruct::loc::soa_cview_fields::mapping(data_full_type, member_name)
 	{
-				::opcpp::soa_detail::column_storage< data_full_type >::const_ptr_type member_name;
+				OPCPP_ANNOTATE("opcpp.column.v1") ::opcpp::soa_detail::column_storage< data_full_type >::const_ptr_type member_name;
 	}
 
 	note opstruct::loc::soa_cview_fields::end(map_count)
@@ -1047,7 +1047,7 @@ opmacro emit_soa_types(loc, inner_expr, soa_name)
 
 	note opstruct::loc::soa_view_fields::start(scope, class_name)
 	{
-			struct [[opcpp::generated]] View
+			struct OPCPP_ANNOTATE("opcpp.soa.v1") [[opcpp::generated]] View
 			+{}
 				typedef scope::class_name                                                     value_type;
 				typedef Ref                                                                   reference;
@@ -1062,7 +1062,7 @@ opmacro emit_soa_types(loc, inner_expr, soa_name)
 
 	note opstruct::loc::soa_view_fields::mapping(data_full_type, member_name)
 	{
-				::opcpp::soa_detail::column_storage< data_full_type >::ptr_type member_name;
+				OPCPP_ANNOTATE("opcpp.column.v1") ::opcpp::soa_detail::column_storage< data_full_type >::ptr_type member_name;
 	}
 
 	note opstruct::loc::soa_view_fields::end(map_count)
@@ -1264,7 +1264,7 @@ opmacro emit_soa_types(loc, inner_expr, soa_name)
 
 	note opstruct::loc::soa_vec_fields::mapping(data_full_type, member_name)
 	{
-			::opcpp::soa_detail::column_storage< data_full_type >::vector_type member_name;
+			OPCPP_ANNOTATE("opcpp.column_storage.v1") ::opcpp::soa_detail::column_storage< data_full_type >::vector_type member_name;
 	}
 
 	note opstruct::loc::soa_vec_fields::end(map_count)
