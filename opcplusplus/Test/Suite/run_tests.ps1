@@ -512,6 +512,11 @@ namespace suite::cxx26
                     -IncludeDirs @(".", "Generated/Compact") -Standard "c++23" `
                     -ExpectedOutput "opC++ compact dialect test passed"
 
+                Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "Compact/main.cpp" `
+                    -OutExe (Join-Path $WorkRoot ("compact_test_small" + $ExeExt)) `
+                    -IncludeDirs @(".", "Generated/Compact") -Standard "c++20" `
+                    -Defines @("OPCPP_SMALL_METADATA") -ExpectedOutput "opC++ compact dialect test passed"
+
                 $cmpIntExe = Join-Path $WorkRoot ("compact_test_int" + $ExeExt)
                 Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "Compact/main.cpp" -OutExe $cmpIntExe `
                     -IncludeDirs @(".", "Generated/Compact") -Standard "c++20" `
@@ -572,6 +577,11 @@ namespace suite::cxx26
                 Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "Compact/main_direct.cpp" -OutExe $dirExe23 `
                     -IncludeDirs @(".", "Generated/Direct") -Standard "c++23" `
                     -ExpectedOutput "opC++ direct dialect test passed"
+
+                Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "Compact/main_direct.cpp" `
+                    -OutExe (Join-Path $WorkRoot ("direct_test_small" + $ExeExt)) `
+                    -IncludeDirs @(".", "Generated/Direct") -Standard "c++20" `
+                    -Defines @("OPCPP_SMALL_METADATA") -ExpectedOutput "opC++ direct dialect test passed"
 
                 $dirIntExe = Join-Path $WorkRoot ("direct_test_int" + $ExeExt)
                 Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "Compact/main_direct.cpp" -OutExe $dirIntExe `
@@ -1103,9 +1113,10 @@ int main()
             Assert-True (!$ooh.Contains("struct opcpp_ecs_proxy")) "ECS 1 should not generate proxies"
             if ($CppCompiler) {
                 $headers = Join-Path $RepoRoot "opcplusplus/Distribution/opcpp/headers"
-                foreach ($mode in @("normal", "trace")) {
+                foreach ($mode in @("normal", "trace", "8", "16")) {
                     $defines = @()
                     if ($mode -eq "trace") { $defines += "OPCPP_ECS_TRACE" }
+                    if ($mode -in @("8", "16")) { $defines = @("OPCPP_SMALL_METADATA", "OPCPP_ECS_CLASS_ID_BITS=$mode") }
                     Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "test.cpp" `
                         -OutExe (Join-Path $ecsDir ("ecs-" + $mode + $ExeExt)) `
                         -IncludeDirs @("Gen", $headers) -Standard "c++20" `

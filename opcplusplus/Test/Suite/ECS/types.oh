@@ -2,6 +2,9 @@
 // its reflected instance fields as a column, including inherited fields.
 namespace demo
 {
+    opclass Actor {};
+    opclass Player : public Actor {};
+
     opstruct Position { float x; float y; };
     opstruct Velocity { float x; float y; };
     opstruct Frozen { int hits; };

@@ -37,7 +37,11 @@ using opcpp::casting::class_cast;
 using Clock = std::chrono::steady_clock;
 
 namespace {
+#ifdef OPCPP_ECS_CLASS_ID_BITS
+static_assert(sizeof(ecs::ClassId) * 8 == OPCPP_ECS_CLASS_ID_BITS);
+#else
 static_assert(sizeof(ecs::ClassId) == sizeof(int));
+#endif
 static_assert(sizeof(ecs::ref<LegacyActor>) == sizeof(ecs::Entity));
 
 void check(bool ok) {

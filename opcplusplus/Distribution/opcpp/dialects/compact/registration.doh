@@ -170,13 +170,14 @@ namespace opcpp
 			#endif
 				local_field_count(0),
 				parent_field_count(0),
-				total_fields(0),
-				type_size(0),
-				base_offset(0),
-				name_hash(0),
-				serializable_flag(false),
-				pod_flag(false)
-			{}
+				total_fields(0)
+			{
+				type_size = 0;
+				base_offset = 0;
+				name_hash = 0;
+				serializable_flag = false;
+				pod_flag = false;
+			}
 
 			type_base(
 				const char* in_name,
@@ -195,15 +196,16 @@ namespace opcpp
 			#ifdef OPCPP_DIRECT_DIALECT
 				direct_desc(NULL),
 			#endif
-				local_field_count(in_local_count),
-				parent_field_count(in_parent_count),
-				total_fields(in_total_count),
-				type_size(in_size),
-				base_offset(in_base_offset),
-				name_hash(opcpp::fields::detail::fnv1a_hash(in_name)),
-				serializable_flag(in_serializable),
-				pod_flag(in_pod)
-			{}
+				local_field_count(static_cast<count_type>(in_local_count)),
+				parent_field_count(static_cast<count_type>(in_parent_count)),
+				total_fields(static_cast<count_type>(in_total_count))
+			{
+				type_size = static_cast<size_type>(in_size);
+				base_offset = in_base_offset;
+				name_hash = opcpp::fields::detail::fnv1a_hash(in_name);
+				serializable_flag = in_serializable;
+				pod_flag = in_pod;
+			}
 
 			void visit_local_fields(void* object, visitor_base& visitor) const
 			{
@@ -236,6 +238,22 @@ namespace opcpp
 		#ifdef OPCPP_DIRECT_DIALECT
 			const opcpp::direct::type_desc* direct_desc;
 		#endif
+		#ifdef OPCPP_SMALL_METADATA
+			// The generated registration checks the limits before narrowing.
+			// Three counts and both flags share eight bytes.
+			typedef std::uint16_t count_type;
+			typedef std::uint32_t size_type;
+			count_type   local_field_count;
+			count_type   parent_field_count;
+			count_type   total_fields;
+			bool         serializable_flag;
+			bool         pod_flag;
+			unsigned int name_hash;
+			size_type    type_size;
+			ptrdiff_t    base_offset;
+		#else
+			typedef size_t count_type;
+			typedef size_t size_type;
 			size_t       local_field_count;
 			size_t       parent_field_count;
 			size_t       total_fields;
@@ -244,6 +262,7 @@ namespace opcpp
 			unsigned int name_hash;
 			bool         serializable_flag;
 			bool         pod_flag;
+		#endif
 		};
 
 		/// Base class for opC++ opclass types.

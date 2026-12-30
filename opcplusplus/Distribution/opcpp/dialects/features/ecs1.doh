@@ -17,20 +17,46 @@ namespace opcpp
     {
         class ClassId
         {
-            int value = -1;
+        #if !defined(OPCPP_ECS_CLASS_ID_BITS) || OPCPP_ECS_CLASS_ID_BITS == 32
+            using Storage = int;
+        #elif OPCPP_ECS_CLASS_ID_BITS == 16
+            using Storage = std::uint16_t;
+        #elif OPCPP_ECS_CLASS_ID_BITS == 8
+            using Storage = std::uint8_t;
+        #else
+            #error OPCPP_ECS_CLASS_ID_BITS must be 8, 16 or 32
+        #endif
+
+            static constexpr Storage invalid = static_cast<Storage>(-1);
+            Storage value = invalid;
+
         public:
             ClassId() = default;
             explicit ClassId(::opcpp::base::class_base* actor)
             {
-                if (actor) value = ::opcpp::casting::detail::cast_accessor::get_id(actor);
+                if (!actor) return;
+                int id = ::opcpp::casting::detail::cast_accessor::get_id(actor);
+                if (id < 0) return;
+                if constexpr (sizeof(Storage) < sizeof(int))
+                {
+                    if (id >= invalid) throw std::overflow_error("ClassId exceeds OPCPP_ECS_CLASS_ID_BITS");
+                }
+                value = static_cast<Storage>(id);
             }
             template<class T> bool is() const
             {
-                return value >= 0 && ::opcpp::registration::get_class_type<T>::get()->contains_id(value);
+                const auto* type = ::opcpp::registration::get_class_type<T>::get();
+                if (!type) return false;
+
+                // Test both conditions without branching on each empty row.
+                const unsigned match = type->contains_id(value);
+                return match & static_cast<unsigned>(value != invalid);
             }
             template<class T> T* try_cast(::opcpp::base::class_base* actor) const
             {
-                if (!is<T>()) return nullptr;
+                // For a selective callback, exit before touching the live actor.
+                const auto* type = ::opcpp::registration::get_class_type<T>::get();
+                if (!type || value == invalid || !type->contains_id(value)) return nullptr;
                 return ::opcpp::casting::class_cast<T>(actor);
             }
         };

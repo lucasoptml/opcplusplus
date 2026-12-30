@@ -341,6 +341,9 @@ int main()
 	// Verify contiguous indexed field access & class_tracker O(1)-by-ID lookup
 	class_type& heroType = h.get_type();
 	assert(heroType.get_field_count() == 24);
+	assert(heroType.get_local_field_count() == 20);
+	assert(heroType.get_parent_field_count() == 4);
+	assert(heroType.get_size() == sizeof(Hero));
 	assert(heroType.get_field(100) == nullptr);
 	assert(class_tracker::get_type(heroType.get_id()) == &heroType);
 	assert(heroType.is_child_of(*get_class_type<ActorBase>::get()));
@@ -385,6 +388,9 @@ int main()
 	boxed_struct boxed(&p3);
 	struct_type& p3Type = p3.get_type();
 	assert(p3Type.get_field_count() == 3);
+	assert(p3Type.get_local_field_count() == 1);
+	assert(p3Type.get_parent_field_count() == 2);
+	assert(p3Type.get_size() == sizeof(Point3D));
 	CountingVisitor scv;
 	assert(p3Type.get_field((size_t)0)->visit(boxed, scv));
 	assert(p3Type.get_field((size_t)2)->visit(boxed, scv));

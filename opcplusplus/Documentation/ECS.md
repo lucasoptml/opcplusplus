@@ -506,6 +506,35 @@ if (LegacyBubble* bubble = class_cast<LegacyBubble>(other))
   The bridge supplies neither ownership nor a replacement for game-specific
   reference tracking. Keep one authoritative copy of each mutable field.
 
+### Class ID columns
+
+Set `OPCPP_ECS_CLASS_ID_BITS` when many entities cache a class ID.
+A million populated entries use 4 MB by default, 2 MB at 16 bits or
+1 MB at 8 bits, excluding unused chunk capacity and other columns.
+An ordinary struct containing a pointer and an ID can still occupy
+16 bytes on x64 because its array stride must preserve pointer alignment.
+
+| C++ definition | Bytes per ID on x64 | IDs accepted |
+| --- | ---: | --- |
+| Unset or `32` | 4 | Nonnegative registry IDs |
+| `16` | 2 | 0 through 65,534 |
+| `8` | 1 | 0 through 254 |
+
+```cmake
+target_compile_definitions(game PUBLIC OPCPP_ECS_CLASS_ID_BITS=16)
+```
+
+The limit applies to the actual registry ID, even if a query uses only two
+classes. The all-ones value represents an empty entry. Building a narrow
+`ClassId` from an actor whose ID exceeds the limit throws
+`std::overflow_error`. Empty entries match no class. The choice affects
+the cached column only. The registry, live casts and entity generations
+keep their usual widths.
+
+Regenerate after upgrading the dialects, use one width across all targets
+that exchange these types and rebuild them together. This setting works
+independently of [small registration tables](DialectFeatures.md#shrink-the-registration-tables).
+
 ## Combine row-local systems
 
 ```cpp

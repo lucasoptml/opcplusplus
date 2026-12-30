@@ -351,7 +351,43 @@ void disjoint_updates() {
     });
 }
 
+static void class_ids() {
+    Actor actor;
+    Player player;
+    const ecs::ClassId id(&player);
+    assert(id.is<Actor>() && id.is<Player>());
+    assert(id.try_cast<Player>(&player) == &player);
+    assert(!id.try_cast<Player>(&actor));
+    assert(!ecs::ClassId().is<Actor>() && !ecs::ClassId(nullptr).is<Actor>());
+
+#ifdef OPCPP_ECS_CLASS_ID_BITS
+    static_assert(sizeof(ecs::ClassId) * 8 == OPCPP_ECS_CLASS_ID_BITS);
+#else
+    static_assert(sizeof(ecs::ClassId) == sizeof(int));
+#endif
+    if constexpr (sizeof(ecs::ClassId) < sizeof(int)) {
+        // Simulate a large registry without generating thousands of classes.
+        struct Probe : Actor {
+            int id;
+            int get_id() override { return id; }
+        } probe;
+        const int reserved = sizeof(ecs::ClassId) == 1 ? 255 : 65535;
+        probe.id = -1;
+        assert(!ecs::ClassId(&probe).is<Actor>());
+        probe.id = reserved - 1;
+        (void)ecs::ClassId(&probe);
+        for (int i : {reserved, reserved + 1}) {
+            probe.id = i;
+            try {
+                (void)ecs::ClassId(&probe);
+                assert(false && "ClassId overflow accepted");
+            } catch (const std::overflow_error&) {}
+        }
+    }
+}
+
 int main() {
+    class_ids();
     disjoint_updates();
     references();
     fused_updates();

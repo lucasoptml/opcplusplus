@@ -345,6 +345,12 @@ note opstruct::sourceheading::registration(parent_name,alt_scope,scope,class_nam
 						total_field_count  = static_cast<unsigned int>(parent_field_count) + field_count
 					};
 
+				#ifdef OPCPP_SMALL_METADATA
+					static_assert(parent_field_count <= 65535u && field_count <= 65535u - parent_field_count,
+						"OPCPP_SMALL_METADATA supports up to 65535 fields including inherited fields");
+					static_assert(sizeof(Type) <= 0xffffffffu, "OPCPP_SMALL_METADATA requires a type smaller than 4 GiB");
+				#endif
+
 					static void static_visit(scope::class_name* object, visitor_base& visitor)
 					{
 						instance.visit_instance(object, visitor);

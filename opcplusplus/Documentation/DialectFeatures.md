@@ -144,6 +144,29 @@ in Direct and 128 MiB minus one byte in Compact. A generated compile-time
 check rejects offsets that would wrap. These limits apply to the member
 inside its owner. A vector's separately allocated elements do not count.
 
+## Shrink the registration tables
+
+Define `OPCPP_SMALL_METADATA` in a Compact or Direct C++ build to store
+three 16-bit field counts beside the two flags and a 32-bit object size.
+The generated registration checks that the type has at most 65,535 fields
+including inherited fields and occupies less than 4 GiB. Base offsets keep
+their native width. The member offset limits above still apply.
+
+On MSVC x64 with Direct, the class registration shrank from 120 to 96 bytes
+and the struct registration from 128 to 104 bytes. This saves space once
+per registered type. The separate Direct descriptor, field tables, reflected
+instances and binary archive format stay the same. Registry IDs and the
+inheritance ranges used by `class_cast` keep their full width.
+
+```cmake
+target_compile_definitions(game PUBLIC OPCPP_SMALL_METADATA)
+```
+
+Regenerate once after upgrading the dialects. Apply the same definitions
+to every C++ target that shares these types, including DLLs, and rebuild
+all consumers. Leave the definition unset to keep the original layout.
+For a per-entity saving, see [ECS class IDs](ECS.md#class-id-columns).
+
 ## Check an access at runtime
 
 Load `features/checked_access.doh` after a reflection dialect. With C++20
