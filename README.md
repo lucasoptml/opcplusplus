@@ -129,12 +129,40 @@ ranges, aliasing, parallel jobs and paired benchmark results.
 [Optional compiler annotations](opcplusplus/Documentation/CompilerAnnotations.md) let Clang or a custom backend
 identify reflected types, SoA columns and explicitly marked stages and pipelines.
 
-## Archetype ECS prototype
+## Writing ECS gameplay
 
-[Create entities and run systems](opcplusplus/Documentation/ECS.md) with Direct
-and `features/ecs.doh` for the latest version. Pin `features/ecs1.doh` for
-archetypes and systems or `features/ecs2.doh` to include entity proxies.
-A `system` binds references and optional pointers to matching component columns.
+With Direct and `features/ecs.doh`, write a rule for one entity and run it
+across all matching archetypes. The fields **are the query**. A reference
+requires a component, `const` marks read access, and a pointer makes it
+optional. For example, a moving bubble can acquire ice without needing a
+second movement system.
+
+```cpp
+system opstruct Movement
+{
+    Position& position;
+    const Velocity& velocity;
+    const Frozen* ice;
+
+    inline void update(float dt)
+    {
+        if (ice && ice->hits > 0) return;
+        position.x += velocity.x * dt;
+        position.y += velocity.y * dt;
+    }
+};
+```
+
+Call `world.run<Movement>(dt)` once per tick. The generated bindings handle
+matching and column access. You control when systems run. For a one-off
+edit, use `bubbles.each(...)` on a single population. For a click or
+collision, use a proxy such as `selected->Move(dt)` on one live entity.
+
+[Compare the three styles](opcplusplus/Documentation/ECS.md#three-ways-to-move-a-bubble)
+with the same data. The prototype uses C++20. Pin `features/ecs1.doh` for
+archetypes and systems, or `features/ecs2.doh` for proxy methods as well.
+`features/ecs.doh` follows the latest version.
+[Compare the API and run the same workloads with EnTT and Flecs](opcplusplus/Test/Suite/ECS/Benchmark/PEERS.md).
 
 ## JSON and XML archives
 

@@ -283,6 +283,15 @@ The [original update results](opcplusplus/Test/Suite/ECS/Benchmark/RESULTS.md)
 and [alias study](opcplusplus/Test/Suite/ECS/Benchmark/ALIAS.md) used
 MSVC 19.41. All Windows results above use Visual Studio 2026.
 
+## Comparing ECS libraries
+
+The [optional cross-library runner](opcplusplus/Test/Suite/ECS/Benchmark/PEERS.md)
+compares the ordinary opC++ runner, an EnTT view, a fully owning EnTT group
+and a cached Flecs query. It uses identical component types and math, including
+a mixed population where only half the entities match. The game-update
+tables above compare opC++ with handwritten C++ only. No third-party or
+engine timings are included in them.
+
 ## Archives and packages
 
 These are **earlier Windows x64 measurements**, separate from the 2026

@@ -17,6 +17,136 @@ The only new modifier is `system`. The prototype uses C++20 and the header
 1.5.0 generator and has no external ECS dependency. The existing SoA containers
 are independent.
 
+## Three ways to move a bubble
+
+The shortest way to write a recurring rule is to describe **one entity**.
+In a `system opstruct`, the fields say what the rule needs and
+`update` says what it does. There is no separate query to keep in sync
+with the parameters, no registration call per system and no loop over
+tables or chunks in the gameplay code.
+
+For example, start with a position and a velocity. To make frozen bubbles
+stop moving, add one optional binding and one early return. Existing
+bubbles can keep their current layout.
+
+```cpp
+opstruct Position { float x; float y; };
+opstruct Velocity { float x; float y; };
+opstruct Frozen   { int hits; };
+
+opstruct Bubble
+{
+    Position position;
+    Velocity velocity;
+
+    inline void Move(float dt)
+    {
+        position.x += velocity.x * dt;
+        position.y += velocity.y * dt;
+    }
+};
+
+opstruct FrozenBubble : public Bubble { Frozen ice; };
+
+system opstruct Movement
+{
+    Position& position;
+    const Velocity& velocity;
+    const Frozen* ice;
+
+    inline void update(float dt)
+    {
+        if (ice && ice->hits > 0) return;
+        position.x += velocity.x * dt;
+        position.y += velocity.y * dt;
+    }
+};
+```
+
+Each reflected instance field of a recipe becomes one component column. A
+component can contain its own nested data. Only the recipe's inheritance chain
+is flattened. A normal record stays usable as an ordinary C++ value and as a
+Direct archive object.
+
+The method and system above show two places to put the same calculation.
+Choose one in real code or share a small C++ helper. The following
+examples are alternatives for a single tick. Set up the world once.
+
+```cpp
+namespace ecs = opcpp::ecs;
+ecs::World world;
+auto bubbles = world.archetype<Bubble>();
+auto e = bubbles.create();
+e.get<Velocity>().x = 8;
+float dt = 0.25f;
+```
+
+### A system for every matching entity
+
+```cpp
+world.run<Movement>(dt);
+```
+
+The entity moves two units. The same call picks up a newly spawned
+`FrozenBubble` and any future recipe containing both required components.
+A stationary entity with only a position is skipped. Add `Frozen` to the
+first entity and the next tick sees the change through the same handle.
+
+```cpp
+e.add<Frozen>().hits = 1;
+world.run<Movement>(dt);  // No movement while frozen.
+e.remove<Frozen>();
+```
+
+A mutable reference declares a required writable component. A const
+reference requests read access. A pointer makes a component optional and
+receives null when absent. Keep frame inputs such as `dt` on `update`.
+The caller still decides which systems run and in what order.
+
+### A loop for one exact population
+
+```cpp
+bubbles.each([dt](ecs::Entity, auto row) {
+    row.position.x += row.velocity.x * dt;
+    row.position.y += row.velocity.y * dt;
+});
+```
+
+This is convenient for a one-off edit, initialization or a tool command.
+It visits the exact `Bubble` component set. A bubble with an extra
+component lives in a different table, even if its recipe derives from
+`Bubble`. Use `bubbles.run<Movement>(dt)` to reuse the system on just
+this population.
+
+### A method for one entity
+
+```cpp
+ecs::proxy<Bubble> selected(e);
+if (selected) selected->Move(dt);
+```
+
+With ECS 2, a proxy lets an input handler, collision callback or editor
+use an inline method on the selected entity. The generated method refers
+to live columns. Keeping the proxy across an archetype change is fine
+while the world lives. Check it again before use. The method above moves
+the bubble unconditionally, so use the system when the freeze rule should
+apply. The [proxy example](../Test/Suite/ECS/Proxy/proxy.oh) also shows
+one entity calling a method on another.
+
+| When writing... | Start with | What you control |
+| --- | --- | --- |
+| A rule for every matching entity | `system opstruct` and `world.run` | Required and optional data, read/write intent and update order |
+| An operation on exactly one layout | `population.each` or `population.run` | Which table to walk |
+| An event on one entity | `entity.get<T>()` or an ECS 2 proxy | Which live entity to change |
+| Several independent stages on each row | [`world.run_fused`](#combine-row-local-systems) | Stage order and the boundary before neighbor reads |
+| A hot loop with a proven aliasing contract | [`world.run_disjoint`](#opt-in-to-disjoint-columns) | The promise that no conflicting aliases reach the loop |
+
+The world keeps the components in columns from spawn onward. No frame
+copies a list of gameplay objects into the ECS. Collect handles during a
+pass and make structural edits afterward. [Flow](#dereferences-and-indexing)
+can check optional access in supported updates. Neither proxies nor Flow
+make arbitrary cross-entity writes safe to parallelize.
+
 ## Run the example
 
 From [Test/Suite/ECS](../Test/Suite/ECS), point `opcplusplus` at the compiler
@@ -44,50 +174,11 @@ checks generation errors.
 For update timings, run the [ECS benchmark suite](../Test/Suite/ECS/Benchmark/README.md).
 Its [measurements](../Test/Suite/ECS/Benchmark/RESULTS.md) compare object arrays,
 flat component columns, handwritten loops over the actual ECS chunks and
-generated systems for particle and bubble populations.
-
-## Describe the data once
-
-Each reflected instance field of a recipe becomes one component column. A
-component can contain its own nested data. Only the recipe's inheritance chain
-is flattened. A normal record stays usable as an ordinary C++ value and as a
-Direct archive object.
-
-```cpp
-opstruct Position { float x; float y; };
-opstruct Velocity { float x; float y; };
-opstruct Frozen   { int hits; };
-
-opstruct Bubble
-{
-    Position position;
-    Velocity velocity;
-};
-
-opstruct FrozenBubble : public Bubble
-{
-    Frozen ice;
-};
-
-system opstruct Movement
-{
-    Position& position;
-    const Velocity& velocity;
-    const Frozen* ice;
-
-    inline void update(float dt)
-    {
-        if (ice && ice->hits > 0) return;
-        position.x += velocity.x * dt;
-        position.y += velocity.y * dt;
-    }
-};
-```
-
-`T&` requires a mutable component and `const T&` requires a read-only binding.
-`T*` and `const T*` are optional and receive null for a missing column.
-An optional pointer refers to the current row's component. Binding a reference
-to a pointer-valued column is a different operation.
+generated systems for particle and bubble populations. See the
+[1.5.0 preview tables](../../benchmarks.md#game-updates) for MSVC 2026,
+GCC and Clang. The [cross-library guide](../Test/Suite/ECS/Benchmark/PEERS.md)
+shows the movement rule in opC++, EnTT and Flecs and explains how to
+compare the same work.
 
 ## Instantiate a population
 

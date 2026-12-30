@@ -29,11 +29,27 @@ def pin(cpu):
         raise RuntimeError("CPU affinity is unavailable here. Omit --cpu.")
 
 
+def peer_dependencies(args, work, windows):
+    entt = args.entt.resolve() / "single_include"
+    flecs = args.flecs.resolve() / "distr"
+    if windows:
+        obj = work / "flecs.obj"
+        subprocess.run([args.cc or args.cxx, "/nologo", "/O2", "/DNDEBUG", "/DFLECS_STATIC",
+                        "/std:c11", "/c", flecs / "flecs.c", f"/Fo{obj}"], cwd=work, check=True)
+        return [f"/I{entt}", f"/I{flecs}", "/DFLECS_STATIC", "/DNOMINMAX"], [obj, "ws2_32.lib", "dbghelp.lib"]
+    obj = work / "flecs.o"
+    subprocess.run([args.cc or "cc", "-std=gnu11", "-O3", "-DNDEBUG", "-DFLECS_STATIC",
+                    "-c", flecs / "flecs.c", "-o", obj], cwd=work, check=True)
+    return [f"-I{entt}", f"-I{flecs}", "-DFLECS_STATIC"], [obj, "-pthread", "-ldl"]
+
+
 def build(args, work, control=False):
     sdk = args.sdk.resolve()
     graph = args.mode == "graph"
     if args.mode == "alias":
         source, inputs = HERE / "alias.cpp", HERE.parent / "types.oh"
+    elif args.mode == "peers":
+        source, inputs = HERE / "peers.cpp", HERE / "workloads.oh"
     elif graph:
         source, inputs = HERE / "graph.cpp", HERE / "graph.oh"
     else:
@@ -57,7 +73,11 @@ def build(args, work, control=False):
             flags.append("-pthread")
     if control:
         flags.append(("/D" if windows else "-D") + "OPCPP_ECS_DISABLE_RESTRICT")
-    subprocess.run([args.cxx, *flags, *args.cxxflag, source], cwd=work, check=True)
+    libraries = []
+    if args.mode == "peers":
+        includes, libraries = peer_dependencies(args, work, windows)
+        flags.extend(includes)
+    subprocess.run([args.cxx, *flags, *args.cxxflag, source, *libraries], cwd=work, check=True)
     return binary
 
 
@@ -71,6 +91,17 @@ def summarize(rows):
         low, _, high = statistics.quantiles(ratios, method="inclusive")
         print(f"{int(key[0]):11,d}  {key[1]:9} " + "".join(f"{t:9.4f}" for t in times)
               + f"    {statistics.median(ratios):6.3f}x   {low:.3f}-{high:.3f}")
+
+
+def summarize_peers(rows, trials):
+    print("case        opC++    EnTT view   EnTT group    Flecs   (median ms/frame)")
+    for case in ("move", "wide", "sparks", "mixed"):
+        group = [r for r in rows if r["case"] == case]
+        if sorted(int(r["trial"]) for r in group) != list(range(trials)):
+            raise RuntimeError(f"Incomplete or duplicate trials for {case}")
+        times = [statistics.median(float(r[k]) for r in group) / 1e6
+                 for k in ("opcpp_ns", "view_ns", "group_ns", "flecs_ns")]
+        print(f"{case:7}" + "".join(f"{time:11.4f}" for time in times))
 
 
 def experiments(rows, graph):
@@ -126,7 +157,10 @@ def main():
     parser.add_argument("--cxx", default="cl" if os.name == "nt" else "c++")
     parser.add_argument("--cxxflag", action="append", default=[])
     parser.add_argument("--sizes", nargs="+", type=int, default=[65536, 1048576])
-    parser.add_argument("--mode", choices=["updates", "tune", "graph", "alias"], default="updates")
+    parser.add_argument("--mode", choices=["updates", "tune", "graph", "alias", "peers"], default="updates")
+    parser.add_argument("--entt", type=Path, help="EnTT source tree for --mode peers")
+    parser.add_argument("--flecs", type=Path, help="Flecs source tree for --mode peers")
+    parser.add_argument("--cc", help="C compiler for flecs.c (default: cl on Windows, cc elsewhere)")
     parser.add_argument("--trials", type=int, help="multiple of four (graph uses multiples of twelve)")
     parser.add_argument("--frames", type=int, help="override the per-size timed frame count")
     parser.add_argument("--cpu", type=int, help="pin the benchmark runner and child to a logical CPU")
@@ -134,6 +168,11 @@ def main():
     args = parser.parse_args()
     graph = args.mode == "graph"
     alias = args.mode == "alias"
+    if args.mode == "peers":
+        if not args.entt or not (args.entt / "single_include/entt/entt.hpp").is_file():
+            parser.error("--mode peers requires --entt pointing to an EnTT checkout")
+        if not args.flecs or not all((args.flecs / "distr" / name).is_file() for name in ("flecs.h", "flecs.c")):
+            parser.error("--mode peers requires --flecs pointing to a Flecs checkout")
     if graph and args.cpu is not None:
         parser.error("Omit --cpu for the four-worker graph run")
     if args.trials is None:
@@ -166,11 +205,13 @@ def main():
             output = subprocess.check_output(command, cwd=work, text=True)
             batch = list(csv.DictReader(output.splitlines()))
             expected = {"updates": 8 * args.trials, "tune": 16 * args.trials,
-                        "graph": 14 * args.trials + 2}
+                        "graph": 14 * args.trials + 2, "peers": 4 * args.trials}
             if len(batch) != expected[args.mode]:
                 raise RuntimeError("Incomplete benchmark output")
             if args.mode == "updates":
                 summarize(batch)
+            elif args.mode == "peers":
+                summarize_peers(batch, args.trials)
             else:
                 experiments(batch, graph)
             rows.extend(batch)

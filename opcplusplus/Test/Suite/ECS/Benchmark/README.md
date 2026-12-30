@@ -3,6 +3,9 @@
 Compare a compact object loop, two handwritten column loops, and generated Direct ECS systems. The eight cases model per-frame CPU work. The bubble math is inspired by Beakiez's history timers, frozen bubbles, goo, wildcard colors and connections. These are deterministic synthetic scenes. They exclude Box2D, recursive game rules, rendering, spawning, migration, allocation and serialization.
 
 [Measured results](RESULTS.md) cover two population sizes on MSVC, Clang and GCC.
+The optional [EnTT and Flecs comparison](PEERS.md) uses `--mode peers`
+to time the same component updates in four ECS paths. Only that mode
+requires the two external source trees.
 
 The [graph and fusion experiments](EXPERIMENTS.md) cover two optional modes.
 `--mode graph` tests actor handles, inheritance, connected groups and parallel
