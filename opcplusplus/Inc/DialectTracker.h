@@ -932,6 +932,7 @@ public:
 	/**** static registration ****/
 	
 	static void Register(DialectCapabilityNode* node);
+	static bool HasCapability(const opString& name) { return GetInstance().Capabilities.Contains(name); }
 	static DialectCategory*		Register(CategoryNode* node);
 	static DialectEnumeration*	Register(EnumerationNode* node);
 	static bool					Register(const opString& name, opNode* node);

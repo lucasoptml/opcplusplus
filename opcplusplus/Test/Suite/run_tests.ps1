@@ -1135,6 +1135,54 @@ int main()
         finally { Pop-Location }
     }
 
+    Invoke-TestCase "Optional access checks, indexed Flow and checked proxy methods" {
+        $dir = Join-Path $WorkRoot "Safety"
+        Copy-Item -LiteralPath (Join-Path $SuiteDir "Safety") -Destination $dir -Recurse
+        Push-Location $dir
+        try {
+            $headers = Join-Path $RepoRoot "opcplusplus/Distribution/opcpp/headers"
+            $base = "opc++directdialect.doh"
+            $log = & $ExePath -d $DialectDir -doh $base -oh types.oh -gd Plain -globmode -force 2>&1
+            Assert-True ($LASTEXITCODE -eq 0) "Plain generation failed`n$log"
+            foreach ($file in "Plain/types.oh.ooh", "Plain/types.oh.ocpp") {
+                Assert-True (!(Get-Content $file -Raw).Contains("::opcpp::safety::")) "Checks leaked into $file"
+            }
+            foreach ($dialect in $base, "opc++compactdialect.doh", "opc++dialect.doh") {
+                $log = & $ExePath -d $DialectDir -doh "$dialect,features/safety.doh" -oh types.oh -gd Gen -globmode -force 2>&1
+                Assert-True ($LASTEXITCODE -eq 0) "Safety generation failed for $dialect`n$log"
+                if ($CppCompiler) {
+                    Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "test.cpp" -Standard "c++20" `
+                        -OutExe (Join-Path $dir ("safety-" + $dialect + $ExeExt)) `
+                        -IncludeDirs @("Gen", $headers) -ExpectedOutput "opC++ safety passed"
+                    if ($dialect -eq $base) {
+                        Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "test.cpp" -Standard "c++20" `
+                            -OutExe (Join-Path $dir ("disabled" + $ExeExt)) -Defines @("OPCPP_DISABLE_ACCESS_CHECKS") `
+                            -IncludeDirs @("Gen", $headers) -ExpectedOutput "opC++ safety passed"
+                    }
+                }
+            }
+
+            $layers = "$base,features/ecs.doh,features/ecs_flow.doh,features/checked_access.doh,features/safety.doh"
+            $log = & $ExePath -d $DialectDir -doh $layers -oh flow.oh -gd Flow -globmode -force 2>&1
+            Assert-True ($LASTEXITCODE -eq 0) "Safety and Flow generation failed`n$log"
+            if ($CppCompiler) {
+                Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "flow.cpp" -Standard "c++20" `
+                    -OutExe (Join-Path $dir ("indexed" + $ExeExt)) -IncludeDirs @("Flow", $headers) `
+                    -ExpectedOutput "opC++ safety flow passed"
+
+                # Selecting strict analysis for Unsafe must reject its unguarded optional pointer.
+                if ($CppCompiler.Kind -eq "msvc") {
+                    $args = @("/nologo", "/std:c++20", "/EHsc", "/Zs", "/DOPCPP_TEST_UNGUARDED", "/IFlow", "/I$headers")
+                } else {
+                    $args = @("-std=c++20", "-fsyntax-only", "-DOPCPP_TEST_UNGUARDED", "-IFlow", "-I$headers")
+                }
+                $log = & $CppCompiler.Cmd @args flow.cpp 2>&1
+                Assert-True ($LASTEXITCODE -ne 0 -and "$log".Contains("guard optional bindings before access")) "Missing unguarded access diagnostic`n$log"
+            }
+        }
+        finally { Pop-Location }
+    }
+
     Invoke-TestCase "Lazy function_body_flow, source warnings and consteval analysis" {
         $flowDir = Join-Path $WorkRoot "Flow"
         Copy-Item -LiteralPath (Join-Path $SuiteDir "ECS/Flow") -Destination $flowDir -Recurse

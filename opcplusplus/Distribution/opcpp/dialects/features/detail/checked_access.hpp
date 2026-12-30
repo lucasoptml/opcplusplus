@@ -20,9 +20,17 @@
                   expression(text), where(location) {}
         };
 
+        [[noreturn]] inline void RaiseAccessError(const char* expression, std::source_location where) {
+            AccessError error(expression, where);
+#ifdef OPCPP_ON_ACCESS_ERROR
+            OPCPP_ON_ACCESS_ERROR(error);
+#endif
+            throw error;
+        }
+
         // Preserve lvalues and return temporary handles by value.
         template<class T>
-        inline T Access(T&& value, const char* expression,
+        constexpr T Access(T&& value, const char* expression,
                         std::source_location where = std::source_location::current()) {
             bool valid;
             if constexpr (requires { value.alive(); })
@@ -30,13 +38,7 @@
             else
                 valid = static_cast<bool>(value);
 
-            if (!valid) {
-                AccessError error(expression, where);
-                #ifdef OPCPP_ON_ACCESS_ERROR
-                    OPCPP_ON_ACCESS_ERROR(error);
-                #endif
-                throw error;
-            }
+            if (!valid) RaiseAccessError(expression, where);
             return std::forward<T>(value);
         }
     }

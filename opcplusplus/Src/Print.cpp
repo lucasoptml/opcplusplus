@@ -3087,7 +3087,7 @@ void ConstructorDefinitionStatementNode::PrintScopedDefinition(opSectionStream& 
 	}
 
 	//print body
-	ConstructorDefinition->GetBody()->PrintOriginalTrimmed(stream);
+	opcpp::flow::PrintBody(this,ConstructorDefinition->GetBody(),stream,true);
 	stream << endl << endl;
 }
 
@@ -3413,7 +3413,7 @@ void FunctionDefinitionStatementNode::PrintFunction(opFileStream& stream)
 	{
 		PrintPrototype(stream.header.body);
 		stream.header.body << ' ';
-		FunctionDefinition->GetBody()->PrintOriginal(stream.header.body);
+		opcpp::flow::PrintBody(this,FunctionDefinition->GetBody(),stream.header.body,false);
 		stream.header.body << endl;
 		return;
 	}
@@ -3527,7 +3527,7 @@ void FunctionDefinitionStatementNode::PrintScopedDefinition(opSectionStream& str
 	stream << endl;
 
 	//print body
-	FunctionDefinition->GetBody()->PrintOriginalTrimmed(stream);
+	opcpp::flow::PrintBody(this,FunctionDefinition->GetBody(),stream,true);
 	stream << endl << endl;
 }
 

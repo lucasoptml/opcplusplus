@@ -104,6 +104,7 @@ requirement in the selected composition gives a nonzero exit status. Normal
 | `features/fast_json.doh` | `reflection` | `fast_json` | C++17 |
 | `features/fast_xml.doh` | `reflection` | `fast_xml` | C++17 |
 | `features/checked_access.doh` | `reflection` | `checked_access` | C++20 |
+| `features/safety.doh` | `reflection` | `safety` | C++20 |
 | `features/ecs.doh` (latest, currently ECS 2) | `direct` | `ecs`, `ecs_proxy` | C++20 |
 | `features/ecs1.doh` | `direct` | `ecs` | C++20 |
 | `features/ecs2.doh` | `direct` | `ecs`, `ecs_proxy` | C++20 |
@@ -166,6 +167,50 @@ Regenerate once after upgrading the dialects. Apply the same definitions
 to every C++ target that shares these types, including DLLs, and rebuild
 all consumers. Leave the definition unset to keep the original layout.
 For a per-entity saving, see [ECS class IDs](ECS.md#class-id-columns).
+
+## Add automatic access checks to .oh methods
+
+Load `features/safety.doh` after Standard, Compact or Direct. It requires
+C++20 and exceptions. You can use it without ECS or any field modifiers.
+With the feature omitted, methods keep their original C++ expressions.
+
+```sh
+opcplusplus --doh opc++directdialect.doh,features/safety.doh --oh game.oh --gd Gen --globmode --force
+```
+
+```cpp
+opstruct Loadout
+{
+    std::vector<Weapon*> weapons;
+    inline int fire(int i) { return weapons[i]->fire(); }
+};
+```
+
+For `weapons[i]->fire()`, a negative or out-of-range index throws
+`opcpp::BoundsError` (derived from `std::out_of_range`). A valid index
+containing a null pointer throws `opcpp::AccessError`. Both expose
+`expression` and `where` for diagnostics. The bounds error also records
+the sequence size. The index is evaluated once, and an untaken branch
+does not run a check.
+
+- Automatic checks cover common `->`, unary `*` and `[]` expressions rooted
+  in named parameters or instance fields declared on the same type.
+  Pointer checks use `alive()` or a boolean conversion when available.
+  A dangling non-null pointer can still pass.
+- Integer indexing checks sized random-access ranges such as C arrays,
+  vectors, arrays and spans. For raw pointer indexing, pass a `std::span`
+  with the correct extent. A checked raw pointer subscript fails to compile.
+  Associative containers and unsupported subscript types keep their own
+  semantics and receive no bounds check.
+- The transform recognizes a subset of C++ syntax. Do not rely on automatic
+  checks for locals, arbitrary call results, macros, constructor initializer
+  lists, destructors, explicitly `noexcept` methods or external C++ bodies.
+  Use `OPCPP_ACCESS(ptr)->fire()` or `OPCPP_INDEX(items, i)` for explicit
+  checks where exceptions can propagate. Both helpers come with this layer.
+- Define `OPCPP_DISABLE_ACCESS_CHECKS` consistently across translation units
+  to turn off runtime checks. [ECS Flow analysis](ECS.md) remains independent.
+
+See the [safety tests](../Test/Suite/Safety) for runnable examples.
 
 ## Check an access at runtime
 

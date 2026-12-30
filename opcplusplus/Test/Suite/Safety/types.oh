@@ -1,0 +1,39 @@
+opstruct Weapon
+{
+    int damage = 7;
+    inline int fire() { return damage; }
+};
+
+opstruct Loadout
+{
+    std::vector<Weapon*> weapons;
+    Weapon* selected = nullptr;
+    int points[3]{3, 5, 9};
+
+    inline int fire(int i) { return weapons[i]->fire(); }
+    int hit(Weapon* actor) { return actor->damage; }
+    int get(int* value) { return *value; }
+    inline void select(int i) { selected = weapons[i]; }
+    inline int score(int i) const { return points[i]; }
+    inline int active() const { return selected ? selected->damage : 0; }
+    inline int take(int& i) { return this->points[i++]; }
+    inline int next(int i) { return points[points[i]]; }
+    int read(const std::vector<int>& items, int i) { return items[i]; }
+    int group(Loadout* other, int i) { return other->weapons[i]->damage; }
+    inline int pick(bool left) const { return left?points[0]:points[2]; }
+    int indirect(const std::vector<int*>& pointers, int i) { return *pointers[i]; }
+    int multiply(int a, int b) { return (a) * b; }
+    int sum(int* a, int* b) { return *a + *b; }
+    void store(bool yes, int* dest, int n) { if (yes) *dest = n; }
+    int optional() noexcept { return selected ? selected->damage : 0; }
+};
+
+opclass Controller
+{
+public:
+    Weapon* current = nullptr;
+    int use() { return current->fire(); }
+    int guard(Weapon* p) { return p && p->damage ? p->fire() : 0; }
+    int useSmart(const std::unique_ptr<Weapon>& p) { return p->damage; }
+    int ref(int* p) { return (*p); }
+};

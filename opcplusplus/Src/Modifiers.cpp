@@ -69,6 +69,7 @@ FunctionModifierSet::FunctionModifierSet()
 	ValueModifiers.Insert("function_arguments");
 	ValueModifiers.Insert("function_body");
 	ValueModifiers.Insert("function_body_flow");
+	ValueModifiers.Insert("function_body_emitted");
 	ValueModifiers.Insert("function_signature");
 	ValueModifiers.Insert("function_operator_type");
 	ValueModifiers.Insert("function_arguments_defaults");
@@ -166,6 +167,7 @@ ModifierDescriptions::ModifierDescriptions()
 	// valued
 	AddValuedDescription("function_return_type",         "Modifier value that contains the function`s return type.");
 	AddValuedDescription("function_arguments",           "Modifier value that contains the function`s argument list (e.g., void Foo(bool b = true) -> bool b).");
+	AddValuedDescription("function_body_emitted",        "Generate the executable body including enabled safety checks.");
 	AddValuedDescription("function_body_flow",           "Generate flow operations for a function body on demand.");
 	AddValuedDescription("function_body",                "Modifier value that contains the function`s body.");
 	AddValuedDescription("function_signature",           "Modifier value that contains the function`s signature.");

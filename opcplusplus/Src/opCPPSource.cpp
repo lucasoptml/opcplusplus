@@ -80,6 +80,9 @@ OPCOMPILING_SOURCE("Parse.cpp");
 OPCOMPILING_SOURCE("PostParse.cpp");
 #include "PostParse.cpp"
 
+OPCOMPILING_SOURCE("FunctionBodyFlow.cpp");
+#include "FunctionBodyFlow.cpp"
+
 OPCOMPILING_SOURCE("Print.cpp");
 #include "Print.cpp"
 
@@ -94,9 +97,6 @@ OPCOMPILING_SOURCE("FileNodes.cpp");
 
 OPCOMPILING_SOURCE("StatementNodes.cpp");
 #include "StatementNodes.cpp"
-
-OPCOMPILING_SOURCE("FunctionBodyFlow.cpp");
-#include "FunctionBodyFlow.cpp"
 
 OPCOMPILING_SOURCE("ModifierNodes.cpp");
 #include "ModifierNodes.cpp"

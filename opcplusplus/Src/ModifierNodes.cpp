@@ -804,6 +804,7 @@ void FunctionDefinitionStatementNode::RegisterAutoModifiers()
 	ModifierDelegate function_body(this,&FunctionDefinitionStatementNode::ModifierFunctionBody);
 	RegisterModifier("function_body",function_body);
 	RegisterModifier("function_body_flow",function_body,true);
+	RegisterModifier("function_body_emitted",function_body,true);
 }
 
 void ConstructorStatementBase::RegisterConstructorModifiers()
@@ -1244,8 +1245,10 @@ static opNode* BuildFunctionBodyModifier(FunctionStatementBase* statement, Brace
 		opcpp::flow::Transform(statement,body,value->GetArguments());
 	else
 	{
-		// function_body is the original body without braces.
+		// Keep function_body raw for analysis. Proxies request the executable copy.
 		stacked<opNode> cloned = body->CloneGeneric();
+		if(name == "function_body_emitted" && opcpp::flow::Checked(statement))
+			opcpp::flow::Parser(statement,true).CheckBlock(*cloned);
 		value->GetArguments()->CollapseNode(cloned,value->GetArguments()->GetBegin());
 	}
 	return value;

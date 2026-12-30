@@ -11,6 +11,7 @@ namespace opcpp::ecs {
 struct FlowAccess {
     std::string_view name;
     bool read = false, written = false, tested = false;
+    bool dereferenced = false, indexed = false;
 };
 
 template<std::size_t N>
@@ -24,7 +25,12 @@ struct FlowReport {
     bool unguarded = false, writes_const = false, invalid_jump = false;
 
     constexpr bool valid() const { return !unguarded && !writes_const && !invalid_jump; }
-    constexpr bool local() const { return valid() && !external; }
+    constexpr bool local() const {
+        // An index can reach shared storage or invoke a user-defined operator.
+        for (const auto& field : fields)
+            if (field.indexed) return false;
+        return valid() && !external;
+    }
 };
 
 // The only path facts carried between statements are the presence of optional
@@ -58,10 +64,15 @@ class Flow {
         throw "Unknown ECS flow binding";
     }
 
-    constexpr void access(std::string_view name, bool read, bool write) {
-        if (!here_.live) return;
+    constexpr std::size_t require_present(std::string_view name) {
         auto i = index(name);
         if (here_.facts[i] != Fact::present) report_.unguarded = true;
+        return i;
+    }
+
+    constexpr void access(std::string_view name, bool read, bool write) {
+        if (!here_.live) return;
+        auto i = require_present(name);
         if (write && !writable_[i]) report_.writes_const = true;
         if (read) report_.fields[i].read = true;
         if (write) report_.fields[i].written = true;
@@ -112,6 +123,13 @@ public:
         }
     }
 
+    // Access paths are independent of the final read, write or update.
+    constexpr void Access(std::string_view name) {
+        if (here_.live) report_.fields[require_present(name)].dereferenced = true;
+    }
+    constexpr void Index(std::string_view name) {
+        if (here_.live) report_.fields[require_present(name)].indexed = true;
+    }
     constexpr void Read(std::string_view name) { access(name, true, false); }
     constexpr void Write(std::string_view name) { access(name, false, true); }
     constexpr void Update(std::string_view name) { access(name, true, true); }

@@ -1,0 +1,25 @@
+opstruct Bag
+{
+    std::vector<int> values;
+    inline int read(int i) const { return values[i]; }
+};
+opstruct Cursor { int index; };
+opstruct Row { Bag bag; Cursor cursor; };
+
+system opstruct Increment
+{
+    Bag& bag;
+    const Cursor* cursor;
+    inline void update()
+    {
+        if (!cursor) return;
+        bag.values[cursor->index] += 1;
+    }
+};
+
+system opstruct Unsafe
+{
+    const Bag* bag;
+    Cursor& cursor;
+    inline void update() { cursor.index = bag->values[0]; }
+};

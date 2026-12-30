@@ -308,7 +308,7 @@ system opstruct Advance
 };
 ```
 
-opC++ keeps the update intact and generates a separate `opcpp_ecs_describe`
+By default opC++ keeps the update intact and generates a separate `opcpp_ecs_describe`
 method. The C++ compiler evaluates that method at compile time. Here the
 short-circuit check guards the dereference of `ice`, and the non-returning
 path reads and writes `stats`.
@@ -320,6 +320,28 @@ returns, component ranges, and simple counted loops such as
 `for (int i = 0; i < 5; ++i)` with `break` and `continue`. It tracks effects
 per binding. It cannot resolve overloaded operators or prove that arbitrary
 C++ and referenced objects obey the aliasing contract.
+
+### Dereferences and indexing
+
+For a guarded update such as `if (cursor) bag.values[cursor->index] += 1;`,
+the generated description uses `flow.Present("cursor")` to establish the
+guard. On the guarded path, `flow.Access("cursor")` records a dereference,
+`flow.Read("cursor")` records the index input, and `flow.Index("bag")` and
+`flow.Update("bag")` record the indexed read and write. Use the same calls
+in a manual description. The report exposes `dereferenced` and `indexed`
+on each field alongside `read`, `written` and `tested`.
+
+Strict analysis rejects an unguarded optional binding. Flow does not
+prove index bounds or pointer lifetimes. An indexed binding could refer to
+shared storage, so `report.local()` returns false even when all effects
+were recognized. Use `world.run` for such a system.
+
+To check actual accesses at runtime, add
+[`features/safety.doh`](DialectFeatures.md#add-automatic-access-checks-to-oh-methods).
+Flow still analyzes the original body. Dialects that copy methods into
+proxies can test `is function_body_emitted();` and request
+`mapping(function_body_emitted)` to include enabled runtime checks.
+`function_body` continues to return the original source.
 
 ### When analysis encounters unknown effects
 

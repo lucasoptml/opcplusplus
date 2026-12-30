@@ -25,7 +25,7 @@ category opstruct
             is function_definition and inline and not function_const;
             is not static and not virtual and not function_operator;
             is default or public;
-            is function_body();
+            is function_body_emitted();
         }
         functionmap proxy_const_methods
         {
@@ -33,7 +33,7 @@ category opstruct
             is function_definition and inline and function_const;
             is not static and not virtual and not function_operator;
             is default or public;
-            is function_body();
+            is function_body_emitted();
         }
     }
 };
@@ -63,18 +63,18 @@ note opstruct::body::proxy_init::end()
         {}
 }
 
-note opstruct::body::proxy_methods::mapping(function_return_type, member_name, function_arguments, function_body)
+note opstruct::body::proxy_methods::mapping(function_return_type, member_name, function_arguments, function_body_emitted)
 {
         function_return_type member_name(function_arguments)
         {
-            function_body
+            function_body_emitted
         }
 }
-note opstruct::body::proxy_const_methods::mapping(function_return_type, member_name, function_arguments, function_body)
+note opstruct::body::proxy_const_methods::mapping(function_return_type, member_name, function_arguments, function_body_emitted)
 {
         function_return_type member_name(function_arguments) const
         {
-            function_body
+            function_body_emitted
         }
 }
 note opstruct::body::proxy_const_methods::end()

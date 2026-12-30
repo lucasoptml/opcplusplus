@@ -47,13 +47,14 @@ namespace opcpp::flow
 	class Parser
 	{
 	public:
-		explicit Parser(FunctionStatementBase* statement);
+		explicit Parser(FunctionStatementBase* statement, bool checking = false);
+		void CheckBlock(opNode* block);
 		opString Parse(BraceBlockNode* body);
 
 	private:
 		Binding* FindBinding(opNode* name);
 		bool IsParameter(opNode* name);
-		bool ReadTarget(Range& tokens, Binding& target);
+		bool ReadTarget(Range& tokens, Binding& target, opString& code);
 		bool ReadExpression(Range tokens, opString& code, opString* test = NULL);
 		bool ReadCondition(Range tokens, opString& code);
 		bool ParseIf(Range& tokens, opString& code);
@@ -72,7 +73,7 @@ namespace opcpp::flow
 		std::vector<opString> Parameters;
 	};
 
-	Parser::Parser(FunctionStatementBase* statement)
+	Parser::Parser(FunctionStatementBase* statement, bool checking)
 	{
 		OPObjectNode* object = statement->FindParent<OPObjectNode>();
 		FunctionName = statement->GetMemberName()->GetStringValue();
@@ -116,7 +117,7 @@ namespace opcpp::flow
 					if(binding.Name == name)
 						binding.Name = "";
 				}
-				if(!node_cast<PointerNode>(arg->GetType()) && !node_cast<ReferenceNode>(arg->GetType()))
+				if(checking || (!node_cast<PointerNode>(arg->GetType()) && !node_cast<ReferenceNode>(arg->GetType())))
 					Parameters.push_back(name);
 			}
 		}
@@ -149,9 +150,128 @@ namespace opcpp::flow
 		return false;
 	}
 
+	// Wrap a copy of the executable tokens only. The source, XML and the
+	// companion flow description must all see the original expression.
+	static void Insert(opNode* block, opNode* before, const opString& text, opNode* site)
+	{
+		stacked<TerminalNode> token = NEWNODE(TerminalNode(text,T_ID,site->GetLine(),site->GetFile()));
+		block->InsertNode(token,before ? block->FindNodeIndex(before) : block->GetEnd());
+	}
+
+	static bool Unevaluated(Token id)
+	{
+		return id == T_SIZEOF || id == T_DECLTYPE || id == T_NOEXCEPT || id == T_ALIGNOF || id == T_TYPEID;
+	}
+
+	static bool UnaryStar(Range tokens, size_t i)
+	{
+		if(!i || tokens[i - 1]->GetId() != T_STAR)
+			return false;
+		if(i == 1)
+			return true;
+
+		Token prev = tokens[i - 2]->GetId();
+		// Distinguish "if (ready) *p = x" from "(x + y) * p".
+		if(prev == G_PAREN_BLOCK && i >= 3)
+		{
+			Token keyword = tokens[i - 3]->GetId();
+			return keyword == T_IF || keyword == T_WHILE || keyword == T_FOR;
+		}
+
+		return (prev >= T_ASSIGN && prev <= T_MODULUS_EQUALS) ||
+			prev == T_PLUS || prev == T_MINUS || prev == T_DIVIDE || prev == T_MODULUS ||
+			prev == T_EQUALS || prev == T_NOT_EQUALS || prev == T_ELSE || prev == T_DO ||
+			prev == T_RETURN || prev == T_SEMICOLON || prev == T_COMMA || prev == T_NEGATION ||
+			prev == T_QUESTION_MARK || prev == T_COLON || prev == T_AND || prev == T_OR;
+	}
+
+	void Parser::CheckBlock(opNode* block)
+	{
+		Tokens tokens = GetTokens(block);
+		for(size_t i = 0; i < tokens.size(); ++i)
+		{
+			opNode* node = tokens[i];
+			Token id = node->GetId();
+			Token prev = i ? tokens[i - 1]->GetId() : T_EOF;
+			if(Unevaluated(prev))
+				continue;
+			if(id == G_PAREN_BLOCK || id == G_BRACE_BLOCK || id == G_BRACKET_BLOCK)
+			{
+				CheckBlock(node);
+				continue;
+			}
+
+			// Restrict automatic checks to named parameters and fields. Do not
+			// mistake qualified names, declarations or unknown locals for roots.
+			if(id != T_ID || prev == T_DOT || prev == T_SCOPE_RESOLUTION || prev == T_BASIC_TYPE ||
+			   prev == T_ID || (prev == T_ARROW && (i < 2 || tokens[i - 2]->GetId() != T_THIS)))
+				continue;
+			bool member = prev == T_ARROW;
+			if(!FindBinding(node) && !IsParameter(node))
+				continue;
+
+			opNode* start = member ? tokens[i - 2] : node;
+			opString label = node->GetStringValue();
+			opString prefix;
+			size_t j = i + 1;
+			while(j < tokens.size())
+			{
+				Token op = tokens[j]->GetId();
+				if(op == G_BRACKET_BLOCK)
+				{
+					if(tokens[j]->GetBegin() == tokens[j]->GetEnd())
+						break;
+					prefix = "::opcpp::safety::Index(" + prefix;
+					Insert(block,tokens[j],", \"" + label + "\")",tokens[j]);
+					CheckBlock(tokens[j]);
+					++j;
+					continue;
+				}
+				if((op != T_DOT && op != T_ARROW) || j + 1 == tokens.size() || tokens[j + 1]->GetId() != T_ID)
+					break;
+				if(op == T_ARROW)
+				{
+					prefix = "::opcpp::safety::Access(" + prefix;
+					Insert(block,tokens[j],", \"" + label + "\")",tokens[j]);
+				}
+				label = tokens[j + 1]->GetStringValue();
+				j += 2;
+			}
+			// Unary * applies after subscripts and member selections, as in *items[i].
+			if(UnaryStar(tokens,member ? i - 2 : i) &&
+			   (j == tokens.size() || (tokens[j]->GetId() != T_PLUS_PLUS && tokens[j]->GetId() != T_MINUS_MINUS &&
+				tokens[j]->GetId() != G_PAREN_BLOCK)))
+			{
+				prefix = "::opcpp::safety::Access(" + prefix;
+				Insert(block,j < tokens.size() ? tokens[j] : NULL,", \"" + label + "\")",node);
+			}
+			if(prefix.Length())
+				Insert(block,start," " + prefix,start);
+			i = j - 1;
+		}
+	}
+
+	bool Checked(FunctionStatementBase* statement)
+	{
+		return DialectTracker::HasCapability("safety") && !statement->GetFunction()->IsNoexcept();
+	}
+
+	void PrintBody(FunctionStatementBase* statement, BraceBlockNode* body, opSectionStream& stream, bool trim)
+	{
+		if(Checked(statement))
+		{
+			stacked<BraceBlockNode> copy = body->Clone();
+			Parser(statement,true).CheckBlock(*copy);
+			if(trim) copy->PrintOriginalTrimmed(stream);
+			else copy->PrintOriginal(stream);
+		}
+		else if(trim) body->PrintOriginalTrimmed(stream);
+		else body->PrintOriginal(stream);
+	}
+
 	// Keep accesses at component granularity. A second pointer hop would
 	// escape the row, so it cannot be treated like a nested value member.
-	bool Parser::ReadTarget(Range& tokens, Binding& target)
+	bool Parser::ReadTarget(Range& tokens, Binding& target, opString& code)
 	{
 		bool dereference = Take(tokens,T_STAR);
 		if(tokens.empty())
@@ -171,10 +291,24 @@ namespace opcpp::flow
 		else if(dereference && !target.Optional)
 			return false;
 
-		while(Take(tokens,T_DOT))
+		if(target.Optional)
+			code += "flow.Access(\"" + target.Name + "\"); ";
+
+		while(!tokens.empty())
 		{
-			if(!Take(tokens,T_ID))
-				return false;
+			if(Take(tokens,T_DOT))
+			{
+				if(!Take(tokens,T_ID))
+					return false;
+			}
+			else if(tokens.front()->GetId() == G_BRACKET_BLOCK)
+			{
+				if(!ReadExpression(GetTokens(tokens.front()),code))
+					return false;
+				code += "flow.Index(\"" + target.Name + "\"); ";
+				tokens = tokens.subspan(1);
+			}
+			else break;
 		}
 		return true;
 	}
@@ -252,7 +386,7 @@ namespace opcpp::flow
 					!IsParameter(tokens.front()))
 			{
 				Binding target;
-				if(!ReadTarget(tokens,target))
+				if(!ReadTarget(tokens,target,code))
 					return false;
 				if(test && !test->Length())
 					*test = target.Name;
@@ -406,7 +540,7 @@ namespace opcpp::flow
 
 		Range range = Range(header).subspan(colon + 1);
 		Binding source;
-		if(!ReadTarget(range,source) || !range.empty())
+		if(!ReadTarget(range,source,code) || !range.empty())
 			return false;
 
 		opNode* variable = header[colon - 1];
@@ -462,7 +596,7 @@ namespace opcpp::flow
 
 		bool prefix = Take(statement,T_PLUS_PLUS) || Take(statement,T_MINUS_MINUS);
 		Binding target;
-		if(!ReadTarget(statement,target))
+		if(!ReadTarget(statement,target,code))
 			return false;
 
 		if(prefix || Take(statement,T_PLUS_PLUS) || Take(statement,T_MINUS_MINUS))
