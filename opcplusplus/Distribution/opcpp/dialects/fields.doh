@@ -417,7 +417,7 @@ opmacro add_fields(category_name)
 		}
 	}
 
-	note category_name::sourceheading::field_visit_bits::mapping(data_full_type,alt_scope,scope,alt_class_name,class_name,member_name,map_index)
+	note category_name::sourceheading::field_visit_bits::mapping(data_type,data_full_type,alt_scope,scope,alt_class_name,class_name,member_name,map_index)
 	{
 		void member_name::static_visit(scope::class_name* object, opcpp::base::visitor_base& visitor)
 		{

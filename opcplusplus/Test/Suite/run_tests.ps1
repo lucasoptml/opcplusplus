@@ -1493,14 +1493,22 @@ int main()
 openum Color { Red, Green, Blue };
 opstruct Point { int x; int y; };
 opclass Actor { public: Point position; Color color; };
-opclass Player : public Actor { public: int health; };
+opclass Player : public Actor { public: int health; bool active : 1; };
 '@ | Set-Content -Encoding Ascii Legacy.oh
             @'
 #include "Generated.oohindex"
 #include "Generated.ocppindex"
+struct Activate : opcpp::base::visitor_base
+{
+    void visit(opcpp::accessors::bool_info& info) { info.get_bool() = true; }
+};
 int main()
 {
     Player player;
+    player.active = false;
+    Activate activate;
+    player.visit_data_members(activate);
+    if (!player.active) return 1;
     player.position.x = 9;
     player.health = 42;
     Actor* actor = &player;
@@ -1522,6 +1530,10 @@ int main()
             $log = & $ExePath @inputs 2>&1
             Assert-True ($LASTEXITCODE -eq 0) "Default generation failed`n$log"
             Assert-True ((Get-Content Gen/Legacy.oh.ooh -Raw).Contains("[[opcpp::")) "Legacy output was reused"
+            if ($CppCompiler) {
+                Compile-And-Run-Cpp -Compiler $CppCompiler -SourceFile "main.cpp" -Standard "c++20" `
+                    -IncludeDirs @("Gen", (Join-Path $DialectDir "../headers")) -OutExe (Join-Path $dir "standard$ExeExt")
+            }
         }
         finally { Pop-Location }
     }
